@@ -185,6 +185,14 @@ language sql stable security definer set search_path = public as $$
       or (m.tournament_id is not null and public.is_tournament_staff(m.tournament_id))));
 $$;
 
+-- ---------- Zugriff für die Webseite freigeben ----------
+-- (neue Supabase-Projekte geben Tabellen nicht mehr automatisch frei;
+--  wer was darf, regeln danach die Row-Level-Security-Regeln unten)
+grant usage on schema public to anon, authenticated;
+grant select on all tables in schema public to anon, authenticated;
+grant insert, update, delete on all tables in schema public to authenticated;
+grant execute on all functions in schema public to anon, authenticated;
+
 -- ---------- Row Level Security ----------
 alter table public.profiles enable row level security;
 alter table public.seasons enable row level security;

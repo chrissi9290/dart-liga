@@ -447,3 +447,9 @@ do $$ begin
 end $$;
 
 notify pgrst, 'reload schema';
+
+-- Vor-Ort-Turniere (entspricht update-4-onsite.sql)
+alter table public.tournaments add column if not exists boards jsonb not null default '[]';
+alter table public.matches add column if not exists board int;
+alter table public.matches add column if not exists called_at timestamptz;
+notify pgrst, 'reload schema';

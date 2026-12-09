@@ -87,6 +87,7 @@ export async function renderDetail(main, id) {
         ${t.status === 'signup' && me ? (joined ? '<button class="btn" id="leave">Abmelden</button>' : full ? '<span class="badge red">voll</span>' : '<button class="btn primary" id="join">Anmelden</button>') : ''}
         ${isOwner && t.status === 'signup' ? '<button class="btn primary" id="startt">Turnier starten</button>' : ''}
         ${isOwner && t.status === 'running' && t.mode === 'groups_ko' && groupsDone && !koM.length ? '<button class="btn primary" id="startko">KO-Runde starten</button>' : ''}
+        ${isOwner && t.status !== 'done' ? `<a class="btn" href="#/vorort/${t.id}">📺 Vor-Ort-Leitstand</a>` : ''}
         ${isOwner ? '<button class="btn ghost" id="delt" title="Turnier löschen">🗑</button>' : ''}</div></div>
       ${t.description ? `<p>${esc(t.description)}</p>` : ''}
       ${t.winner ? `<div class="hero" style="text-align:center"><div style="font-size:3rem">🏆</div><h1>${esc(pname(t.winner))}</h1><p class="muted mb0">gewinnt ${esc(t.name)}</p></div>` : ''}

@@ -15,6 +15,7 @@ import * as boardview from './views/board.js';
 import * as training from './views/training.js';
 import * as local from './views/local.js';
 import * as friendsView from './views/friends.js';
+import * as onsite from './views/onsite.js';
 
 const routes = [
   [/^\/?$/, home.render, 'home'],
@@ -35,6 +36,8 @@ const routes = [
   [/^\/admin$/, admin.render, 'admin'],
   [/^\/board$/, boardview.render, 'board'],
   [/^\/freunde$/, friendsView.render, 'freunde'],
+  [/^\/vorort\/([\w-]+)$/, onsite.renderControl, 'admin'],
+  [/^\/vorort\/([\w-]+)\/(\d+)$/, onsite.renderBoard, 'admin'],
   [/^\/training$/, training.renderHome, 'training'],
   [/^\/training\/spiel\/(\w+)(?:\/(.*))?$/, training.renderSolo, 'training'],
   [/^\/training\/tag$/, training.renderDaily, 'training'],

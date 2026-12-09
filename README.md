@@ -11,6 +11,7 @@ Webseite für Online-Dart mit **Autodarts**: Ligen über 3 Monate, Tagesturniere
 - **Spiel abbrechen**: Im laufenden Spiel mit doppelter Bestätigung. Wer abbricht, verliert 0 : (Legs zum Sieg); das Ergebnis geht normal in Tabelle bzw. KO-Baum.
 - **Zu Hause mit Gästen**: Lokales Spiel am selben Board mit frei eingetippten Namen (ohne Konto). Zählt nicht für Ligen.
 - **Kamera im Spiel**: Das eigene Board kommt direkt als Kamerabild vom Autodarts Board Manager. Für den Gegner überträgt die Seite eine Kamera live per WebRTC: die Autodarts-Kamera (falls der Board Manager das zulässt), eine Webcam oder ein Handy (Link „Handy als Kamera“). Groß angezeigt wird immer das Board des Spielers, der gerade wirft.
+- **Vor-Ort-Turniere (Admin)**: Im Turnier gibt es den „Vor-Ort-Leitstand“ für bis zu 6 Boards. Jedes Board bekommt Name und Autodarts-Adresse. Spiele werden einzeln oder per „Freie Boards belegen“ aufgerufen. Der Board-Bildschirm (`#/vorort/<Turnier>/<Board>`) läuft am jeweiligen Board, startet das aufgerufene Spiel, trägt das Ergebnis ein und wartet aufs nächste.
 - **Board-Check**: Eigene Seite, auf der man vor dem Spiel prüft, ob Autodarts verbunden ist und Darts und Takeout erkannt werden. Die Spielen-Seite zeigt den Status ebenfalls an.
 - **Spielen mit Autodarts**: X01 (301/501/701, Double-, Single- oder Master-Out, First to X Legs). Die Darts kommen direkt vom Autodarts Board Manager. Online spielt jeder an seinem eigenen Board, der Gegner sieht den Spielstand live. Dazu gibt es Checkout-Vorschläge, ein Tastenfeld zum Korrigieren, Rückgängig und eine Sprachansage.
 - **Training**: Around the Clock, Bob's 27, Checkout-Training, Scoring (T20), Shanghai und 121-Challenge – alles mit Autodarts. Dazu ein automatisches **Tagestraining** (mehrere Übungen nacheinander mit Auswertung), ein **Computer-Gegner** in 9 Stärken (Ø 30 bis 110, die Würfe werden auf einer echten Scheibengeometrie simuliert), **Online-Duelle** (beide spielen dieselbe Übung live gegeneinander), persönliche Rekorde und Bestenlisten.
@@ -42,7 +43,7 @@ Nach 1–2 Minuten läuft die Seite unter `https://chrissi9290.github.io/dart-li
    Optional unter *Authentication → Providers → Email* „Confirm email“ ausschalten, dann entfällt die Bestätigungs-Mail.
 
 ### Updates der Datenbank
-Wer die Datenbank schon früher angelegt hat, führt die neuen Update-Dateien einmal im SQL Editor aus: [`update-2-training.sql`](supabase/update-2-training.sql), [`update-3-social.sql`](supabase/update-3-social.sql).
+Wer die Datenbank schon früher angelegt hat, führt die neuen Update-Dateien einmal im SQL Editor aus: [`update-2-training.sql`](supabase/update-2-training.sql), [`update-3-social.sql`](supabase/update-3-social.sql), [`update-4-onsite.sql`](supabase/update-4-onsite.sql).
 
 ### Update: Training
 Wer die Datenbank schon vor dem Training-Update angelegt hat, führt einmal [`supabase/update-2-training.sql`](supabase/update-2-training.sql) im SQL Editor aus.

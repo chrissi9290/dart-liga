@@ -69,7 +69,7 @@ export async function renderLobby(main) {
 }
 
 /* ---------------- Spiel ---------------- */
-export async function renderGame(main, id) {
+export async function renderGame(main, id, opts = {}) {
   let m = await db.get('matches', id);
   if (!m) { main.innerHTML = '<div class="card">Spiel nicht gefunden.</div>'; return; }
   const parent = m.league_id ? await db.get('leagues', m.league_id) : m.tournament_id ? await db.get('tournaments', m.tournament_id) : null;
@@ -88,13 +88,13 @@ export async function renderGame(main, id) {
     if (!(isPlayer || isOrga)) { main.innerHTML = `<div class="card"><h2>Das Spiel hat noch nicht begonnen</h2><a href="#/spiel/${id}">Zurück zum Spiel</a></div>`; return; }
     if (m.status === 'done') { location.hash = `#/spiel/${id}`; return; }
     const gm = legsToWinFor(parent || m);
-    const mode = await choose('Wie wird gespielt?', [
+    const mode = opts.forceMode || await choose('Wie wird gespielt?', [
       { label: 'Online – jeder an seinem Board', value: 'online' },
       { label: 'Beide am selben Board', value: 'local' }]);
     if (!mode) { location.hash = `#/spiel/${id}`; return; }
     const starter = await choose('Wer beginnt? (Ausbullen)', [
       { label: pname(m.p1), value: 0 }, { label: pname(m.p2), value: 1 }, { label: 'Zufall', value: Math.random() < .5 ? 0 : 1 }]);
-    if (starter == null) { location.hash = `#/spiel/${id}`; return; }
+    if (starter == null) { if (opts.onCancel) return opts.onCancel(); location.hash = `#/spiel/${id}`; return; }
     game = newGame({ ...gm, players: [{ id: m.p1 }, { id: m.p2 }], firstStarter: starter });
     game.mode = mode;
     m = await db.update('matches', id, { live_state: game, status: 'live', legs1: 0, legs2: 0 });
@@ -241,7 +241,7 @@ export async function renderGame(main, id) {
     const activeId = st.winner == null ? game.players[cr.p].id : null;
     const history = st.visits.slice(-30).reverse().map(v => `<div><span>${esc(pname(game.players[v.p].id))} · Leg ${v.leg + 1}</span><span>${v.darts ? v.darts.map(dartLabel).join(' ') : ''}</span><b>${v.bust ? 'Bust' : v.total}${v.finish ? ' ✔' : ''}</b></div>`).join('');
 
-    main.innerHTML = `<div class="pagehead"><div><a href="#/spiel/${id}" class="muted">← Zum Spiel</a>
+    main.innerHTML = `<div class="pagehead"><div>${opts.title ? `<div class="muted">${esc(opts.title)}</div>` : `<a href="#/spiel/${id}" class="muted">← Zum Spiel</a>`}
         <h1 style="margin-top:4px">${esc(names()[0])} gegen ${esc(names()[1])}</h1></div>
       <div class="row"><span class="dot ${boardState[0] === 'connected' ? 'on' : boardState[0] === 'error' ? 'err' : ''}"></span><small>${esc(boardState[1])}</small>
         ${board ? '<button class="btn small" id="bdis">Trennen</button>' : (isPlayer || isOrga) && !done ? '<button class="btn small primary" id="bcon">Autodarts verbinden</button>' : ''}</div></div>
@@ -282,6 +282,7 @@ export async function renderGame(main, id) {
   function connectBoard() {
     if (board) return;
     board = new AutodartsBoard({
+      host: opts.board?.host, port: opts.board?.port,
       onDart: d => { const st = replay(game); if (canInput(st)) act({ t: 'd', d }); },
       onTakeout: () => {
         const st = replay(game);
@@ -297,13 +298,13 @@ export async function renderGame(main, id) {
   document.addEventListener('keydown', onKey);
 
   draw();
-  if ((isPlayer || isOrga) && !finished && getBoardSettings().autoConnect) connectBoard();
+  if ((isPlayer || isOrga) && !finished && (opts.board || getBoardSettings().autoConnect)) connectBoard();
   startCamLink();
 
   const unsub = db.subscribe('matches', p => {
     const row = p.new; if (!row || row.id !== id) return;
     m = row;
-    if (row.status === 'done') finished = true;
+    if (row.status === 'done') { finished = true; if (opts.onDone) setTimeout(() => opts.onDone(row), 100); }
     if (row.live_state && JSON.stringify(row.live_state) !== JSON.stringify(game)) {
       const before = replay(game);
       game = row.live_state;

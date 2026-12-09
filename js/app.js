@@ -13,6 +13,7 @@ import * as settings from './views/settings.js';
 import * as admin from './views/admin.js';
 import * as boardview from './views/board.js';
 import * as training from './views/training.js';
+import * as local from './views/local.js';
 
 const routes = [
   [/^\/?$/, home.render, 'home'],
@@ -25,6 +26,8 @@ const routes = [
   [/^\/spiel\/([\w-]+)$/, match.render, ''],
   [/^\/spielen$/, play.renderLobby, 'spielen'],
   [/^\/live\/([\w-]+)$/, play.renderGame, 'spielen'],
+  [/^\/kamera\/([\w-]+)$/, play.renderPhoneCam, 'spielen'],
+  [/^\/lokal(?:\/(.*))?$/, local.render, 'spielen'],
   [/^\/statistik$/, stats.render, 'statistik'],
   [/^\/statistik\/([\w-]+)$/, stats.render, 'statistik'],
   [/^\/einstellungen$/, settings.render, ''],
@@ -33,7 +36,6 @@ const routes = [
   [/^\/training$/, training.renderHome, 'training'],
   [/^\/training\/spiel\/(\w+)(?:\/(.*))?$/, training.renderSolo, 'training'],
   [/^\/training\/tag$/, training.renderDaily, 'training'],
-  [/^\/training\/bot(?:\/(.*))?$/, training.renderBot, 'training'],
   [/^\/training\/duell\/([\w-]+)$/, training.renderDuel, 'training'],
 ];
 

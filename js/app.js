@@ -12,6 +12,7 @@ import * as stats from './views/stats.js';
 import * as settings from './views/settings.js';
 import * as admin from './views/admin.js';
 import * as boardview from './views/board.js';
+import * as training from './views/training.js';
 
 const routes = [
   [/^\/?$/, home.render, 'home'],
@@ -29,6 +30,11 @@ const routes = [
   [/^\/einstellungen$/, settings.render, ''],
   [/^\/admin$/, admin.render, 'admin'],
   [/^\/board$/, boardview.render, 'board'],
+  [/^\/training$/, training.renderHome, 'training'],
+  [/^\/training\/spiel\/(\w+)(?:\/(.*))?$/, training.renderSolo, 'training'],
+  [/^\/training\/tag$/, training.renderDaily, 'training'],
+  [/^\/training\/bot(?:\/(.*))?$/, training.renderBot, 'training'],
+  [/^\/training\/duell\/([\w-]+)$/, training.renderDuel, 'training'],
 ];
 
 let cleanup = null;

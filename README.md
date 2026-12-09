@@ -10,6 +10,7 @@ Webseite für Online-Dart mit **Autodarts**: Ligen über 3 Monate, Tagesturniere
 - **Termine**: Auf jeder Spielseite können die beiden Spieler Termine vorschlagen, annehmen oder ablehnen und sich Nachrichten schreiben. Bestätigte Termine stehen sofort im **Kalender**.
 - **Board-Check**: Eigene Seite, auf der man vor dem Spiel prüft, ob Autodarts verbunden ist und Darts und Takeout erkannt werden. Die Spielen-Seite zeigt den Status ebenfalls an.
 - **Spielen mit Autodarts**: X01 (301/501/701, Double-, Single- oder Master-Out, First to X Legs). Die Darts kommen direkt vom Autodarts Board Manager. Online spielt jeder an seinem eigenen Board, der Gegner sieht den Spielstand live. Dazu gibt es Checkout-Vorschläge, ein Tastenfeld zum Korrigieren, Rückgängig und eine Sprachansage.
+- **Training**: Around the Clock, Bob's 27, Checkout-Training, Scoring (T20), Shanghai und 121-Challenge – alles mit Autodarts. Dazu ein automatisches **Tagestraining** (mehrere Übungen nacheinander mit Auswertung), ein **Computer-Gegner** in 9 Stärken (Ø 30 bis 110, die Würfe werden auf einer echten Scheibengeometrie simuliert), **Online-Duelle** (beide spielen dieselbe Übung live gegeneinander), persönliche Rekorde und Bestenlisten.
 - **Statistik**: 3-Dart-Average, First 9, Checkout-Quote, höchstes Finish, 180er, 140+, bestes Leg, Average-Verlauf und eine Rangliste aller Spieler. Ergebnisse gehen automatisch in Tabelle und KO-Baum.
 - **Demo-Modus**: Ohne Supabase läuft alles im Browser (localStorage) – gut zum Ausprobieren.
 
@@ -31,6 +32,9 @@ Nach 1–2 Minuten läuft die Seite unter `https://chrissi9290.github.io/dart-li
    Der anon-Key darf öffentlich sein, denn die Zugriffsrechte regeln die Regeln (Row Level Security) in der Datenbank.
 5. **Authentication → URL Configuration**: als *Site URL* `https://chrissi9290.github.io/dart-liga/` eintragen.
    Optional unter *Authentication → Providers → Email* „Confirm email“ ausschalten, dann entfällt die Bestätigungs-Mail.
+
+### Update: Training
+Wer die Datenbank schon vor dem Training-Update angelegt hat, führt einmal [`supabase/update-2-training.sql`](supabase/update-2-training.sql) im SQL Editor aus.
 
 ### 3. Dich zum Admin machen
 Registriere dich auf der Seite. Danach in Supabase im **SQL Editor** einmal ausführen (E-Mail anpassen):
@@ -58,6 +62,8 @@ js/store.js           Datenschicht (Supabase oder Demo/localStorage) + Login
 js/x01.js             Spiel-Engine, Checkout-Wege, Statistik
 js/autodarts.js       Autodarts-Board-Manager-Anbindung
 js/competition.js     Spielpläne, Tabellen, Gruppen, KO-Baum
+js/training.js        Trainingsspiele (Logik)
+js/bot.js             Computer-Gegner (Wurf-Simulation)
 js/views/*.js         Seiten (Start, Ligen, Turniere, Kalender, Spiel, Spielen, Statistik, Board-Check, Admin, Einstellungen)
 supabase/schema.sql   Datenbank-Tabellen, Rechte, Echtzeit
 ```

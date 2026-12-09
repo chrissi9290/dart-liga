@@ -1,14 +1,14 @@
-import { db, auth, isOnline } from '../store.js';
+import { db, auth, isOnline, pname } from '../store.js';
 import { esc, matchCard, fmtDateLong, badge, autoRefresh } from '../ui.js';
 
 export async function render(main) {
   const draw = () => draw_(main);
   await draw();
-  return autoRefresh(['matches', 'leagues', 'tournaments'], draw);
+  return autoRefresh(['matches', 'leagues', 'tournaments', 'training_duels'], draw);
 }
 
 async function draw_(main) {
-  const [matches, leagues, tournaments] = await Promise.all([db.list('matches'), db.list('leagues'), db.list('tournaments')]);
+  const [matches, leagues, tournaments, duels] = await Promise.all([db.list('matches'), db.list('leagues'), db.list('tournaments'), db.list('training_duels')]);
   const me = auth.user?.id;
   const mine = me ? matches.filter(m => (m.p1 === me || m.p2 === me) && m.status !== 'done' && m.p1 && m.p2)
     .sort((a, b) => new Date(a.scheduled_at || a.deadline || 0) - new Date(b.scheduled_at || b.deadline || 0)) : [];
@@ -30,6 +30,7 @@ async function draw_(main) {
   </div>
   <div class="grid c2">
     <div class="card"><h2>Meine nächsten Spiele</h2>
+      ${me ? duels.filter(d => d.p2 === me && d.status === 'invited').map(d => `<a class="match" href="#/training" style="color:inherit;text-decoration:none;border-color:var(--gold)"><div class="p" style="grid-column:1/-1">⚔️ ${esc(pname(d.p1))} fordert dich zum Trainings-Duell heraus</div></a>`).join('') : ''}
       ${!me ? '<div class="empty">Melde dich an, um deine Spiele zu sehen.</div>'
       : mine.length ? mine.slice(0, 6).map(m => matchCard(m)).join('') : '<div class="empty">Keine offenen Spiele.</div>'}
     </div>

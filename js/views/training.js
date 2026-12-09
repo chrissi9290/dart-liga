@@ -2,8 +2,8 @@ import { db, auth, pname, players } from '../store.js';
 import { esc, $, $$, toast, fail, openModal, fmtDT, num, autoRefresh, confirmBox, needLogin } from '../ui.js';
 import { MODES, newTraining, replay, optsText, compare, DAILY_PLAN, newSeed } from '../training.js';
 import { AutodartsBoard, getBoardSettings } from '../autodarts.js';
-import { dartLabel, dartValue, newGame, replay as x01replay, validateAction, currentRest, checkout, computeStats } from '../x01.js';
-import { LEVELS, botDart } from '../bot.js';
+import { dartLabel, dartValue } from '../x01.js';
+import { LEVELS } from '../bot.js';
 import { padHtml, bindPad } from '../pad.js';
 import { boardStatusWidget } from './board.js';
 
@@ -97,7 +97,7 @@ export async function renderHome(main) {
     </div>`;
 
     $$('[data-start]').forEach(b => b.onclick = () => optionsDialog(b.dataset.start, opts => { location.hash = `#/training/spiel/${b.dataset.start}/${enc(opts)}`; }));
-    $('#fbot').onsubmit = e => { e.preventDefault(); const f = e.target; location.hash = `#/training/bot/${enc({ level: f.level.value, start: f.start.value, legs: f.legs.value })}`; };
+    $('#fbot').onsubmit = e => { e.preventDefault(); const f = e.target; location.hash = `#/lokal/${enc({ bot: f.level.value, start: f.start.value, legs: f.legs.value })}`; };
     $('#fduel').onsubmit = e => {
       e.preventDefault(); const f = e.target;
       optionsDialog(f.mode.value, async opts => {
@@ -328,99 +328,4 @@ export async function renderDuel(main, id) {
   if (duel[`${mine}_done`]) { saved = true; }
   const unsub = db.subscribe('training_duels', p => { if (p.new?.id === id) { duel = p.new; if (duel.status === 'running' && duel.p1_done && duel.p2_done) settle(); else drill.redraw(); } });
   return () => { unsub(); drill.stop(); clearTimeout(pushT); };
-}
-
-/* =================== Gegen den Computer =================== */
-export async function renderBot(main, optStr) {
-  if (needLogin(main)) return;
-  const o = dec(optStr);
-  const level = +o.level || 4, L = LEVELS.find(l => l.level === level) || LEVELS[3];
-  const me = auth.user.id;
-  const game = newGame({ start: +o.start || 501, legsToWin: +o.legs || 2, out: 'double', players: [{ id: me }, { id: 'bot' }], firstStarter: Math.random() < .5 ? 0 : 1 });
-  const nm = i => i === 0 ? auth.user.name : `Computer (Level ${level})`;
-  let mod = 1, board = null, bstate = ['off', 'nicht verbunden'], timer = null, saved = false, stopped = false;
-
-  const act = a => {
-    const st = x01replay(game);
-    if (st.winner != null) return;
-    const err = validateAction(st, a); if (err) return toast(err, true);
-    game.log.push(a); step();
-  };
-  const myTurn = st => st.winner == null && currentRest(st).p === 0;
-  const step = () => {
-    const st = x01replay(game);
-    draw(st);
-    if (st.winner != null) return finish(st);
-    if (!myTurn(st)) {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        if (stopped) return;
-        const s2 = x01replay(game); if (myTurn(s2) || s2.winner != null) return;
-        const cr = currentRest(s2);
-        game.log.push({ t: 'd', d: botDart(cr.rest, cr.dartsLeft, level, 'double') });
-        step();
-      }, 900);
-    }
-  };
-  const finish = async st => {
-    if (saved) return; saved = true;
-    const s = computeStats(st)[0];
-    const won = st.winner === 0;
-    try {
-      await db.insert('training_results', { player_id: me, mode: 'bot', opts: { level, start: game.cfg.start, legs: game.cfg.legsToWin }, score: +s.avg.toFixed(2),
-        summary: `${won ? 'Sieg' : 'Niederlage'} ${st.legsWon[0]}:${st.legsWon[1]} gegen Level ${level} · Ø ${num(s.avg)}` });
-    } catch (e) { fail(e); }
-  };
-  const undo = () => {
-    // eigene letzte Aktion inkl. danach folgender Bot-Würfe zurücknehmen
-    clearTimeout(timer);
-    const st = x01replay(game); if (st.winner != null) return;
-    // zurücknehmen, bis ein eigener Dart entfernt wurde (Bot-Würfe danach fallen mit weg)
-    let removedMine = false;
-    while (game.log.length && !removedMine) {
-      const before = x01replay({ ...game, log: game.log.slice(0, -1) });
-      const wasMine = currentRest(before).p === 0;
-      game.log.pop(); if (wasMine) removedMine = true;
-    }
-    step();
-  };
-
-  const draw = st => {
-    const cr = currentRest(st); const stats = computeStats(st);
-    const pb = i => {
-      const active = st.winner == null && cr.p === i; const rest = active ? cr.rest : st.rest[i];
-      const co = checkout(rest, active ? cr.dartsLeft : 3);
-      return `<div class="pboard ${active ? 'active' : ''}"><div class="name"><span>${i === 1 ? '🤖 ' : ''}${esc(nm(i))}</span><span class="legs">${st.legsWon[i]}</span></div>
-        <div class="rest">${st.winner === i ? '🏆' : rest}</div><div class="co">${st.winner == null && co ? co : '&nbsp;'}</div>
-        <div class="sub"><span>Ø ${num(stats[i].avg)}</span></div></div>`;
-    };
-    const vd = cr.darts || [];
-    main.innerHTML = `<div class="pagehead"><div><a href="#/training" class="muted">← Training</a><h1 style="margin-top:4px">🤖 Gegen den Computer</h1>
-      <div class="muted">${game.cfg.start} · First to ${game.cfg.legsToWin} · Level ${level} (Ø ca. ${L.avg})</div></div>
-      <div class="row"><span class="dot ${bstate[0] === 'connected' ? 'on' : bstate[0] === 'error' ? 'err' : ''}"></span><small>${esc(bstate[1])}</small>
-      ${board ? '' : '<button class="btn small primary" id="bcon">Autodarts verbinden</button>'}</div></div>
-      ${st.winner != null ? `<div class="hero" style="text-align:center"><h1>${st.winner === 0 ? '🏆 Gewonnen' : '🤖 Der Computer gewinnt'} ${st.legsWon[0]} : ${st.legsWon[1]}</h1>
-        <div class="row" style="justify-content:center"><a class="btn primary" href="#/training/bot/${enc(o)}" id="again">Revanche</a><a class="btn" href="#/training">Zur Übersicht</a></div></div>` : ''}
-      <div class="scoreboard">${pb(0)}${pb(1)}</div>
-      ${st.winner == null ? `<div class="visit">${[0, 1, 2].map(i => `<div class="d ${vd[i] ? 'filled' : ''}">${vd[i] ? dartLabel(vd[i]) : ''}</div>`).join('')}<div class="sum">${vd.reduce((a, d) => a + dartValue(d), 0) || ''}</div></div>` : ''}
-      ${st.winner == null ? (myTurn(st) ? `<div class="card">${padHtml(mod)}</div>` : '<div class="card" style="text-align:center">🤖 Der Computer wirft …</div>') : ''}`;
-    bindPad(main, { mod: { get: () => mod, set: v => mod = v }, onDart: d => myTurn(x01replay(game)) && act({ t: 'd', d }), onUndo: undo,
-      onSkip: () => { const s = x01replay(game); if (myTurn(s) && currentRest(s).darts.length) act({ t: 'skip' }); }, redraw: () => draw(x01replay(game)) });
-    const bc = $('#bcon', main); if (bc) bc.onclick = connect;
-    const ag = $('#again', main); if (ag) ag.onclick = e => { e.preventDefault(); stop(); renderBot(main, optStr).then(fn => { inner = fn; }); };
-  };
-  const connect = () => {
-    if (board) return;
-    board = new AutodartsBoard({
-      onDart: d => { if (myTurn(x01replay(game))) act({ t: 'd', d }); },
-      onTakeout: () => { const s = x01replay(game); if (getBoardSettings().takeoutMiss && myTurn(s) && currentRest(s).darts.length) act({ t: 'skip' }); },
-      onStatus: (s, text) => { bstate = [s, text]; draw(x01replay(game)); },
-    });
-    board.connect();
-  };
-  let inner = null;
-  const stop = () => { stopped = true; clearTimeout(timer); if (board) board.disconnect(); board = null; };
-  step();
-  if (getBoardSettings().autoConnect) connect();
-  return () => { stop(); inner && inner(); };
 }

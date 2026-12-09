@@ -1,0 +1,52 @@
+// TV-Scoreboard im Stil der Dart-Übertragungen + Einblendungen (180, Game shot)
+import { esc, num } from './ui.js';
+import { currentRest, checkout, computeStats, dartLabel, dartValue } from './x01.js';
+
+export function tvScoreboard(st, names, { caption = '' } = {}) {
+  const cr = currentRest(st);
+  const stats = computeStats(st);
+  const legDarts = p => st.visits.filter(v => v.leg === st.legNo && v.p === p).reduce((s, v) => s + (v.darts ? v.darts.length : 3), 0);
+  const lastVisit = p => [...st.visits].reverse().find(v => v.p === p && v.done && v.leg === st.legNo);
+  const activeP = st.winner == null ? cr.p : -1;
+  const co = st.winner == null ? checkout(cr.rest, cr.dartsLeft, st.cfg.out) : null;
+  const row = i => {
+    const rest = i === activeP ? cr.rest : st.rest[i];
+    const lv = lastVisit(i);
+    return `<div class="tv-row ${i === activeP ? 'on' : ''} ${st.winner === i ? 'won' : ''}">
+      <div class="tv-throw" aria-hidden="true">${i === activeP ? '◀' : ''}</div>
+      <div class="tv-name"><span>${esc(names[i])}</span>${st.starter === i && st.winner == null ? '<i class="tv-start" title="hat das Leg begonnen"></i>' : ''}
+        <small>Ø ${num(stats[i].avg)} &nbsp; ${legDarts(i)} Darts &nbsp; zuletzt ${lv ? (lv.bust ? 'Bust' : lv.total) : '–'}</small></div>
+      <div class="tv-legs" title="Legs">${st.legsWon[i]}</div>
+      <div class="tv-score">${st.winner === i ? '🏆' : rest}</div>
+    </div>`;
+  };
+  return `<div class="tv">
+    <div class="tv-head"><span>${esc(caption)}</span><span>Legs</span><span></span></div>
+    ${row(0)}${row(1)}
+    <div class="tv-co ${co ? 'show' : ''}">${co ? `<b>Checkout</b> ${esc(co)}` : '&nbsp;'}</div>
+  </div>`;
+}
+
+export function visitBoxes(st) {
+  const cr = currentRest(st);
+  const vd = cr.darts || [];
+  return `<div class="visit">${[0, 1, 2].map(i => `<div class="d ${vd[i] ? 'filled' : ''}">${vd[i] ? dartLabel(vd[i]) : ''}</div>`).join('')}
+    <div class="sum">${vd.reduce((s, d) => s + dartValue(d), 0) || ''}</div></div>`;
+}
+
+// Einblendung bei 180 / Game shot (eine bewusste Animation)
+export function flash(text, kind = '') {
+  const el = document.createElement('div');
+  el.className = `tv-flash ${kind}`;
+  el.innerHTML = `<span>${esc(text)}</span>`;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 2200);
+}
+
+// Nach einer Aktion prüfen, ob es etwas einzublenden gibt
+export function announceFlash(before, after) {
+  const legEnded = after.legNo !== before.legNo || (after.winner != null && before.winner == null);
+  if (legEnded) return flash(after.winner != null ? 'Game shot and the match' : 'Game shot', 'gs');
+  const n180 = st => st.visits.filter(v => v.done && !v.bust && v.total === 180).length;
+  if (n180(after) > n180(before)) flash('180', 'max');
+}

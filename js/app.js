@@ -1,0 +1,68 @@
+// Start, Router und Kopfzeile
+import { initStore, auth, isOnline } from './store.js';
+import { $, $$, esc, fail } from './ui.js';
+import * as home from './views/home.js';
+import * as login from './views/login.js';
+import * as leagues from './views/leagues.js';
+import * as tournaments from './views/tournaments.js';
+import * as calendar from './views/calendar.js';
+import * as match from './views/match.js';
+import * as play from './views/play.js';
+import * as stats from './views/stats.js';
+import * as settings from './views/settings.js';
+
+const routes = [
+  [/^\/?$/, home.render, 'home'],
+  [/^\/login$/, login.render, ''],
+  [/^\/ligen$/, leagues.renderList, 'ligen'],
+  [/^\/liga\/([\w-]+)$/, leagues.renderDetail, 'ligen'],
+  [/^\/turniere$/, tournaments.renderList, 'turniere'],
+  [/^\/turnier\/([\w-]+)$/, tournaments.renderDetail, 'turniere'],
+  [/^\/kalender$/, calendar.render, 'kalender'],
+  [/^\/spiel\/([\w-]+)$/, match.render, ''],
+  [/^\/spielen$/, play.renderLobby, 'spielen'],
+  [/^\/live\/([\w-]+)$/, play.renderGame, 'spielen'],
+  [/^\/statistik$/, stats.render, 'statistik'],
+  [/^\/statistik\/([\w-]+)$/, stats.render, 'statistik'],
+  [/^\/einstellungen$/, settings.render, ''],
+];
+
+let cleanup = null;
+async function route() {
+  const path = location.hash.replace(/^#/, '') || '/';
+  const main = $('#main');
+  if (typeof cleanup === 'function') { try { cleanup(); } catch { } }
+  cleanup = null;
+  $('#mainnav').classList.remove('open');
+  for (const [re, fn, nav] of routes) {
+    const m = path.match(re);
+    if (m) {
+      $$('#mainnav a').forEach(a => a.classList.toggle('active', a.dataset.nav === nav));
+      main.innerHTML = '<p class="muted">Lade …</p>';
+      try { cleanup = await fn(main, ...m.slice(1)); } catch (e) { fail(e); main.innerHTML = `<div class="card"><h2>Fehler</h2><p>${esc(e.message)}</p></div>`; }
+      window.scrollTo(0, 0);
+      return;
+    }
+  }
+  main.innerHTML = '<div class="card"><h2>Seite nicht gefunden</h2><a href="#/">Zur Startseite</a></div>';
+}
+
+function renderUserbox() {
+  const box = $('#userbox');
+  if (auth.user) {
+    box.innerHTML = `<a href="#/einstellungen" title="Einstellungen">👤 ${esc(auth.user.name)}</a>`;
+  } else {
+    box.innerHTML = `<a class="btn small primary" href="#/login">Anmelden</a>`;
+  }
+}
+
+async function start() {
+  $('#navtoggle').onclick = () => $('#mainnav').classList.toggle('open');
+  if (!isOnline) $('#modebanner').innerHTML = `<div class="banner">Demo-Modus: Daten werden nur in diesem Browser gespeichert. Für echte Online-Ligen Supabase einrichten (siehe README).</div>`;
+  try { await initStore(); } catch (e) { fail(e); }
+  renderUserbox();
+  auth.onChange(() => { renderUserbox(); route(); });
+  window.addEventListener('hashchange', route);
+  route();
+}
+start();

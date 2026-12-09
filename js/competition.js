@@ -1,0 +1,160 @@
+// Spielpläne, Tabellen, Gruppen und KO-Runden
+import { db } from './store.js';
+import { CONFIG } from './config.js';
+
+export function shuffle(a) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+// Jeder gegen jeden (Kreis-Verfahren). Liefert Runden mit Paarungen [heim, gast].
+export function roundRobin(ids) {
+  let a = [...ids]; if (a.length % 2) a.push(null);
+  const n = a.length, rounds = [];
+  for (let r = 0; r < n - 1; r++) {
+    const pairs = [];
+    for (let i = 0; i < n / 2; i++) {
+      const x = a[i], y = a[n - 1 - i];
+      if (x && y) pairs.push(r % 2 ? [y, x] : [x, y]);
+    }
+    rounds.push(pairs);
+    a = [a[0], a[n - 1], ...a.slice(1, n - 1)];
+  }
+  return rounds;
+}
+
+/* ---------------- Liga ---------------- */
+export async function createLeagueSchedule(league, memberIds) {
+  let rounds = roundRobin(shuffle(memberIds));
+  if (league.double_round) rounds = rounds.concat(rounds.map(r => r.map(([a, b]) => [b, a])));
+  const start = new Date(league.start_date + 'T00:00:00'), end = new Date(league.end_date + 'T23:59:00');
+  const span = end - start, R = rounds.length;
+  const rows = [];
+  rounds.forEach((pairs, i) => {
+    const deadline = new Date(start.getTime() + span * (i + 1) / R);
+    pairs.forEach(([p1, p2]) => rows.push({
+      kind: 'league', league_id: league.id, matchday: i + 1, p1, p2,
+      deadline: deadline.toISOString(), status: 'open', legs1: 0, legs2: 0,
+    }));
+  });
+  if (rows.length) await db.insert('matches', rows);
+  await db.update('leagues', league.id, { status: 'running' });
+}
+
+export function standings(matchList, memberIds) {
+  const t = new Map(memberIds.map(id => [id, { id, sp: 0, s: 0, n: 0, lf: 0, la: 0, pts: 0 }]));
+  for (const m of matchList) {
+    if (m.status !== 'done' || !m.p1 || !m.p2) continue;
+    const a = t.get(m.p1), b = t.get(m.p2); if (!a || !b) continue;
+    a.sp++; b.sp++; a.lf += m.legs1; a.la += m.legs2; b.lf += m.legs2; b.la += m.legs1;
+    if (m.winner === m.p1) { a.s++; b.n++; a.pts += CONFIG.pointsWin; b.pts += CONFIG.pointsLoss; }
+    else { b.s++; a.n++; b.pts += CONFIG.pointsWin; a.pts += CONFIG.pointsLoss; }
+  }
+  const arr = [...t.values()].map(r => ({ ...r, diff: r.lf - r.la }));
+  // direkter Vergleich als letztes Kriterium
+  const h2h = (x, y) => {
+    const m = matchList.find(m => m.status === 'done' && ((m.p1 === x.id && m.p2 === y.id) || (m.p1 === y.id && m.p2 === x.id)));
+    return m ? (m.winner === x.id ? -1 : 1) : 0;
+  };
+  arr.sort((x, y) => y.pts - x.pts || y.diff - x.diff || y.lf - x.lf || h2h(x, y));
+  return arr;
+}
+
+/* ---------------- Turnier ---------------- */
+export function seedOrder(size) {
+  let o = [1];
+  while (o.length < size) { const n = o.length * 2 + 1; o = o.flatMap(s => [s, n - s]); }
+  return o;
+}
+export const nextPow2 = n => { let p = 1; while (p < n) p *= 2; return Math.max(2, p); };
+export function roundName(round, totalRounds) {
+  const left = totalRounds - round;
+  return ['Finale', 'Halbfinale', 'Viertelfinale', 'Achtelfinale'][left] || `Runde ${round} (letzte ${2 ** (left + 1)})`;
+}
+
+export async function startTournament(t, memberIds) {
+  const ids = shuffle(memberIds);
+  if (ids.length < 2) throw new Error('Mindestens 2 Teilnehmer nötig');
+  if (t.mode === 'ko') {
+    await createKO(t, ids);
+  } else {
+    const gs = Math.max(3, t.group_size || 4);
+    const groupCount = Math.max(1, Math.round(ids.length / gs));
+    const groups = Array.from({ length: groupCount }, () => []);
+    ids.forEach((id, i) => { const r = Math.floor(i / groupCount), c = i % groupCount; groups[r % 2 ? groupCount - 1 - c : c].push(id); });
+    const rows = [];
+    groups.forEach((g, gi) => roundRobin(g).forEach((pairs, ri) => pairs.forEach(([p1, p2]) => rows.push({
+      kind: 'tournament', tournament_id: t.id, stage: 'group', group_no: gi + 1, round: ri + 1,
+      p1, p2, status: 'open', legs1: 0, legs2: 0, scheduled_at: t.date ? `${t.date}T${t.start_time || '12:00'}:00` : null,
+    }))));
+    await db.insert('matches', rows);
+  }
+  await db.update('tournaments', t.id, { status: 'running' });
+}
+
+export function groupsOf(matchList) {
+  const g = new Map();
+  matchList.filter(m => m.stage === 'group').forEach(m => {
+    if (!g.has(m.group_no)) g.set(m.group_no, new Set());
+    g.get(m.group_no).add(m.p1); g.get(m.group_no).add(m.p2);
+  });
+  return [...g.entries()].sort((a, b) => a[0] - b[0]).map(([no, set]) => ({ no, members: [...set] }));
+}
+
+export async function startKOFromGroups(t, matchList) {
+  const groups = groupsOf(matchList);
+  const adv = Math.max(1, t.advance || 2);
+  const tables = groups.map(g => standings(matchList.filter(m => m.stage === 'group' && m.group_no === g.no), g.members));
+  const seeds = [];
+  for (let place = 0; place < adv; place++) {
+    const row = tables.map(tb => tb[place]?.id).filter(Boolean);
+    seeds.push(...(place % 2 ? row.reverse() : row)); // Gruppenzweite kreuzen
+  }
+  await createKO(t, seeds);
+}
+
+export async function createKO(t, seeds) {
+  const size = nextPow2(seeds.length), rounds = Math.log2(size), order = seedOrder(size);
+  const rows = [];
+  for (let r = 1; r <= rounds; r++) {
+    const count = size / 2 ** r;
+    for (let s = 0; s < count; s++) {
+      let p1 = null, p2 = null;
+      if (r === 1) { p1 = seeds[order[2 * s] - 1] || null; p2 = seeds[order[2 * s + 1] - 1] || null; }
+      rows.push({ kind: 'tournament', tournament_id: t.id, stage: 'ko', round: r, slot: s, p1, p2, status: 'open', legs1: 0, legs2: 0,
+        scheduled_at: t.date ? `${t.date}T${t.start_time || '12:00'}:00` : null });
+    }
+  }
+  const inserted = await db.insert('matches', rows);
+  // Freilose sofort weitergeben
+  for (const m of inserted.filter(m => m.round === 1 && (!m.p1 || !m.p2))) {
+    const w = m.p1 || m.p2;
+    const upd = await db.update('matches', m.id, { status: 'done', winner: w, bye: true });
+    await advanceKO(upd);
+  }
+}
+
+export async function advanceKO(m) {
+  if (m.stage !== 'ko' || m.status !== 'done') return;
+  const all = await db.list('matches', { tournament_id: m.tournament_id });
+  const ko = all.filter(x => x.stage === 'ko');
+  const maxRound = Math.max(...ko.map(x => x.round));
+  if (m.round === maxRound) {
+    await db.update('tournaments', m.tournament_id, { status: 'done', winner: m.winner });
+    return;
+  }
+  const next = ko.find(x => x.round === m.round + 1 && x.slot === Math.floor(m.slot / 2));
+  if (next) await db.update('matches', next.id, m.slot % 2 === 0 ? { p1: m.winner } : { p2: m.winner });
+}
+
+/* ---------------- Ergebnis eintragen ---------------- */
+export async function recordResult(match, legs1, legs2, statRows = []) {
+  if (legs1 === legs2) throw new Error('Unentschieden ist nicht möglich');
+  const winner = legs1 > legs2 ? match.p1 : match.p2;
+  const upd = await db.update('matches', match.id, { status: 'done', legs1, legs2, winner, finished_at: new Date().toISOString() });
+  if (statRows.length) await db.insert('player_stats', statRows.map(r => ({ ...r, match_id: match.id })));
+  await advanceKO(upd);
+  return upd;
+}
+
+export function legsToWinFor(entity) {
+  const gm = entity?.game_mode || {};
+  return { start: gm.start || 501, legsToWin: gm.legs || 3, out: gm.out || 'double' };
+}

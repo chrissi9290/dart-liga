@@ -35,10 +35,12 @@ export function parseThrow(t) {
   if (bed.includes('outside') || bed.includes('miss')) { number = 0; mult = 1; }
   if (number === 50) { number = 25; mult = 2; }
   if (isNaN(number) || number < 0 || number > 25 || (number > 20 && number !== 25)) return null;
-  if (number === 0) return { s: 0, m: 1 };
+  const c = t.coords || seg.coords || null;
+  const pos = c && isFinite(c.x) && isFinite(c.y) ? { x: +(+c.x).toFixed(4), y: +(+c.y).toFixed(4) } : {};
+  if (number === 0) return { s: 0, m: 1, ...pos };
   if (isNaN(mult) || mult < 1 || mult > 3) mult = 1;
   if (number === 25 && mult > 2) mult = 2;
-  return { s: number, m: mult };
+  return { s: number, m: mult, ...pos };
 }
 
 export class AutodartsBoard {

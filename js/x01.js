@@ -33,7 +33,7 @@ export function replay(game) {
     cfg, players, legsWon: [0, 0], legNo: 0, starter: cfg.firstStarter || 0,
     current: cfg.firstStarter || 0, rest: [cfg.start, cfg.start], visits: [], legs: [], winner: null,
   };
-  for (const a of game.log) applyAction(st, a);
+  game.log.forEach((a, i) => applyAction(st, a, i));
   return st;
 }
 
@@ -52,13 +52,13 @@ function finishLeg(st, p) {
   st.rest = [st.cfg.start, st.cfg.start];
 }
 
-function applyAction(st, a) {
+function applyAction(st, a, idx = -1) {
   if (st.winner != null) return;
   const p = st.current;
   if (a.t === 'd') {
     let v = openVisit(st);
-    if (!v) { v = { leg: st.legNo, p, before: st.rest[p], darts: [], total: 0, bust: false, done: false, finish: false }; st.visits.push(v); }
-    v.darts.push(a.d);
+    if (!v) { v = { leg: st.legNo, p, before: st.rest[p], darts: [], total: 0, bust: false, done: false, finish: false, logIdx: [] }; st.visits.push(v); }
+    v.darts.push(a.d); v.logIdx.push(idx);
     const sum = v.darts.reduce((s, d) => s + dartValue(d), 0);
     const remaining = v.before - sum;
     if (remaining < 0 || (st.cfg.out !== 'single' && remaining === 1) || (remaining === 0 && !isFinisher(a.d, st.cfg.out))) {
@@ -73,13 +73,13 @@ function applyAction(st, a) {
   } else if (a.t === 'v') { // Aufnahme als Summe (Handeingabe)
     const before = st.rest[p];
     const remaining = before - a.total;
-    const v = { leg: st.legNo, p, before, darts: null, n: 3, total: a.total, bust: false, done: true, finish: false };
+    const v = { leg: st.legNo, p, before, darts: null, n: 3, total: a.total, bust: false, done: true, finish: false, logIdx: [idx] };
     if (remaining < 0 || (st.cfg.out !== 'single' && remaining === 1)) { v.bust = true; v.total = 0; st.visits.push(v); st.current = 1 - p; }
     else if (remaining === 0) { v.finish = true; v.n = a.n || 3; st.visits.push(v); st.rest[p] = 0; finishLeg(st, p); }
     else { st.visits.push(v); st.rest[p] = remaining; st.current = 1 - p; }
   } else if (a.t === 'skip') { // Rest der Aufnahme = Miss (z. B. nach Takeout)
     const v = openVisit(st);
-    if (v) { while (v.darts.length < 3) v.darts.push({ s: 0, m: 1 }); v.done = true; st.rest[p] = v.before - v.total; st.current = 1 - p; }
+    if (v) { v.logIdx.push(idx); while (v.darts.length < 3) v.darts.push({ s: 0, m: 1 }); v.done = true; st.rest[p] = v.before - v.total; st.current = 1 - p; }
   }
 }
 
@@ -97,6 +97,19 @@ export function validateAction(st, a) {
     if (d.s === 25 && d.m === 3) return 'Triple-Bull gibt es nicht';
   }
   return null;
+}
+
+// Eine Aufnahme nachträglich korrigieren: ersetzt ihre Einträge im Log durch neue Darts
+export function fixVisit(game, visitIndex, newDarts, by) {
+  const st = replay(game);
+  const v = st.visits[visitIndex];
+  if (!v || !v.logIdx?.length) throw new Error('Diese Aufnahme kann nicht korrigiert werden');
+  const first = Math.min(...v.logIdx), last = Math.max(...v.logIdx);
+  const entries = newDarts.map(d => ({ t: 'd', d: { s: d.s, m: d.m }, by, fixed: true }));
+  const sum = newDarts.reduce((a, d) => a + dartValue(d), 0);
+  const finishes = sum === v.before;
+  if (newDarts.length < 3 && v.done && !finishes) entries.push({ t: 'skip', by, fixed: true });
+  return [...game.log.slice(0, first), ...entries, ...game.log.slice(last + 1)];
 }
 
 export function currentRest(st) {

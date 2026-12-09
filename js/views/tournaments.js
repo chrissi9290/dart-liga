@@ -17,7 +17,7 @@ export async function renderList(main) {
       return `<a class="card" href="#/turnier/${t.id}" style="color:inherit;text-decoration:none;display:block">
         <div class="row between"><h2 class="mb0">${esc(t.name)}</h2>${badge(t.status)}</div>
         <p class="muted">${fmtDateLong(t.date)}${t.start_time ? `, ${esc(t.start_time)} Uhr` : ''}<br>${MODE[t.mode]} · ${esc(modeText(t.game_mode))}</p>
-        <div class="row"><span class="badge">${n}${t.max_players ? ' / ' + t.max_players : ''} Teilnehmer</span>${t.winner ? `<span class="badge gold">🏆 ${esc(pname(t.winner))}</span>` : ''}</div></a>`;
+        <div class="row"><span class="badge">${n}${t.max_players ? ' / ' + t.max_players : ''} Teilnehmer</span>${+t.entry_fee > 0 ? `<span class="badge gold">Startgeld ${money(t.entry_fee)}</span>` : '<span class="badge green">kostenlos</span>'}${t.winner ? `<span class="badge gold">🏆 ${esc(pname(t.winner))}</span>` : ''}</div></a>`;
     };
     main.innerHTML = `<div class="pagehead"><h1>Turniere</h1>${auth.isAdmin ? '<button class="btn primary" id="newt">+ Neues Turnier</button>' : ''}</div>
       <p class="muted">Ein Turnier läuft immer an einem Tag: Anmeldung hier auf der Seite, Auslosung, Gruppenphase, KO-Runde, Sieger.</p>
@@ -41,6 +41,13 @@ export function createDialog() {
       <div><label>Weiter je Gruppe</label><select name="advance">${[1, 2, 3, 4].map(v => `<option ${v === 2 ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div>
     <div class="field" style="margin-top:12px">${gameModeFields({ legs: 2 })}</div>
     <div class="field"><label>Beschreibung / Ort / Regeln</label><textarea name="desc" rows="2"></textarea></div>
+    <details style="margin-bottom:12px"><summary>Startgeld & Preisgeld</summary>
+      <div class="fields" style="margin-top:10px"><div><label>Startgeld in € (0 = kostenlos)</label><input type="number" name="fee" min="0" step="0.5" value="0"></div>
+        <div><label>Dein PayPal.me-Name</label><input name="paypal" placeholder="z. B. chrissi9290"></div>
+        <div><label>Ausschüttung</label><select name="prize_mode"><option value="percent">in % vom Topf</option><option value="fixed">feste Beträge in €</option></select></div></div>
+      <div class="fields" style="margin-top:10px">${['1. Platz', '2. Platz', '3. Platz', '4. Platz'].map((l, i) => `<div><label>${l}</label><input type="number" name="prize${i}" min="0" step="0.5" value="${[50, 30, 10, 10][i]}"></div>`).join('')}</div>
+      <p class="muted"><small>Bei Prozent: Anteil vom Topf (Startgeld × bezahlte Teilnehmer). Was nicht ausgeschüttet wird, bleibt beim Veranstalter. Platz 3 und 4 sind die Verlierer der Halbfinals.</small></p>
+    </details>
     <label class="row" style="color:var(--text)"><input type="checkbox" name="join" checked> Ich spiele selbst mit</label>
     <div class="row" style="margin-top:14px"><button class="btn primary">Turnier anlegen</button><button type="button" class="btn ghost" data-close>Abbrechen</button></div></form>`,
   (box, close) => {
@@ -49,8 +56,11 @@ export function createDialog() {
       try {
         const t = await db.insert('tournaments', { name: f.name.value.trim(), date: f.date.value, start_time: f.start_time.value, mode: f.mode.value,
           group_size: +f.group_size.value, advance: +f.advance.value, max_players: f.max.value ? +f.max.value : null,
-          description: f.desc.value.trim(), game_mode: readGameMode(f), owner_id: auth.user.id, status: 'signup' });
-        if (f.join.checked) await db.insert('tournament_members', { tournament_id: t.id, player_id: auth.user.id });
+          description: f.desc.value.trim(), game_mode: readGameMode(f), owner_id: auth.user.id, status: 'signup',
+          entry_fee: +f.fee.value || 0, paypal: f.paypal.value.trim().replace(/^.*paypal\.me\//i, '') || null, prize_mode: f.prize_mode.value,
+          prizes: [0, 1, 2, 3].map(i => +f[`prize${i}`].value || 0) });
+        if (+f.fee.value > 0 && !f.paypal.value.trim()) { toast('Bitte deinen PayPal.me-Namen eintragen', true); return; }
+        if (f.join.checked) await db.insert('tournament_members', { tournament_id: t.id, player_id: auth.user.id, paid: +f.fee.value > 0 });
         close(); location.hash = `#/turnier/${t.id}`;
       } catch (e) { fail(e); }
     };
@@ -80,7 +90,8 @@ export async function renderDetail(main, id) {
         ${isOwner ? '<button class="btn ghost" id="delt" title="Turnier löschen">🗑</button>' : ''}</div></div>
       ${t.description ? `<p>${esc(t.description)}</p>` : ''}
       ${t.winner ? `<div class="hero" style="text-align:center"><div style="font-size:3rem">🏆</div><h1>${esc(pname(t.winner))}</h1><p class="muted mb0">gewinnt ${esc(t.name)}</p></div>` : ''}
-      ${t.status === 'signup' ? signupHtml(ids, isOwner) : ''}
+      ${+t.entry_fee > 0 ? feeHtml(t, members, matches, me, isOwner) : ''}
+      ${t.status === 'signup' ? signupHtml(ids, isOwner, +t.entry_fee > 0 ? members : null) : ''}
       ${koM.length ? `<h2>KO-Runde</h2><div class="card">${bracketHtml(koM)}</div>` : ''}
       ${groupM.length ? `<h2>Gruppenphase ${groupsDone ? '<span class="badge green">abgeschlossen</span>' : ''}</h2>${groupsHtml(groupM, agg, me, t.advance)}` : ''}`;
 
@@ -88,9 +99,15 @@ export async function renderDetail(main, id) {
     on('#join', () => db.insert('tournament_members', { tournament_id: id, player_id: me }));
     on('#leave', () => db.remove('tournament_members', { tournament_id: id, player_id: me }));
     on('#startt', async () => {
-      if (ids.length < 2) return toast('Mindestens 2 Teilnehmer nötig', true);
-      if (!await confirmBox(`Turnier mit ${ids.length} Spielern starten? ${t.mode === 'ko' ? 'Der KO-Baum wird ausgelost.' : 'Die Gruppen werden ausgelost.'}`)) return;
-      await startTournament(t, ids); toast('Los geht’s!');
+      let startIds = ids;
+      if (+t.entry_fee > 0) {
+        startIds = members.filter(x => x.paid).map(x => x.player_id);
+        const unpaid = ids.length - startIds.length;
+        if (unpaid && !await confirmBox(`${unpaid} Spieler haben noch nicht bezahlt und werden nicht ausgelost. Trotzdem starten?`)) return;
+      }
+      if (startIds.length < 2) return toast('Mindestens 2 (bezahlte) Teilnehmer nötig', true);
+      if (!await confirmBox(`Turnier mit ${startIds.length} Spielern starten? ${t.mode === 'ko' ? 'Der KO-Baum wird ausgelost.' : 'Die Gruppen werden ausgelost.'}`)) return;
+      await startTournament(t, startIds); toast('Los geht’s!');
     });
     on('#startko', async () => { await startKOFromGroups(t, matches); toast('KO-Runde ausgelost'); });
     on('#delt', async () => {
@@ -101,14 +118,53 @@ export async function renderDetail(main, id) {
     $$('[data-rm]').forEach(b => b.onclick = () => db.remove('tournament_members', { tournament_id: id, player_id: b.dataset.rm }).catch(fail));
     const sel = $('#addp'); if (sel) sel.onchange = () => sel.value && db.insert('tournament_members', { tournament_id: id, player_id: sel.value }).catch(fail);
     $$('[data-m]').forEach(el => el.onclick = () => { location.hash = `#/spiel/${el.dataset.m}`; });
+    $$('[data-paid]').forEach(b => b.onclick = () => { const mem = members.find(x => x.player_id === b.dataset.paid); db.update('tournament_members', mem.id, { paid: !mem.paid }).catch(fail); });
   };
   await draw();
   return autoRefresh(['tournaments', 'tournament_members', 'matches'], draw);
 }
 
-function signupHtml(ids, isOwner) {
+const money = v => `${(+v).toLocaleString('de-DE', { minimumFractionDigits: (+v % 1) ? 2 : 0, maximumFractionDigits: 2 })} €`;
+
+// Preisgeld berechnen: Topf = Startgeld × bezahlte Teilnehmer
+function prizeTable(t, members) {
+  const paid = members.filter(x => x.paid).length;
+  const pot = +t.entry_fee * paid;
+  const prizes = (Array.isArray(t.prizes) ? t.prizes : []).map(v => +v || 0);
+  return { paid, pot, rows: prizes.map((v, i) => ({ place: i + 1, amount: t.prize_mode === 'fixed' ? v : pot * v / 100, value: v })).filter(r => r.value > 0) };
+}
+// Platzierungen aus dem KO-Baum: 1 Sieger, 2 Finalverlierer, 3/4 Halbfinalverlierer
+function placements(matches) {
+  const ko = matches.filter(m => m.stage === 'ko' && m.status === 'done' && !m.bye);
+  if (!ko.length) return [];
+  const R = Math.max(...matches.filter(m => m.stage === 'ko').map(m => m.round));
+  const fin = ko.find(m => m.round === R); if (!fin) return [];
+  const loser = m => m.winner === m.p1 ? m.p2 : m.p1;
+  const semis = ko.filter(m => m.round === R - 1).map(loser);
+  return [fin.winner, loser(fin), ...semis];
+}
+
+function feeHtml(t, members, matches, me, isOwner) {
+  const { paid, pot, rows } = prizeTable(t, members);
+  const mine = members.find(x => x.player_id === me);
+  const link = t.paypal ? `https://www.paypal.com/paypalme/${encodeURIComponent(t.paypal)}/${(+t.entry_fee).toFixed(2)}EUR` : null;
+  const places = placements(matches);
+  return `<div class="card" style="border-left:4px solid var(--gold)"><div class="row between"><h2 class="mb0">Startgeld ${money(t.entry_fee)}</h2>
+      <span class="muted">${paid} bezahlt · Topf <b style="color:var(--gold)">${money(pot)}</b></span></div>
+    ${mine && !mine.paid && t.status === 'signup' ? `<p>Deine Anmeldung ist erst gültig, wenn das Startgeld bezahlt ist.</p>${link ? `<a class="btn primary" href="${link}" target="_blank" rel="noopener">Mit PayPal ${money(t.entry_fee)} bezahlen</a>` : ''}
+      <p class="muted"><small>Bitte als Verwendungszweck „${esc(t.name)} – ${esc(pname(me))}“ angeben. Der Veranstalter bestätigt die Zahlung hier auf der Seite.</small></p>` : ''}
+    ${mine && mine.paid ? '<p><span class="badge green">✔ bezahlt</span> Du bist dabei.</p>' : ''}
+    ${rows.length ? `<h3>Preisgeld</h3><table><tbody>${rows.map(r => `<tr><td>${r.place}. Platz${r.place >= 3 ? ' (Halbfinale)' : ''}</td><td>${places[r.place - 1] ? esc(pname(places[r.place - 1])) : ''}</td>
+      <td class="num"><b>${money(r.amount)}</b>${t.prize_mode === 'percent' ? ` <small class="muted">(${r.value} %)</small>` : ''}</td></tr>`).join('')}</tbody></table>` : ''}
+  </div>`;
+}
+
+function signupHtml(ids, isOwner, feeMembers = null) {
+  const paidOf = pid => feeMembers ? (feeMembers.find(x => x.player_id === pid)?.paid) : null;
   return `<div class="card"><h2>Teilnehmer (${ids.length})</h2>
-    ${ids.length ? `<div class="row">${ids.map(pid => `<span class="badge">${esc(pname(pid))}${isOwner ? ` <a href="javascript:void 0" data-rm="${pid}" title="entfernen">✕</a>` : ''}</span>`).join('')}</div>` : '<div class="empty">Noch keine Anmeldungen.</div>'}
+    ${ids.length ? `<div class="row">${ids.map(pid => `<span class="badge ${paidOf(pid) === true ? 'green' : ''}">${esc(pname(pid))}${feeMembers ? (paidOf(pid) ? ' ✔' : ' · offen') : ''}
+      ${isOwner && feeMembers ? ` <a href="javascript:void 0" data-paid="${pid}" title="bezahlt umschalten">€</a>` : ''}${isOwner ? ` <a href="javascript:void 0" data-rm="${pid}" title="entfernen">✕</a>` : ''}</span>`).join('')}</div>` : '<div class="empty">Noch keine Anmeldungen.</div>'}
+    ${isOwner && feeMembers ? '<p class="muted"><small>Tippe auf € bei einem Spieler, um die Zahlung zu bestätigen. Beim Start werden nur bezahlte Spieler ausgelost.</small></p>' : ''}
     ${isOwner ? `<div class="row" style="margin-top:12px"><select id="addp" style="max-width:260px"><option value="">Spieler hinzufügen …</option>${[...players.values()].filter(p => !ids.includes(p.id)).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>` : ''}</div>`;
 }
 

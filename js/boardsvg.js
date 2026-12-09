@@ -1,0 +1,60 @@
+// Einfache Board-Ansicht wie bei Autodarts: zeigt, wo die Darts der Aufnahme stecken.
+import { segmentAt, aimPoint } from './bot.js';
+import { dartLabel } from './x01.js';
+
+const ORDER = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
+const R = { bull: 6.35, outer: 15.9, tIn: 99, tOut: 107, dIn: 162, dOut: 170 };
+
+function arc(r1, r2, a1, a2) {
+  // Winkel in Grad, 0 = oben, im Uhrzeigersinn; SVG: y nach unten
+  const p = (r, a) => { const t = (a - 90) * Math.PI / 180; return [(r * Math.cos(t)).toFixed(2), (r * Math.sin(t)).toFixed(2)]; };
+  const [x1, y1] = p(r2, a1), [x2, y2] = p(r2, a2), [x3, y3] = p(r1, a2), [x4, y4] = p(r1, a1);
+  return `M${x1},${y1}A${r2},${r2} 0 0 1 ${x2},${y2}L${x3},${y3}A${r1},${r1} 0 0 0 ${x4},${y4}Z`;
+}
+
+let cached = null;
+function boardBase() {
+  if (cached) return cached;
+  let s = `<circle r="200" fill="#0b0d12"/><circle r="${R.dOut}" fill="#1b1b1b"/>`;
+  ORDER.forEach((n, k) => {
+    const a1 = k * 18 - 9, a2 = k * 18 + 9, dark = k % 2 === 0;
+    const single = dark ? '#1c1c1c' : '#efe3c8', ring = dark ? '#c8102e' : '#0f7a3f';
+    s += `<path d="${arc(R.outer, R.tIn, a1, a2)}" fill="${single}"/><path d="${arc(R.tIn, R.tOut, a1, a2)}" fill="${ring}"/>`;
+    s += `<path d="${arc(R.tOut, R.dIn, a1, a2)}" fill="${single}"/><path d="${arc(R.dIn, R.dOut, a1, a2)}" fill="${ring}"/>`;
+    const t = (k * 18 - 90) * Math.PI / 180;
+    s += `<text x="${(186 * Math.cos(t)).toFixed(1)}" y="${(186 * Math.sin(t)).toFixed(1)}" fill="#fff" font-size="17" font-weight="700" text-anchor="middle" dominant-baseline="central" font-family="Barlow Condensed,Arial Narrow,sans-serif">${n}</text>`;
+  });
+  s += `<circle r="${R.outer}" fill="#0f7a3f"/><circle r="${R.bull}" fill="#c8102e"/>`;
+  s += `<g stroke="#9aa3b5" stroke-width=".6" fill="none" opacity=".55">${[R.outer, R.tIn, R.tOut, R.dIn, R.dOut].map(r => `<circle r="${r}"/>`).join('')}</g>`;
+  cached = s; return s;
+}
+
+// Position eines Darts auf dem Board (mm, SVG-Koordinaten: y nach unten)
+function dartPos(d, i) {
+  if (d.s === 0 && !(isFinite(d.x) && isFinite(d.y))) return null; // Miss ohne Koordinaten
+  if (isFinite(d.x) && isFinite(d.y)) {
+    // Autodarts liefert normierte Koordinaten; Vorzeichen der y-Achse prüfen wir am gemeldeten Feld
+    for (const [sx, sy] of [[1, 1], [1, -1]]) {
+      const x = d.x * R.dOut * sx, yMath = d.y * R.dOut * sy;
+      const seg = segmentAt(x, yMath);
+      if (seg.s === d.s && (seg.m === d.m || d.s === 0)) return [x, -yMath];
+    }
+  }
+  // Fallback: Mitte des Feldes, leicht versetzt, damit sich Darts nicht verdecken
+  const [x, y] = aimPoint(d);
+  const off = [[0, 0], [7, 5], [-6, 6]][i % 3];
+  const k = d.m === 1 && d.s !== 25 ? 1 : .4;
+  return [x + off[0] * k, -(y) + off[1] * k];
+}
+
+export function boardSvg(darts = [], { size = '100%' } = {}) {
+  const marks = darts.map((d, i) => {
+    const p = dartPos(d, i);
+    if (!p) return '';
+    return `<g transform="translate(${p[0].toFixed(1)},${p[1].toFixed(1)})"><circle r="9" fill="#f2c230" stroke="#0a1431" stroke-width="3"/><text y="1" fill="#0a1431" font-size="11" font-weight="800" text-anchor="middle" dominant-baseline="central" font-family="Barlow Condensed,sans-serif">${i + 1}</text></g>`;
+  }).join('');
+  const legend = darts.length ? darts.map((d, i) => `${i + 1}: ${dartLabel(d)}`).join('   ') : 'Noch keine Darts in dieser Aufnahme';
+  return `<svg class="board-svg" viewBox="-205 -205 410 440" width="${size}" role="img" aria-label="Board mit Treffern: ${legend}">
+    ${boardBase()}${marks}
+    <text x="0" y="222" fill="#c9d1e6" font-size="15" text-anchor="middle" font-family="Barlow Condensed,sans-serif">${legend}</text></svg>`;
+}

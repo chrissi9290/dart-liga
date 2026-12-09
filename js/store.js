@@ -6,7 +6,7 @@ let sb = null;
 export const getSupabase = () => sb;
 
 const TABLES = ['profiles', 'seasons', 'season_members', 'leagues', 'league_members', 'tournaments', 'tournament_members',
-  'matches', 'proposals', 'messages', 'player_stats', 'training_results', 'training_duels'];
+  'matches', 'proposals', 'messages', 'player_stats', 'training_results', 'training_duels', 'friendships', 'ratings'];
 
 /* ---------------- lokales Backend ---------------- */
 const LS = 'dartliga:';
@@ -159,4 +159,11 @@ export const pname = id => (id && players.get(id)?.name) || (id ? '?' : 'Freilos
 export function resetLocalData() {
   TABLES.forEach(t => localStorage.removeItem(LS + t));
   localStorage.removeItem(LS + 'me');
+}
+
+// Server-Funktionen (Supabase RPC); im Demo-Modus nachgebildet
+export async function rpc(name, args) {
+  if (isOnline) { const { data, error } = await sb.rpc(name, args); if (error) throw new Error(error.message); return data; }
+  if (name === 'admin_delete_player') { await local.remove('profiles', args.pid); return null; }
+  throw new Error('Unbekannte Funktion ' + name);
 }

@@ -14,6 +14,7 @@ import * as admin from './views/admin.js';
 import * as boardview from './views/board.js';
 import * as training from './views/training.js';
 import * as local from './views/local.js';
+import * as friendsView from './views/friends.js';
 
 const routes = [
   [/^\/?$/, home.render, 'home'],
@@ -33,6 +34,7 @@ const routes = [
   [/^\/einstellungen$/, settings.render, ''],
   [/^\/admin$/, admin.render, 'admin'],
   [/^\/board$/, boardview.render, 'board'],
+  [/^\/freunde$/, friendsView.render, 'freunde'],
   [/^\/training$/, training.renderHome, 'training'],
   [/^\/training\/spiel\/(\w+)(?:\/(.*))?$/, training.renderSolo, 'training'],
   [/^\/training\/tag$/, training.renderDaily, 'training'],
@@ -41,7 +43,7 @@ const routes = [
 
 let cleanup = null;
 async function route() {
-  const path = location.hash.replace(/^#/, '') || '/';
+  const path = (location.hash.replace(/^#/, '') || '/').split('?')[0];
   const main = $('#main');
   if (typeof cleanup === 'function') { try { cleanup(); } catch { } }
   cleanup = null;
@@ -69,7 +71,9 @@ function renderUserbox() {
   }
 }
 
+import { CONFIG } from './config.js';
 async function start() {
+  document.title = CONFIG.siteName; const bn = document.getElementById('brandname'); if (bn) bn.textContent = CONFIG.siteName;
   $('#navtoggle').onclick = () => $('#mainnav').classList.toggle('open');
   if (!isOnline) $('#modebanner').innerHTML = `<div class="banner">Demo-Modus: Daten werden nur in diesem Browser gespeichert. Für echte Online-Ligen Supabase einrichten (siehe README).</div>`;
   try { await initStore(); } catch (e) { fail(e); }

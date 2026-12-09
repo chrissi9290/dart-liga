@@ -2,6 +2,7 @@ import { db, auth, pname } from '../store.js';
 import { esc, $, $$, toast, fail, openModal, fmtDT, fmtDateLong, badge, toLocalInput, num, autoRefresh, confirmBox } from '../ui.js';
 import { recordResult, legsToWinFor, roundName } from '../competition.js';
 import { modeText } from './leagues.js';
+import { stars, starInput, bindStarInputs } from '../social.js';
 
 export async function render(main, id) {
   let chatDraft = '';
@@ -9,8 +10,9 @@ export async function render(main, id) {
     const m = await db.get('matches', id);
     if (!m) { main.innerHTML = '<div class="card">Spiel nicht gefunden.</div>'; return; }
     const parent = m.league_id ? await db.get('leagues', m.league_id) : m.tournament_id ? await db.get('tournaments', m.tournament_id) : null;
-    const [proposals, messages, stats] = await Promise.all([
-      db.list('proposals', { match_id: id }), db.list('messages', { match_id: id }), db.list('player_stats', { match_id: id })]);
+    const [proposals, messages, stats, ratings] = await Promise.all([
+      db.list('proposals', { match_id: id }), db.list('messages', { match_id: id }), db.list('player_stats', { match_id: id }),
+      db.list('ratings', { match_id: id }).catch(() => [])]);
     const me = auth.user?.id;
     const isPlayer = me && (m.p1 === me || m.p2 === me);
     const canEdit = isPlayer || auth.isAdmin || (me && m.created_by === me);
@@ -34,7 +36,8 @@ export async function render(main, id) {
         <span style="font-family:var(--mono);font-size:2rem">${m.status === 'done' || m.status === 'live' ? `${m.legs1} : ${m.legs2}` : 'vs'}</span>
         <a href="#/statistik/${m.p2}" style="color:${m.winner && m.winner === m.p2 ? '#8fe0b2' : 'inherit'}">${esc(pname(m.p2))}</a></div>
       <div class="row" style="justify-content:center;margin-top:8px">${badge(m.status)}<span class="muted">${esc(modeText({ start: gm.start, legs: gm.legsToWin, out: gm.out }))}</span></div>
-      <p class="muted">${m.scheduled_at ? `Termin: <b style="color:var(--text)">${fmtDT(m.scheduled_at)}</b>` : 'Noch kein Termin'}${m.deadline ? ` · spätestens bis ${fmtDateLong(m.deadline)}` : ''}</p>
+      <p class="muted">${m.scheduled_at ? `Termin: <b style="color:var(--text)">${fmtDT(m.scheduled_at)}</b>` : 'Noch kein Termin'}${m.deadline ? ` · spätestens bis ${fmtDateLong(m.deadline)}` : ''}
+        ${m.scheduled_at && m.status === 'scheduled' && canEdit ? ' <button class="btn small danger" id="cancelterm">Termin absagen</button>' : ''}</p>
       ${m.bye ? '<p>Freilos – kampflos weiter.</p>' : ''}
       <div class="row" style="justify-content:center">
         ${ready && m.status !== 'done' && canEdit ? `<a class="btn primary" href="#/live/${id}">🎯 Spiel starten (Autodarts)</a><button class="btn" id="manual">Ergebnis eintragen</button>` : ''}
@@ -43,12 +46,13 @@ export async function render(main, id) {
       </div></div>
 
     ${stats.length ? statsCompare(m, stats) : ''}
+    ${m.status === 'done' && !m.bye && isPlayer ? ratingHtml(m, ratings, me) : ''}
 
     ${m.status !== 'done' && ready ? `<div class="grid c2">
       <div class="card"><h2>Termin absprechen</h2>
         ${proposals.length ? `<ul class="list">${proposals.map(p => `<li>
           <div><b>${fmtDT(p.proposed_at)}</b><br><small class="muted">vorgeschlagen von ${esc(pname(p.proposer))}</small></div><span class="spacer"></span>
-          ${p.status === 'accepted' ? '<span class="badge green">angenommen</span>' : p.status === 'declined' ? '<span class="badge red">abgelehnt</span>'
+          ${p.status === 'accepted' ? '<span class="badge green">angenommen</span>' : p.status === 'declined' ? '<span class="badge red">abgelehnt</span>' : p.status === 'cancelled' ? '<span class="badge red">abgesagt</span>'
           : (isPlayer && p.proposer !== me ? `<button class="btn small primary" data-acc="${p.id}">Annehmen</button><button class="btn small" data-dec="${p.id}">Ablehnen</button>` : '<span class="badge">wartet auf Antwort</span>')}
           ${p.proposer === me && p.status === 'open' ? `<button class="btn small ghost" data-del="${p.id}">✕</button>` : ''}</li>`).join('')}</ul>` : '<p class="muted">Noch keine Vorschläge.</p>'}
         ${isPlayer ? `<form id="fprop" class="row" style="margin-top:10px"><input type="datetime-local" name="dt" required style="flex:1;min-width:200px" value="${toLocalInput(defaultSlot())}"><button class="btn primary">Vorschlagen</button></form>` : ''}
@@ -85,6 +89,26 @@ export async function render(main, id) {
       };
     }
     const mb = $('#manual'); if (mb) mb.onclick = () => manualResult(m, gm);
+    const ct = $('#cancelterm'); if (ct) ct.onclick = async () => {
+      if (!await confirmBox(`Termin am ${fmtDT(m.scheduled_at)} absagen? Ihr könnt danach einen neuen Termin vorschlagen.`)) return;
+      try {
+        for (const p of proposals.filter(x => x.status === 'accepted')) await db.update('proposals', p.id, { status: 'cancelled' });
+        await db.update('matches', id, { scheduled_at: null, status: 'open' });
+        await db.insert('messages', { match_id: id, author: me, text: `❌ Termin abgesagt: ${fmtDT(m.scheduled_at)}` });
+        toast('Termin abgesagt – er ist aus dem Kalender entfernt');
+      } catch (e) { fail(e); }
+    };
+    const fr = $('#frate'); if (fr) {
+      bindStarInputs(fr);
+      fr.onsubmit = async e => {
+        e.preventDefault(); const f = e.target;
+        if (!f.fairness.value || !f.quality.value) return toast('Bitte beide Werte vergeben', true);
+        try {
+          await db.insert('ratings', { match_id: id, rater: me, rated: m.p1 === me ? m.p2 : m.p1, fairness: +f.fairness.value, quality: +f.quality.value, comment: f.comment.value.trim() || null });
+          toast('Danke für deine Bewertung');
+        } catch (err) { fail(err); }
+      };
+    }
     const rb = $('#reset'); if (rb) rb.onclick = async () => {
       if (!await confirmBox('Ergebnis und Statistik dieses Spiels löschen?')) return;
       await db.remove('player_stats', { match_id: id });
@@ -92,7 +116,20 @@ export async function render(main, id) {
     };
   };
   await draw();
-  return autoRefresh(['matches', 'proposals', 'messages', 'player_stats'], draw);
+  return autoRefresh(['matches', 'proposals', 'messages', 'player_stats', 'ratings'], draw);
+}
+
+function ratingHtml(m, ratings, me) {
+  const opp = m.p1 === me ? m.p2 : m.p1;
+  const mine = ratings.find(r => r.rater === me);
+  const got = ratings.find(r => r.rater === opp);
+  return `<div class="card"><h2>Bewertung</h2>
+    ${mine ? `<p>Du hast ${esc(pname(opp))} bewertet: Fairness ${stars(mine.fairness)} · Spielweise ${stars(mine.quality)}${mine.comment ? `<br><i>„${esc(mine.comment)}“</i>` : ''}</p>`
+    : `<form id="frate"><p class="muted" style="margin-top:0">Wie war das Spiel gegen ${esc(pname(opp))}? Die Punkte erscheinen in seinem Profil.</p>
+      <div class="fields">${starInput('fairness', 'Fairness')}${starInput('quality', 'Ordentlich gespielt')}</div>
+      <div class="field" style="margin-top:10px"><label>Kommentar (optional)</label><input name="comment" maxlength="300"></div>
+      <button class="btn primary">Bewertung abgeben</button></form>`}
+    ${got ? `<p class="muted">${esc(pname(opp))} hat dich bewertet: Fairness ${stars(got.fairness)} · Spielweise ${stars(got.quality)}</p>` : ''}</div>`;
 }
 
 function defaultSlot() { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(19, 30, 0, 0); return d; }

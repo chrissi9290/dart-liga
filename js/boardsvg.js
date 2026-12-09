@@ -58,3 +58,31 @@ export function boardSvg(darts = [], { size = '100%' } = {}) {
     ${boardBase()}${marks}
     <text x="0" y="222" fill="#c9d1e6" font-size="15" text-anchor="middle" font-family="Barlow Condensed,sans-serif">${legend}</text></svg>`;
 }
+
+// Trefferbild: Felder nach Häufigkeit einfärben, Punkte für Darts mit Koordinaten
+export function heatmapSvg(darts) {
+  const counts = new Map(); let max = 0, miss = 0;
+  for (const d of darts) {
+    if (!d || d.s === 0) { miss++; continue; }
+    const k = `${d.s}|${d.m}`; const c = (counts.get(k) || 0) + 1; counts.set(k, c); max = Math.max(max, c);
+  }
+  const heat = c => { const t = c / max; return `rgba(242,${Math.round(194 - 150 * t)},48,${(0.25 + 0.7 * t).toFixed(2)})`; };
+  let over = '';
+  ORDER.forEach((n, k) => {
+    const a1 = k * 18 - 9, a2 = k * 18 + 9;
+    const s = counts.get(`${n}|1`), t = counts.get(`${n}|3`), d = counts.get(`${n}|2`);
+    if (s) over += `<path d="${arc(R.outer, R.tIn, a1, a2)}" fill="${heat(s)}"/><path d="${arc(R.tOut, R.dIn, a1, a2)}" fill="${heat(s)}"/>`;
+    if (t) over += `<path d="${arc(R.tIn, R.tOut, a1, a2)}" fill="${heat(t)}"/>`;
+    if (d) over += `<path d="${arc(R.dIn, R.dOut, a1, a2)}" fill="${heat(d)}"/>`;
+  });
+  const ob = counts.get('25|1'), bu = counts.get('25|2');
+  if (ob) over += `<circle r="${R.outer}" fill="${heat(ob)}"/>`;
+  if (bu) over += `<circle r="${R.bull}" fill="${heat(bu)}"/>`;
+  const dots = darts.filter(d => d && isFinite(d.x) && isFinite(d.y)).slice(-600).map((d, i) => {
+    const p = dartPos(d, i); return p ? `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3" fill="#fff" opacity=".55"/>` : '';
+  }).join('');
+  const total = darts.length;
+  return `<svg class="board-svg" viewBox="-205 -205 410 440" role="img" aria-label="Trefferbild aus ${total} Darts">
+    ${boardBase()}<g opacity=".95">${over}</g>${dots}
+    <text x="0" y="222" fill="#c9d1e6" font-size="15" text-anchor="middle" font-family="Barlow Condensed,sans-serif">${total} Darts · ${miss} daneben</text></svg>`;
+}

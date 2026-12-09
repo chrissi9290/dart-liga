@@ -1,10 +1,10 @@
 // Lokales X01-Spiel am eigenen Board: mit Gästen (ohne Konto) oder gegen den Computer.
 // Läuft nur in diesem Browser; wenn du selbst mitspielst, landet das Ergebnis in deinem Trainingsverlauf.
-import { db, auth } from '../store.js';
+import { db, auth, refreshPlayers } from '../store.js';
 import { esc, $, $$, toast, fail, confirmBox, num, needLogin } from '../ui.js';
 import { newGame, replay, validateAction, currentRest, computeStats, dartLabel, dartValue, fixVisit } from '../x01.js';
 import { AutodartsBoard, getBoardSettings } from '../autodarts.js';
-import { LEVELS, botDart } from '../bot.js';
+import { LEVELS, PLACEMENT, botDartSigma } from '../bot.js';
 import { padHtml, bindPad } from '../pad.js';
 import { sideBySide, boardDarts, announceFlash } from '../scoreboard.js';
 import { Pip } from '../pip.js';
@@ -17,17 +17,21 @@ const dec = s => Object.fromEntries((s || '').split('&').filter(Boolean).map(p =
 export async function render(main, optStr) {
   if (needLogin(main)) return;
   const o = dec(optStr);
-  const level = +o.bot || 0;
+  const placement = o.placement === '1';
+  const level = placement ? 0 : (+o.bot || 0);
   const L = level ? (LEVELS.find(l => l.level === level) || LEVELS[3]) : null;
-  const names = [o.p1 || auth.user.name, level ? `Computer (Level ${level})` : (o.p2 || 'Gast')];
+  const botSigma = placement ? PLACEMENT.sigma : L ? L.sigma : null;
+  if (placement) { o.start = 501; o.legs = PLACEMENT.legs; o.out = 'double'; o.p1 = ''; }
+  const names = [o.p1 || auth.user.name, placement ? `Einstufungs-Bot (Ø ${PLACEMENT.avg})` : level ? `Computer (Level ${level})` : (o.p2 || 'Gast')];
   const meIdx = !o.p1 || o.p1 === auth.user.name ? 0 : -1;
   const game = newGame({ start: +o.start || 501, legsToWin: +o.legs || 2, out: o.out || 'double', players: [{ id: 'a' }, { id: 'b' }],
     firstStarter: o.first === '1' ? 1 : o.first === '0' ? 0 : (Math.random() < .5 ? 0 : 1) });
+  let placementResult = null;
   let mod = 1, manual = false, board = null, bstate = ['off', 'nicht verbunden'], timer = null, saved = false, stopped = false, forfeit = null;
   const pip = new Pip();
   main.classList.add('has-pip');
 
-  const isBotTurn = st => level && st.winner == null && currentRest(st).p === 1;
+  const isBotTurn = st => botSigma != null && st.winner == null && currentRest(st).p === 1;
   const canInput = st => st.winner == null && forfeit == null && !isBotTurn(st);
 
   const act = a => {
@@ -49,7 +53,7 @@ export async function render(main, optStr) {
         if (stopped) return;
         const s2 = replay(game); if (!isBotTurn(s2) || forfeit != null) return;
         const cr = currentRest(s2);
-        game.log.push({ t: 'd', d: botDart(cr.rest, cr.dartsLeft, level, game.cfg.out) });
+        game.log.push({ t: 'd', d: botDartSigma(cr.rest, cr.dartsLeft, botSigma, game.cfg.out) });
         const after = replay(game);
         announceFlash(s2, after); callVisit(s2, after, names);
         step();
@@ -61,15 +65,23 @@ export async function render(main, optStr) {
     const s = computeStats(st)[meIdx];
     const won = forfeitIdx != null ? forfeitIdx !== meIdx : st.winner === meIdx;
     const score = forfeitIdx != null ? (forfeitIdx === 0 ? `0:${game.cfg.legsToWin}` : `${game.cfg.legsToWin}:0`) : `${st.legsWon[0]}:${st.legsWon[1]}`;
+    if (placement && forfeitIdx == null) {
+      try {
+        await db.update('profiles', auth.user.id, { placement_avg: +s.avg.toFixed(2), placement_at: new Date().toISOString() });
+        await refreshPlayers();
+        placementResult = s.avg; draw(st);
+      } catch (e) { fail(e); }
+    }
     try {
-      await db.insert('training_results', { player_id: auth.user.id, mode: level ? 'bot' : 'local', opts: { level, start: game.cfg.start, legs: game.cfg.legsToWin }, score: +s.avg.toFixed(2),
+      const myDarts = st.visits.filter(v => v.p === meIdx && v.darts).flatMap(v => v.darts).slice(-300);
+      await db.insert('training_results', { player_id: auth.user.id, mode: placement ? 'placement' : level ? 'bot' : 'local', opts: { level, start: game.cfg.start, legs: game.cfg.legsToWin, darts: myDarts }, score: +s.avg.toFixed(2),
         summary: `${won ? 'Sieg' : 'Niederlage'} ${score} gegen ${names[1]}${forfeitIdx != null ? ' (abgebrochen)' : ''} · Ø ${num(s.avg)}` });
     } catch (e) { fail(e); }
   };
   const undo = () => {
     clearTimeout(timer);
     const st = replay(game); if (st.winner != null || forfeit != null || !game.log.length) return;
-    if (!level) { game.log.pop(); return step(); }
+    if (botSigma == null) { game.log.pop(); return step(); }
     let removedMine = false; // Bot-Würfe nach dem letzten eigenen Dart fallen mit weg
     while (game.log.length && !removedMine) {
       const before = replay({ ...game, log: game.log.slice(0, -1) });
@@ -81,7 +93,7 @@ export async function render(main, optStr) {
   const abort = async () => {
     const st = replay(game);
     let loser = 0;
-    if (!level) {
+    if (botSigma == null) {
       const { choose } = await import('../ui.js');
       loser = await choose('Wer gibt auf?', [{ label: names[0], value: 0 }, { label: names[1], value: 1 }]);
       if (loser == null) return;
@@ -94,7 +106,7 @@ export async function render(main, optStr) {
 
   const correct = async () => {
     const st = replay(game);
-    let vi = -1; for (let i = st.visits.length - 1; i >= 0; i--) { const v = st.visits[i]; if (v.darts && (!level || v.p === 0)) { vi = i; break; } }
+    let vi = -1; for (let i = st.visits.length - 1; i >= 0; i--) { const v = st.visits[i]; if (v.darts && (botSigma == null || v.p === 0)) { vi = i; break; } }
     if (vi < 0) return toast('Es gibt noch keine Aufnahme zum Korrigieren', true);
     clearTimeout(timer);
     const v = st.visits[vi];
@@ -108,12 +120,13 @@ export async function render(main, optStr) {
     const cr = currentRest(st);
     const allowed = canInput(st);
     main.innerHTML = `<div class="pagehead"><div><a href="#/spielen" class="muted">← Spielen</a>
-      <h1 style="margin-top:4px">${level ? '🤖 ' : ''}${esc(names[0])} gegen ${esc(names[1])}</h1>
-      <div class="muted">${level ? `Computer-Gegner mit Ø ca. ${L.avg}` : 'Lokales Spiel am selben Board'}</div></div>
+      <h1 style="margin-top:4px">${botSigma != null ? '🤖 ' : ''}${esc(names[0])} gegen ${esc(names[1])}</h1>
+      <div class="muted">${placement ? 'Einstufungsspiel: Best of 5 gegen einen Bot mit Ø 65 – dein Average bestimmt deine Liga' : level ? `Computer-Gegner mit Ø ca. ${L.avg}` : 'Lokales Spiel am selben Board'}</div></div>
       <div class="row"><span class="dot ${bstate[0] === 'connected' ? 'on' : bstate[0] === 'error' ? 'err' : ''}"></span><small>${esc(bstate[1])}</small>
       ${board ? '' : '<button class="btn small primary" id="bcon">Autodarts verbinden</button>'}</div></div>
     ${done ? `<div class="hero" style="text-align:center"><h1>🏆 ${esc(names[winIdx])} gewinnt ${forfeit != null ? `${game.cfg.legsToWin} : 0` : `${st.legsWon[0]} : ${st.legsWon[1]}`}</h1>
-      ${forfeit != null ? `<p class="muted">${esc(names[forfeit])} hat aufgegeben.</p>` : ''}
+      ${forfeit != null ? `<p class="muted">${esc(names[forfeit])} hat aufgegeben.${placement ? ' Ohne fertiges Spiel gibt es keine Einstufung.' : ''}</p>` : ''}
+      ${placementResult != null ? `<p style="font-size:1.3rem">Deine Einstufung: <b style="color:var(--gold)">Ø ${num(placementResult)}</b> – damit kannst du dich jetzt für eine Saison anmelden.</p>` : ''}
       <div class="row" style="justify-content:center"><button class="btn primary" id="again">Revanche</button><a class="btn" href="#/spielen">Zurück</a></div></div>` : ''}
     ${sideBySide(st, names, { caption: `${game.cfg.start} · First to ${game.cfg.legsToWin} · Leg ${st.legNo + 1}` })}
     ${!done ? `<div class="visit big">${[0, 1, 2].map(i => `<div class="d ${cr.darts[i] ? 'filled' : ''}">${cr.darts[i] ? dartLabel(cr.darts[i]) : ''}</div>`).join('')}<div class="sum">${cr.darts.reduce((a, d) => a + dartValue(d), 0) || ''}</div></div>

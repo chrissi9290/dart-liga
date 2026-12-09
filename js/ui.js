@@ -58,11 +58,12 @@ export function matchCard(m, extra = '') {
   const me = auth.user && (m.p1 === auth.user.id || m.p2 === auth.user.id);
   const score = (done || m.status === 'live') ? `${m.legs1 ?? 0} : ${m.legs2 ?? 0}` : 'vs';
   const when = m.scheduled_at ? fmtDT(m.scheduled_at) : (m.deadline ? `bis ${fmtDate(m.deadline)}` : '');
+  const cd = m.status !== 'done' && m.p1 && m.p2 ? (m.scheduled_at && new Date(m.scheduled_at) > Date.now() ? countdownHtml(m.scheduled_at, 'Termin: ') : m.deadline && !m.scheduled_at ? countdownHtml(m.deadline, 'Spieltag endet: ') : '') : '';
   return `<a class="match" href="#/spiel/${m.id}" style="color:inherit;text-decoration:none${me ? ';border-color:#1f6a43' : ''}">
     <div class="p ${w1 ? 'win' : ''}">${esc(pname(m.p1))}</div>
     <div class="score">${score}</div>
     <div class="p r ${w2 ? 'win' : ''}">${esc(pname(m.p2))}</div>
-    <div class="meta">${badge(m.status)} ${when ? `<span>${esc(when)}</span>` : ''} ${extra}</div>
+    <div class="meta">${badge(m.status)} ${when ? `<span>${esc(when)}</span>` : ''} ${cd} ${extra}</div>
   </a>`;
 }
 
@@ -83,3 +84,22 @@ export function autoRefresh(tables, draw, wait = 300) {
 
 // Parameter hinter ? im Hash, z. B. #/spielen?gegner=…
 export const query = () => new URLSearchParams((location.hash.split('?')[1]) || '');
+
+// Countdown bis zu einem Zeitpunkt, z. B. „noch 2 T 5 Std“
+export function countdownText(d) {
+  const ms = new Date(d) - Date.now();
+  if (ms <= 0) return 'abgelaufen';
+  const m = Math.floor(ms / 60000), days = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), min = m % 60;
+  if (days > 0) return `noch ${days} T ${h} Std`;
+  if (h > 0) return `noch ${h} Std ${min} Min`;
+  return `noch ${min} Min`;
+}
+export function countdownHtml(d, label = '') {
+  const urgent = new Date(d) - Date.now() < 48 * 3600e3;
+  return `<span class="countdown ${urgent ? 'urgent' : ''}" data-countdown="${new Date(d).toISOString()}" title="${label}${fmtDT(d)}">⏱ ${countdownText(d)}</span>`;
+}
+// alle Countdowns auf der Seite jede halbe Minute aktualisieren
+setInterval(() => document.querySelectorAll('[data-countdown]').forEach(el => {
+  el.textContent = '⏱ ' + countdownText(el.dataset.countdown);
+  el.classList.toggle('urgent', new Date(el.dataset.countdown) - Date.now() < 48 * 3600e3);
+}), 30000);

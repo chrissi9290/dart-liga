@@ -10,6 +10,7 @@ export async function renderList(main) {
   const draw = async () => {
     const [seasons, smem, leagues, lmem] = await Promise.all([db.list('seasons'), db.list('season_members'), db.list('leagues'), db.list('league_members')]);
     const me = auth.user?.id;
+    const myPlacement = me && players.get(me)?.placement_avg != null ? +players.get(me).placement_avg : null;
     seasons.sort((a, b) => (b.start_date || '').localeCompare(a.start_date || ''));
     const leagueCard = l => {
       const ids = lmem.filter(m => m.league_id === l.id).map(m => m.player_id);
@@ -28,12 +29,17 @@ export async function renderList(main) {
           <div class="muted">${fmtDate(se.start_date)} – ${fmtDate(se.end_date)} · ${esc(modeText(se.game_mode))} · Hin- und Rückrunde</div></div>
           <div class="row">${badge(se.status)}
             ${se.status === 'signup' && !me ? '<a class="btn primary" href="#/login">Zum Anmelden einloggen</a>' : ''}
-            ${se.status === 'signup' && me ? (joined ? `<button class="btn" data-leave="${se.id}">Abmelden</button>` : `<button class="btn primary" data-join="${se.id}">Anmelden</button>`) : ''}
+            ${se.status === 'signup' && me ? (joined ? `<button class="btn" data-leave="${se.id}">Abmelden</button>`
+              : se.ranked !== false && myPlacement == null && !auth.isAdmin ? `<a class="btn primary" href="#/lokal/placement=1">Einstufungsspiel spielen</a>` : `<button class="btn primary" data-join="${se.id}">Anmelden</button>`) : ''}
             ${se.status === 'signup' && auth.isAdmin ? `<button class="btn primary" data-start="${se.id}">Auslosen & starten</button>` : ''}
             ${auth.isAdmin ? `<button class="btn ghost" data-del="${se.id}" title="Saison löschen">🗑</button>` : ''}</div></div>
         ${se.description ? `<p>${esc(se.description)}</p>` : ''}
         ${se.status === 'signup' ? `<p class="muted">Angemeldet: <b style="color:var(--text)">${ids.length}</b> Spieler${ids.length ? ` – ${ids.map(pname).map(esc).join(', ')}` : ''}.<br>
-          Beim Start lost die Seite zufällig ${ids.length >= 2 ? `<b style="color:var(--text)">${leaguesNeeded} Liga${leaguesNeeded > 1 ? 'en' : ''}</b>` : 'Ligen'} mit höchstens ${se.max_per_league || 8} Spielern aus.</p>
+          ${se.ranked !== false
+            ? `Beim Start teilt die Seite ${ids.length >= 2 ? `<b style="color:var(--text)">${leaguesNeeded} Liga${leaguesNeeded > 1 ? 'en' : ''}</b>` : 'die Ligen'} nach Stärke ein (höchstens ${se.max_per_league || 8} Spieler je Liga)${se.prev_season_id ? `, mit ${se.promote ?? 2} Auf- und Absteigern aus der Vorsaison` : ''}. Neue Spieler brauchen vorher ein Einstufungsspiel (Best of 5 gegen einen Bot mit Ø 65).`
+            : `Beim Start lost die Seite zufällig ${ids.length >= 2 ? `<b style="color:var(--text)">${leaguesNeeded} Liga${leaguesNeeded > 1 ? 'en' : ''}</b>` : 'Ligen'} mit höchstens ${se.max_per_league || 8} Spielern aus.`}
+          ${se.ranked !== false && me && !joined && myPlacement != null ? `<br>Deine Einstufung: <b style="color:var(--gold)">Ø ${num(myPlacement)}</b>` : ''}</p>
+          ${auth.isAdmin && se.ranked !== false && ids.length ? `<details><summary>Einstufungen der Angemeldeten</summary><ul class="list">${ids.map(pid => `<li>${esc(pname(pid))}<span class="spacer"></span>${players.get(pid)?.placement_avg != null ? `Ø ${num(players.get(pid).placement_avg)}` : '<span class="badge red">keine Einstufung</span>'}</li>`).join('')}</ul></details>` : ''}
           ${auth.isAdmin ? `<div class="row"><select data-add="${se.id}" style="max-width:260px"><option value="">Spieler nachtragen …</option>${[...players.values()].filter(p => !ids.includes(p.id)).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>` : ''}`
         : `<div class="grid c3">${ls.map(leagueCard).join('')}</div>`}
       </div>`;
@@ -53,7 +59,7 @@ export async function renderList(main) {
       const ids = smem.filter(m => m.season_id === se.id).map(m => m.player_id);
       if (ids.length < 2) return toast('Mindestens 2 Anmeldungen nötig', true);
       const n = Math.ceil(ids.length / (se.max_per_league || 8));
-      if (!await confirmBox(`${ids.length} Spieler zufällig auf ${n} Liga${n > 1 ? 'en' : ''} verteilen und Spielpläne (mit Rückspielen) erstellen?`)) return;
+      if (!await confirmBox(`${ids.length} Spieler ${se.ranked !== false ? 'nach Stärke' : 'zufällig'} auf ${n} Liga${n > 1 ? 'en' : ''} verteilen und Spielpläne (mit Rückspielen) erstellen?`)) return;
       await startSeason(se, ids); toast('Ligen ausgelost – viel Erfolg!');
     }));
     $$('[data-del]').forEach(b => b.onclick = run(async () => {

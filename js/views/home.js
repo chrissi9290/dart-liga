@@ -1,6 +1,6 @@
 import { CONFIG } from '../config.js';
 import { db, auth, isOnline, pname } from '../store.js';
-import { esc, matchCard, fmtDateLong, badge, autoRefresh } from '../ui.js';
+import { esc, matchCard, fmtDateLong, badge, autoRefresh, countdownHtml } from '../ui.js';
 
 export async function render(main) {
   const draw = () => draw_(main);
@@ -29,6 +29,10 @@ async function draw_(main) {
       ${!auth.user ? '<a class="btn" href="#/login">Anmelden</a>' : ''}
     </div>
   </div>
+  ${mine.length ? (() => { const n = mine[0]; const t = n.scheduled_at || n.deadline; const opp = n.p1 === me ? n.p2 : n.p1;
+    return `<a class="next-banner" href="#/spiel/${n.id}" style="color:inherit;text-decoration:none"><div><div class="muted">Dein nächstes Spiel</div><div class="big">gegen ${esc(pname(opp))}</div></div>
+      <div><div class="muted">${n.scheduled_at ? 'Termin' : 'Spieltag endet'}</div><div class="big">${t ? countdownHtml(t) : '–'}</div></div>
+      <span class="spacer"></span><span class="btn primary">${n.scheduled_at ? 'Zum Spiel' : 'Termin ausmachen'}</span></a>`; })() : ''}
   <div class="grid c2">
     <div class="card"><h2>Meine nächsten Spiele</h2>
       ${me ? duels.filter(d => d.p2 === me && d.status === 'invited').map(d => `<a class="match" href="#/training" style="color:inherit;text-decoration:none;border-color:var(--gold)"><div class="p" style="grid-column:1/-1">⚔️ ${esc(pname(d.p1))} fordert dich zum Trainings-Duell heraus</div></a>`).join('') : ''}

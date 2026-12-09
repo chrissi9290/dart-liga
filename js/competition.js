@@ -38,26 +38,72 @@ export async function createLeagueSchedule(league, memberIds) {
   await db.update('leagues', league.id, { status: 'running' });
 }
 
-// Saison starten: angemeldete Spieler zufällig auf Ligen mit max. 8 Spielern verteilen,
-// jede Liga spielt jeder gegen jeden mit Hin- und Rückspiel.
+// Saison starten.
+// ranked = true: Einteilung nach Stärke. Spieler der Vorsaison werden nach Liga und Tabellenplatz
+// geordnet, zwischen benachbarten Ligen steigen die besten `promote` auf und die schlechtesten ab.
+// Neue Spieler werden nach ihrem Einstufungs-Average einsortiert.
+// ranked = false: zufällige Verteilung. Jede Liga hat höchstens max_per_league Spieler, Hin- und Rückrunde.
 export async function startSeason(season, memberIds) {
   const max = Math.max(2, season.max_per_league || 8);
   if (memberIds.length < 2) throw new Error('Mindestens 2 Anmeldungen nötig');
-  const ids = shuffle(memberIds);
-  const count = Math.ceil(ids.length / max);
-  const groups = Array.from({ length: count }, () => []);
-  ids.forEach((id, i) => groups[i % count].push(id));
+  const count = Math.ceil(memberIds.length / max);
+  const ordered = season.ranked === false ? shuffle(memberIds) : await rankedOrder(season, memberIds);
+  // Ligagrößen möglichst gleich, die oberen Ligen bekommen bei Rest einen Spieler mehr
+  const sizes = Array.from({ length: count }, (_, i) => Math.floor(ordered.length / count) + (i < ordered.length % count ? 1 : 0));
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  let pos = 0;
   for (let i = 0; i < count; i++) {
+    const group = ordered.slice(pos, pos + sizes[i]); pos += sizes[i];
     const league = await db.insert('leagues', {
-      name: count > 1 ? `Liga ${letters[i]}` : 'Liga', season_id: season.id, description: season.description || '',
+      name: count > 1 ? `Liga ${letters[i]}` : 'Liga', season_id: season.id, tier: i + 1, description: season.description || '',
       start_date: season.start_date, end_date: season.end_date, double_round: true,
       game_mode: season.game_mode, owner_id: season.owner_id, status: 'signup',
     });
-    await db.insert('league_members', groups[i].map(player_id => ({ league_id: league.id, player_id })));
-    await createLeagueSchedule(league, groups[i]);
+    await db.insert('league_members', group.map(player_id => ({ league_id: league.id, player_id })));
+    await createLeagueSchedule(league, group);
   }
   await db.update('seasons', season.id, { status: 'running' });
+}
+
+// Reihenfolge nach Stärke (Index 0 = stärkster Spieler)
+export async function rankedOrder(season, memberIds) {
+  const profiles = new Map((await db.list('profiles')).map(p => [p.id, p]));
+  const placement = id => Number(profiles.get(id)?.placement_avg) || 0;
+  let returning = [], seasonAvg = new Map();
+  if (season.prev_season_id) {
+    const leagues = (await db.list('leagues', { season_id: season.prev_season_id })).sort((a, b) => (a.tier || 0) - (b.tier || 0) || a.name.localeCompare(b.name));
+    const allMatches = await db.list('matches');
+    const stats = await db.list('player_stats');
+    const tiers = [];
+    for (const l of leagues) {
+      const ids = (await db.list('league_members', { league_id: l.id })).map(m => m.player_id);
+      const ms = allMatches.filter(m => m.league_id === l.id);
+      tiers.push(standings(ms, ids).map(r => r.id));
+      const mids = new Set(ms.map(m => m.id));
+      for (const r of stats.filter(x => mids.has(x.match_id))) {
+        const a = seasonAvg.get(r.player_id) || { p: 0, d: 0 }; a.p += +r.points || 0; a.d += +r.darts || 0; seasonAvg.set(r.player_id, a);
+      }
+    }
+    // Auf- und Abstieg zwischen benachbarten Ligen
+    const k = Math.max(0, season.promote ?? 2);
+    for (let i = 0; i < tiers.length - 1 && k > 0; i++) {
+      const up = tiers[i + 1].slice(0, k), down = tiers[i].slice(-k);
+      if (!up.length || !down.length || tiers[i].length <= k) continue;
+      tiers[i] = tiers[i].slice(0, -k).concat(up);
+      tiers[i + 1] = down.concat(tiers[i + 1].slice(k));
+    }
+    returning = tiers.flat().filter(id => memberIds.includes(id));
+  }
+  const avgOf = id => { const a = seasonAvg.get(id); return a && a.d ? a.p / a.d * 3 : placement(id); };
+  const newcomers = memberIds.filter(id => !returning.includes(id)).sort((a, b) => placement(b) - placement(a));
+  const list = [...returning];
+  for (const id of newcomers) {
+    const val = placement(id);
+    let idx = list.findIndex(other => avgOf(other) < val);
+    if (idx < 0) idx = list.length;
+    list.splice(idx, 0, id);
+  }
+  return list;
 }
 
 export function standings(matchList, memberIds) {

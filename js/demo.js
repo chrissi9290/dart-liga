@@ -11,6 +11,7 @@ export async function loadDemo() {
   for (const n of NAMES) ps.push(existing.find(p => p.name === n) || await db.insert('profiles', { name: n }));
   const ids = ps.map(p => p.id);
   await db.update('profiles', ids[0], { is_admin: true });
+  for (const id of ids) await db.update('profiles', id, { placement_avg: Math.round((38 + Math.random() * 45) * 10) / 10, placement_at: new Date().toISOString() });
   await refreshPlayers();
 
   const start = new Date(); start.setDate(start.getDate() - 35);
@@ -18,7 +19,7 @@ export async function loadDemo() {
   const season = await db.insert('seasons', {
     name: 'Winter 2026/27', description: 'Jeder gegen jeden mit Rückspiel, 501 Double-Out, Best of 5',
     start_date: isoDate(start), end_date: isoDate(end), max_per_league: 8,
-    game_mode: { start: 501, legs: 3, out: 'double' }, owner_id: ids[0], status: 'signup',
+    game_mode: { start: 501, legs: 3, out: 'double' }, owner_id: ids[0], status: 'signup', ranked: true, promote: 2,
   });
   await db.insert('season_members', ids.map(player_id => ({ season_id: season.id, player_id })));
   await startSeason(season, ids);
@@ -27,7 +28,7 @@ export async function loadDemo() {
   // nächste Saison mit offener Anmeldung
   const ns = new Date(end); ns.setDate(ns.getDate() + 7); const ne = new Date(ns); ne.setMonth(ne.getMonth() + 3);
   const next = await db.insert('seasons', { name: 'Frühjahr 2027', start_date: isoDate(ns), end_date: isoDate(ne), max_per_league: 8,
-    game_mode: { start: 501, legs: 3, out: 'double' }, owner_id: ids[0], status: 'signup', description: 'Anmeldung offen!' });
+    game_mode: { start: 501, legs: 3, out: 'double' }, owner_id: ids[0], status: 'signup', description: 'Anmeldung offen!', ranked: true, prev_season_id: season.id, promote: 2 });
   await db.insert('season_members', ids.slice(1, 6).map(player_id => ({ season_id: next.id, player_id })));
 
   const ms = (await db.list('matches')).filter(m => leagueIds.includes(m.league_id)).sort((a, b) => a.matchday - b.matchday);

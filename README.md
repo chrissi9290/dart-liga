@@ -12,6 +12,9 @@ Webseite für Online-Dart mit **Autodarts**: Ligen über 3 Monate, Tagesturniere
 - **Zu Hause mit Gästen**: Lokales Spiel am selben Board mit frei eingetippten Namen (ohne Konto). Zählt nicht für Ligen.
 - **Kamera im Spiel**: Das eigene Board kommt direkt als Kamerabild vom Autodarts Board Manager. Für den Gegner überträgt die Seite eine Kamera live per WebRTC: die Autodarts-Kamera (falls der Board Manager das zulässt), eine Webcam oder ein Handy (Link „Handy als Kamera“). Groß angezeigt wird immer das Board des Spielers, der gerade wirft.
 - **Vor-Ort-Turniere (Admin)**: Im Turnier gibt es den „Vor-Ort-Leitstand“ für bis zu 6 Boards. Jedes Board bekommt Name und Autodarts-Adresse. Spiele werden einzeln oder per „Freie Boards belegen“ aufgerufen. Der Board-Bildschirm (`#/vorort/<Turnier>/<Board>`) läuft am jeweiligen Board, startet das aufgerufene Spiel, trägt das Ergebnis ein und wartet aufs nächste.
+- **Benachrichtigungen**: Glocke mit Terminvorschlägen, „Du bist dran“ (vor Ort), Erinnerungen 48 Std. vor Spieltag-Ende und 1–2 Std. vor einem Termin, Freundschaftsanfragen, Duelle. Optional Push aufs Handy (Seite als App installierbar) und E-Mail.
+- **Einstufung & Auf-/Abstieg**: Neue Spieler spielen ein Einstufungsspiel (Best of 5 gegen einen Bot mit Ø 65). Die Ligen werden nach Stärke eingeteilt; ab der zweiten Saison steigen die besten 2 je Liga auf und die schlechtesten 2 ab (einstellbar).
+- **Countdown & Trefferbild**: Countdown bis Spieltag-Ende bzw. Termin auf der Startseite und an jedem Spiel; Trefferbild-Heatmap im Spielerprofil.
 - **Board-Check**: Eigene Seite, auf der man vor dem Spiel prüft, ob Autodarts verbunden ist und Darts und Takeout erkannt werden. Die Spielen-Seite zeigt den Status ebenfalls an.
 - **Spielen mit Autodarts**: X01 (301/501/701, Double-, Single- oder Master-Out, First to X Legs). Die Darts kommen direkt vom Autodarts Board Manager. Online spielt jeder an seinem eigenen Board, der Gegner sieht den Spielstand live. Dazu gibt es Checkout-Vorschläge, ein Tastenfeld zum Korrigieren, Rückgängig und eine Sprachansage.
 - **Training**: Around the Clock, Bob's 27, Checkout-Training, Scoring (T20), Shanghai und 121-Challenge – alles mit Autodarts. Dazu ein automatisches **Tagestraining** (mehrere Übungen nacheinander mit Auswertung), ein **Computer-Gegner** in 9 Stärken (Ø 30 bis 110, die Würfe werden auf einer echten Scheibengeometrie simuliert), **Online-Duelle** (beide spielen dieselbe Übung live gegeneinander), persönliche Rekorde und Bestenlisten.
@@ -43,10 +46,18 @@ Nach 1–2 Minuten läuft die Seite unter `https://chrissi9290.github.io/dart-li
    Optional unter *Authentication → Providers → Email* „Confirm email“ ausschalten, dann entfällt die Bestätigungs-Mail.
 
 ### Updates der Datenbank
-Wer die Datenbank schon früher angelegt hat, führt die neuen Update-Dateien einmal im SQL Editor aus: [`update-2-training.sql`](supabase/update-2-training.sql), [`update-3-social.sql`](supabase/update-3-social.sql), [`update-4-onsite.sql`](supabase/update-4-onsite.sql).
+Wer die Datenbank schon früher angelegt hat, führt die neuen Update-Dateien einmal im SQL Editor aus: [`update-2-training.sql`](supabase/update-2-training.sql), [`update-3-social.sql`](supabase/update-3-social.sql), [`update-4-onsite.sql`](supabase/update-4-onsite.sql), [`update-5-notify.sql`](supabase/update-5-notify.sql). Einfacher: die komplette `schema.sql` erneut ausführen – sie ist so geschrieben, dass das jederzeit geht – und für die stündlichen Erinnerungen zusätzlich den pg_cron-Teil am Ende von `update-5-notify.sql`.
 
 ### Update: Training
 Wer die Datenbank schon vor dem Training-Update angelegt hat, führt einmal [`supabase/update-2-training.sql`](supabase/update-2-training.sql) im SQL Editor aus.
+
+### Push & E-Mail einrichten (optional)
+Ohne diesen Schritt gibt es die Glocke und Hinweise, solange die Seite offen ist. Für Push aufs Handy bei geschlossener Seite und für E-Mails:
+1. **Schlüssel erzeugen:** Auf der Seite unter *Admin → Push & E-Mail einrichten → Schlüsselpaar erzeugen*. Den öffentlichen Schlüssel in `js/config.js` bei `vapidPublicKey` eintragen.
+2. **Edge Function anlegen:** Supabase → *Edge Functions → Deploy a new function → Via Editor*, Name `notify`, Inhalt von [`supabase/functions/notify/index.ts`](supabase/functions/notify/index.ts) einfügen, *Deploy*.
+3. **Secrets setzen** (*Edge Functions → Secrets*): `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (z. B. `mailto:deine@email.de`), `SITE_URL` (`https://chrissi9290.github.io/dart-liga/`). Für E-Mails zusätzlich `RESEND_API_KEY` und `MAIL_FROM` (kostenloses Konto bei resend.com; ohne eigene Domain gehen Test-Mails nur an die eigene Adresse).
+4. **Webhook:** *Database → Webhooks → Create a new hook*: Tabelle `notifications`, Ereignis *Insert*, Typ *Supabase Edge Functions*, Funktion `notify`.
+5. Auf dem Handy die Seite öffnen, *Einstellungen → Push einschalten*. Auf dem iPhone vorher *Teilen → Zum Home-Bildschirm* und die Seite von dort öffnen.
 
 ### 3. Dich zum Admin machen
 Registriere dich auf der Seite. Danach in Supabase im **SQL Editor** einmal ausführen (E-Mail anpassen):

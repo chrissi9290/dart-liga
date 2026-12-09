@@ -2,6 +2,8 @@ import { db, auth, pname, players } from '../store.js';
 import { esc, $, $$, num, fmtDate, matchCard, autoRefresh, fail } from '../ui.js';
 import { loadFriends, ratingSummary, ratingBadge, stars } from '../social.js';
 import { aggregate } from '../statsagg.js';
+import { replay, dartLabel } from '../x01.js';
+import { heatmapSvg } from '../boardsvg.js';
 
 const COLS = [
   ['name', 'Spieler', false], ['matches', 'Spiele', true], ['wins', 'Siege', true], ['avg', 'Ø', true], ['f9avg', 'First 9', true],
@@ -15,7 +17,8 @@ export async function render(main, pid) {
     const done = matches.filter(m => m.status === 'done' && !m.bye);
     if (pid) {
       const [ratings, fr] = await Promise.all([db.list('ratings').catch(() => []), loadFriends()]);
-      return drawPlayer(main, pid, rows, done, ratings, fr);
+      const tr = (await db.list('training_results', { player_id: pid }).catch(() => [])).filter(r => Array.isArray(r.opts?.darts));
+      return drawPlayer(main, pid, rows, done, ratings, fr, matches, tr);
     }
 
     const agg = aggregate(rows).map(a => ({ ...a, name: pname(a.id), wins: done.filter(m => m.winner === a.id).length }));
@@ -38,7 +41,7 @@ export async function render(main, pid) {
   return autoRefresh(['player_stats', 'matches'], draw);
 }
 
-function drawPlayer(main, pid, rows, done, ratings, fr) {
+function drawPlayer(main, pid, rows, done, ratings, fr, allMatches, trainingDarts = []) {
   const mine = rows.filter(r => r.player_id === pid);
   const a = aggregate(mine)[0];
   const myMatches = done.filter(m => m.p1 === pid || m.p2 === pid).sort((x, y) => new Date(y.finished_at || 0) - new Date(x.finished_at || 0));
@@ -60,6 +63,7 @@ function drawPlayer(main, pid, rows, done, ratings, fr) {
       ${kpi(`${wins} / ${myMatches.length}`, 'Siege / Spiele')}${kpi(a.high_finish || '–', 'Höchstes Finish')}${kpi(a.n180, '180er')}${kpi(a.n140, '140+')}${kpi(a.best_leg || '–', 'Bestes Leg (Darts)')}
     </div>
     <div class="card" style="margin-top:16px"><h2>Average-Verlauf</h2>${chart(series)}</div>`}
+    ${heatCard(pid, allMatches, trainingDarts)}
     <div class="card"><h2>Letzte Spiele</h2>${myMatches.slice(0, 15).map(m => matchCard(m)).join('') || '<div class="empty">Keine Spiele.</div>'}</div>`;
   const fb = main.querySelector('[data-friend]');
   if (fb) fb.onclick = async () => {
@@ -70,6 +74,34 @@ function drawPlayer(main, pid, rows, done, ratings, fr) {
       fb.outerHTML = '<span class="badge">Anfrage gesendet</span>';
     } catch (e) { fail(e); }
   };
+}
+
+// Alle Darts eines Spielers aus gespeicherten Spielverläufen
+function dartsOf(pid, matches) {
+  const out = [];
+  for (const m of matches) {
+    const g = m.live_state; if (!g || !g.players) continue;
+    const idx = g.players.findIndex(p => p.id === pid); if (idx < 0) continue;
+    try { for (const v of replay(g).visits) if (v.p === idx && v.darts) out.push(...v.darts); } catch { }
+  }
+  return out;
+}
+function heatCard(pid, matches, trainingRows = []) {
+  const darts = trainingRows.slice(-20).flatMap(r => r.opts.darts).concat(dartsOf(pid, matches.filter(m => m.p1 === pid || m.p2 === pid).sort((a, b) => new Date(b.finished_at || b.created_at || 0) - new Date(a.finished_at || a.created_at || 0)).slice(0, 60)));
+  if (darts.length < 9) return `<div class="card"><h2>Trefferbild</h2><p class="muted">Das Trefferbild entsteht aus Spielen, die über die Seite gezählt wurden (online, mit Gästen, gegen den Computer). Bisher sind es zu wenige Darts.</p></div>`;
+  const cnt = new Map(); darts.forEach(d => { const k = dartLabel(d); cnt.set(k, (cnt.get(k) || 0) + 1); });
+  const top = [...cnt.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const z20 = darts.filter(d => d.s === 20).length, t20 = darts.filter(d => d.s === 20 && d.m === 3).length;
+  const dbl = darts.filter(d => d.m === 2).length;
+  return `<div class="card"><h2>Trefferbild</h2><div class="grid c2" style="align-items:center">
+    <div style="max-width:420px;margin:0 auto;width:100%">${heatmapSvg(darts)}</div>
+    <div><p class="muted" style="margin-top:0">Aus den letzten Spielen und Computer-/Gastspielen (${darts.length} Darts). Je gelber, desto häufiger getroffen.</p>
+      <div class="grid c3" style="gap:10px;margin-bottom:12px">
+        <div class="kpi"><div class="v">${num(z20 / darts.length * 100, 0)} %</div><div class="l">Darts in der 20</div></div>
+        <div class="kpi"><div class="v">${num(t20 / darts.length * 100, 1)} %</div><div class="l">Triple 20</div></div>
+        <div class="kpi"><div class="v">${num(dbl / darts.length * 100, 1)} %</div><div class="l">Doppelfelder</div></div></div>
+      <table><tbody>${top.map(([k, c]) => `<tr><td><b>${esc(k)}</b></td><td style="width:60%"><div style="height:8px;border-radius:4px;background:var(--gold);width:${Math.round(c / top[0][1] * 100)}%"></div></td><td class="num">${c}×</td></tr>`).join('')}</tbody></table>
+    </div></div></div>`;
 }
 
 function friendButton(pid, fr) {

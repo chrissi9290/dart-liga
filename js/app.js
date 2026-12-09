@@ -16,6 +16,8 @@ import * as training from './views/training.js';
 import * as local from './views/local.js';
 import * as friendsView from './views/friends.js';
 import * as onsite from './views/onsite.js';
+import * as inbox from './views/inbox.js';
+import { registerSW, startNotifications, onNotifyChange, unreadCount } from './notify.js';
 
 const routes = [
   [/^\/?$/, home.render, 'home'],
@@ -36,6 +38,7 @@ const routes = [
   [/^\/admin$/, admin.render, 'admin'],
   [/^\/board$/, boardview.render, 'board'],
   [/^\/freunde$/, friendsView.render, 'freunde'],
+  [/^\/nachrichten$/, inbox.render, ''],
   [/^\/vorort\/([\w-]+)$/, onsite.renderControl, 'admin'],
   [/^\/vorort\/([\w-]+)\/(\d+)$/, onsite.renderBoard, 'admin'],
   [/^\/training$/, training.renderHome, 'training'],
@@ -64,11 +67,17 @@ async function route() {
   main.innerHTML = '<div class="card"><h2>Seite nicht gefunden</h2><a href="#/">Zur Startseite</a></div>';
 }
 
+async function updateBell() {
+  const n = await unreadCount();
+  const el = document.getElementById('bellc'); if (!el) return;
+  el.textContent = n > 9 ? '9+' : n; el.classList.toggle('hidden', !n);
+}
+
 function renderUserbox() {
   const box = $('#userbox');
   $('#navadmin').classList.toggle('hidden', !auth.isAdmin);
   if (auth.user) {
-    box.innerHTML = `<a href="#/einstellungen" title="Einstellungen">👤 ${esc(auth.user.name)}</a>${auth.isAdmin ? ' <span class="badge gold">Admin</span>' : ''}`;
+    box.innerHTML = `<a href="#/nachrichten" class="bell" title="Benachrichtigungen">🔔<span id="bellc" class="bellc hidden"></span></a><a href="#/einstellungen" title="Einstellungen">👤 ${esc(auth.user.name)}</a>${auth.isAdmin ? ' <span class="badge gold">Admin</span>' : ''}`;
   } else {
     box.innerHTML = `<a class="btn small primary" href="#/login">Anmelden</a>`;
   }
@@ -80,8 +89,10 @@ async function start() {
   $('#navtoggle').onclick = () => $('#mainnav').classList.toggle('open');
   if (!isOnline) $('#modebanner').innerHTML = `<div class="banner">Demo-Modus: Daten werden nur in diesem Browser gespeichert. Für echte Online-Ligen Supabase einrichten (siehe README).</div>`;
   try { await initStore(); } catch (e) { fail(e); }
-  renderUserbox();
-  auth.onChange(() => { renderUserbox(); route(); });
+  renderUserbox(); updateBell(); startNotifications();
+  registerSW();
+  onNotifyChange(updateBell);
+  auth.onChange(() => { renderUserbox(); updateBell(); startNotifications(); route(); });
   window.addEventListener('hashchange', route);
   route();
 }

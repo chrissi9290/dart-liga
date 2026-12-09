@@ -37,7 +37,7 @@ code{background:var(--stage);padding:1px 5px;border-radius:4px;font-size:.9em}
 .mainnav a:hover{color:var(--white);text-decoration:none}
 .mainnav a.active{color:var(--white)}
 .mainnav a.active::after{content:'';position:absolute;left:12px;right:12px;bottom:-11px;height:3px;background:var(--gold)}
-.userbox{display:flex;align-items:center;gap:8px;font-size:.95rem;padding:0 16px}
+.userbox{white-space:nowrap;display:flex;align-items:center;gap:8px;font-size:.95rem;padding:0 16px}
 .userbox a{color:var(--white);font-weight:600}
 .navtoggle{display:none;background:none;border:0;color:var(--white);font-size:1.6rem;cursor:pointer;padding:0 14px}
 @media (max-width:1320px){
@@ -289,3 +289,11 @@ button.d{cursor:pointer;color:var(--white)}
 .container.has-pip{padding-bottom:120px}
 
 @media (min-width:761px){.container.has-pip{padding-right:372px}}
+
+.bell{position:relative;font-size:1.15rem;margin-right:6px;text-decoration:none!important}
+.bellc{position:absolute;top:-6px;right:-10px;background:var(--red);color:#fff;font-size:.7rem;font-weight:800;border-radius:9px;padding:0 5px;line-height:16px;min-width:16px;text-align:center}
+
+.countdown{font-family:var(--cond);font-weight:700;color:var(--muted);white-space:nowrap}
+.countdown.urgent{color:#ff9aa6}
+.next-banner{display:flex;align-items:center;gap:18px;flex-wrap:wrap;background:linear-gradient(90deg,#2a0a12,#14224a);border:1px solid var(--line);border-left:6px solid var(--red);border-radius:4px;padding:14px 18px;margin-bottom:16px}
+.next-banner .big{font-family:var(--cond);font-weight:800;font-style:italic;font-size:2rem;line-height:1}

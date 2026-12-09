@@ -9,6 +9,9 @@ export const CONFIG = {
   supabaseUrl: 'https://tqctedjeeosgosegwwax.supabase.co',
   supabaseAnonKey: 'sb_publishable_MgzR6QKrHGciXlnRBIjlCA_Bwn28ngB',
 
+  // Öffentlicher VAPID-Schlüssel für Push-Nachrichten (im Admin-Bereich erzeugen, siehe README)
+  vapidPublicKey: '',
+
   siteName: 'Oche Arena',   // Name der Seite (oben links und im Browser-Tab)
   pointsWin: 2,             // Tabellenpunkte für einen Sieg
   pointsLoss: 0,

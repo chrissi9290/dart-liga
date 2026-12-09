@@ -1,4 +1,6 @@
-import { auth, isOnline, resetLocalData } from '../store.js';
+import { auth, isOnline, resetLocalData, db } from '../store.js';
+import { CONFIG } from '../config.js';
+import { enablePush, disablePush, hasPushSubscription, pushSupported } from '../notify.js';
 import { esc, $, toast, fail, confirmBox, needLogin } from '../ui.js';
 
 export async function render(main) {
@@ -12,13 +14,38 @@ export async function render(main) {
       ${!isOnline ? '<button class="btn danger" id="reset">Alle Demo-Daten löschen</button>' : ''}</div>
     </div>
 
+    <div class="card" id="ncard"></div>
     <div class="card"><h2>Autodarts</h2>
       <p class="muted">Verbindung, IP-Adresse und Live-Test findest du im Board-Check.</p>
       <a class="btn primary" href="#/board">Zum Board-Check</a>
     </div>
   </div>`;
 
+  drawNotify();
   $('#fp').onsubmit = async e => { e.preventDefault(); try { await auth.updateName(e.target.name.value.trim()); toast('Gespeichert'); } catch (err) { fail(err); } };
   $('#logout').onclick = () => auth.signOut();
   const r = $('#reset'); if (r) r.onclick = async () => { if (await confirmBox('Wirklich alle Demo-Daten in diesem Browser löschen?')) { resetLocalData(); location.hash = '#/'; location.reload(); } };
+}
+
+async function drawNotify() {
+  const el = $('#ncard'); if (!el) return;
+  const me = (await db.get('profiles', auth.user.id)) || {};
+  const pushOn = await hasPushSubscription();
+  const perm = 'Notification' in window ? Notification.permission : 'unsupported';
+  el.innerHTML = `<h2>Benachrichtigungen</h2>
+    <p class="muted" style="margin-top:0">Terminvorschläge, „Du bist dran“, Erinnerungen vor Spieltag-Ende, Freundschaftsanfragen und Duelle.</p>
+    <div class="list">
+      <div class="row" style="padding:8px 0"><div style="flex:1"><b>Push auf diesem Gerät</b><br><small class="muted">${pushOn ? 'aktiv' : perm === 'denied' ? 'im Browser blockiert – in den Website-Einstellungen erlauben' : !pushSupported() ? 'auf dem iPhone: Seite „Zum Home-Bildschirm“ hinzufügen und dort öffnen' : 'aus'}</small></div>
+        ${pushOn ? '<button class="btn small" id="poff">Ausschalten</button>' : '<button class="btn small primary" id="pon">Einschalten</button>'}</div>
+      <label class="row" style="color:var(--white);padding:6px 0"><input type="checkbox" id="np" ${me.notify_push !== false ? 'checked' : ''}> Push-Nachrichten senden (alle meine Geräte)</label>
+      <label class="row" style="color:var(--white);padding:6px 0"><input type="checkbox" id="ne" ${me.notify_email ? 'checked' : ''} ${isOnline ? '' : 'disabled'}> Zusätzlich per E-Mail${auth.user.email ? ` an ${esc(auth.user.email)}` : ''}</label>
+    </div>
+    <div class="row" style="margin-top:10px"><button class="btn small" id="ntest">Test-Benachrichtigung</button><a class="btn small ghost" href="#/nachrichten">Alle Benachrichtigungen</a></div>
+    ${isOnline && !CONFIG.vapidPublicKey ? '<p class="muted"><small>Hinweis: Push aufs Handy bei geschlossener Seite ist noch nicht eingerichtet (Admin-Bereich → Push & E-Mail). Bis dahin kommen Hinweise, solange die Seite offen ist.</small></p>' : ''}`;
+  const run = fn => async () => { try { await fn(); } catch (e) { fail(e); } drawNotify(); };
+  const pon = $('#pon'); if (pon) pon.onclick = run(async () => { const r = await enablePush(); toast(r === 'push' ? 'Push eingeschaltet' : 'Hinweise eingeschaltet (solange die Seite offen ist)'); });
+  const poff = $('#poff'); if (poff) poff.onclick = run(async () => { await disablePush(); toast('Push ausgeschaltet'); });
+  $('#np').onchange = run(() => db.update('profiles', auth.user.id, { notify_push: $('#np').checked }));
+  $('#ne').onchange = run(() => db.update('profiles', auth.user.id, { notify_email: $('#ne').checked }));
+  $('#ntest').onclick = run(() => db.insert('notifications', { user_id: auth.user.id, kind: 'test', title: 'Test-Benachrichtigung', body: 'So sieht eine Benachrichtigung aus 🎯', url: '#/nachrichten' }));
 }

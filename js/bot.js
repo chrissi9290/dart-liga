@@ -56,3 +56,9 @@ export function botDart(rest, dartsLeft, level, out = 'double') {
   const L = LEVELS.find(l => l.level === level) || LEVELS[4];
   return throwAt(chooseTarget(rest, dartsLeft, out), L.sigma);
 }
+
+// Einstufungsspiel: Bot mit Ø 65, Best of 5
+export const PLACEMENT = { avg: 65, sigma: 12.15, legs: 3 };
+export function botDartSigma(rest, dartsLeft, sigma, out = 'double') {
+  return throwAt(chooseTarget(rest, dartsLeft, out), sigma);
+}

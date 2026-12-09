@@ -9,6 +9,30 @@ create table if not exists public.profiles (
   created_at timestamptz not null default now()
 );
 
+alter table public.profiles add column if not exists is_admin boolean not null default false;
+
+-- Saison: Spieler melden sich an, beim Start wird zufällig in Ligen à max. 8 Spieler aufgeteilt
+create table if not exists public.seasons (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  description text,
+  start_date date not null,
+  end_date date not null,
+  max_per_league int not null default 8,
+  game_mode jsonb not null default '{"start":501,"legs":3,"out":"double"}',
+  owner_id uuid references public.profiles(id) on delete set null,
+  status text not null default 'signup',          -- signup | running | done
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.season_members (
+  id uuid primary key default gen_random_uuid(),
+  season_id uuid not null references public.seasons(id) on delete cascade,
+  player_id uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  unique (season_id, player_id)
+);
+
 create table if not exists public.leagues (
   id uuid primary key default gen_random_uuid(),
   name text not null,
@@ -21,6 +45,7 @@ create table if not exists public.leagues (
   status text not null default 'signup',          -- signup | running | done
   created_at timestamptz not null default now()
 );
+alter table public.leagues add column if not exists season_id uuid references public.seasons(id) on delete cascade;
 
 create table if not exists public.league_members (
   id uuid primary key default gen_random_uuid(),
@@ -124,14 +149,31 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users for each row execute function public.handle_new_user();
 
 -- ---------- Hilfsfunktionen für Berechtigungen ----------
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select is_admin from profiles where id = auth.uid()), false);
+$$;
+
+-- Niemand außer einem Admin darf das Admin-Recht setzen oder entziehen
+create or replace function public.protect_admin_flag() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.is_admin is distinct from old.is_admin and not public.is_admin() and auth.uid() is not null then
+    new.is_admin := old.is_admin;
+  end if;
+  return new;
+end $$;
+drop trigger if exists protect_admin_flag on public.profiles;
+create trigger protect_admin_flag before update on public.profiles for each row execute function public.protect_admin_flag();
+
 create or replace function public.is_league_staff(lid uuid) returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists (select 1 from leagues where id = lid and owner_id = auth.uid())
+  select public.is_admin() or exists (select 1 from leagues where id = lid and owner_id = auth.uid())
       or exists (select 1 from league_members where league_id = lid and player_id = auth.uid());
 $$;
 create or replace function public.is_tournament_staff(tid uuid) returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists (select 1 from tournaments where id = tid and owner_id = auth.uid())
+  select public.is_admin() or exists (select 1 from tournaments where id = tid and owner_id = auth.uid())
       or exists (select 1 from tournament_members where tournament_id = tid and player_id = auth.uid());
 $$;
 create or replace function public.can_edit_match(mid uuid) returns boolean
@@ -145,6 +187,8 @@ $$;
 
 -- ---------- Row Level Security ----------
 alter table public.profiles enable row level security;
+alter table public.seasons enable row level security;
+alter table public.season_members enable row level security;
 alter table public.leagues enable row level security;
 alter table public.league_members enable row level security;
 alter table public.tournaments enable row level security;
@@ -156,7 +200,7 @@ alter table public.player_stats enable row level security;
 
 -- Alles ist öffentlich lesbar (Tabellen, Spielpläne, Statistik)
 do $$ declare t text; begin
-  foreach t in array array['profiles','leagues','league_members','tournaments','tournament_members','matches','proposals','messages','player_stats'] loop
+  foreach t in array array['profiles','seasons','season_members','leagues','league_members','tournaments','tournament_members','matches','proposals','messages','player_stats'] loop
     execute format('drop policy if exists "read_all" on public.%I', t);
     execute format('create policy "read_all" on public.%I for select using (true)', t);
   end loop;
@@ -166,51 +210,58 @@ end $$;
 drop policy if exists "own_profile_ins" on public.profiles;
 create policy "own_profile_ins" on public.profiles for insert with check (id = auth.uid());
 drop policy if exists "own_profile_upd" on public.profiles;
-create policy "own_profile_upd" on public.profiles for update using (id = auth.uid());
+create policy "own_profile_upd" on public.profiles for update using (id = auth.uid() or public.is_admin());
+
+-- Saisons (nur Admin anlegen/verwalten, Spieler melden sich selbst an)
+drop policy if exists "s_ins" on public.seasons;
+create policy "s_ins" on public.seasons for insert with check (public.is_admin());
+drop policy if exists "s_upd" on public.seasons;
+create policy "s_upd" on public.seasons for update using (public.is_admin());
+drop policy if exists "s_del" on public.seasons;
+create policy "s_del" on public.seasons for delete using (public.is_admin());
+drop policy if exists "sm_ins" on public.season_members;
+create policy "sm_ins" on public.season_members for insert with check (
+  public.is_admin() or (player_id = auth.uid() and exists (select 1 from seasons x where x.id = season_id and x.status = 'signup')));
+drop policy if exists "sm_del" on public.season_members;
+create policy "sm_del" on public.season_members for delete using (
+  public.is_admin() or (player_id = auth.uid() and exists (select 1 from seasons x where x.id = season_id and x.status = 'signup')));
 
 -- Ligen
 drop policy if exists "league_ins" on public.leagues;
-create policy "league_ins" on public.leagues for insert with check (owner_id = auth.uid());
+create policy "league_ins" on public.leagues for insert with check (public.is_admin());
 drop policy if exists "league_upd" on public.leagues;
-create policy "league_upd" on public.leagues for update using (owner_id = auth.uid());
+create policy "league_upd" on public.leagues for update using (public.is_admin());
 drop policy if exists "league_del" on public.leagues;
-create policy "league_del" on public.leagues for delete using (owner_id = auth.uid());
+create policy "league_del" on public.leagues for delete using (public.is_admin());
 
 drop policy if exists "lm_ins" on public.league_members;
-create policy "lm_ins" on public.league_members for insert with check (
-  player_id = auth.uid() or exists (select 1 from leagues l where l.id = league_id and l.owner_id = auth.uid()));
+create policy "lm_ins" on public.league_members for insert with check (public.is_admin());
 drop policy if exists "lm_del" on public.league_members;
-create policy "lm_del" on public.league_members for delete using (
-  player_id = auth.uid() or exists (select 1 from leagues l where l.id = league_id and l.owner_id = auth.uid()));
+create policy "lm_del" on public.league_members for delete using (public.is_admin());
 
 -- Turniere (Teilnehmer dürfen Status/Sieger setzen, wenn das Finale eingetragen wird)
 drop policy if exists "t_ins" on public.tournaments;
-create policy "t_ins" on public.tournaments for insert with check (owner_id = auth.uid());
+create policy "t_ins" on public.tournaments for insert with check (public.is_admin());
 drop policy if exists "t_upd" on public.tournaments;
 create policy "t_upd" on public.tournaments for update using (public.is_tournament_staff(id));
 drop policy if exists "t_del" on public.tournaments;
-create policy "t_del" on public.tournaments for delete using (owner_id = auth.uid());
+create policy "t_del" on public.tournaments for delete using (public.is_admin());
 
 drop policy if exists "tm_ins" on public.tournament_members;
 create policy "tm_ins" on public.tournament_members for insert with check (
-  player_id = auth.uid() or exists (select 1 from tournaments t where t.id = tournament_id and t.owner_id = auth.uid()));
+  public.is_admin() or (player_id = auth.uid() and exists (select 1 from tournaments t where t.id = tournament_id and t.status = 'signup')));
 drop policy if exists "tm_del" on public.tournament_members;
 create policy "tm_del" on public.tournament_members for delete using (
-  player_id = auth.uid() or exists (select 1 from tournaments t where t.id = tournament_id and t.owner_id = auth.uid()));
+  public.is_admin() or (player_id = auth.uid() and exists (select 1 from tournaments t where t.id = tournament_id and t.status = 'signup')));
 
 -- Spiele
 drop policy if exists "m_ins" on public.matches;
 create policy "m_ins" on public.matches for insert with check (
-  (league_id is not null and exists (select 1 from leagues l where l.id = league_id and l.owner_id = auth.uid()))
-  or (tournament_id is not null and exists (select 1 from tournaments t where t.id = tournament_id and t.owner_id = auth.uid()))
-  or (kind = 'friendly' and created_by = auth.uid()));
+  public.is_admin() or (kind = 'friendly' and created_by = auth.uid()));
 drop policy if exists "m_upd" on public.matches;
 create policy "m_upd" on public.matches for update using (public.can_edit_match(id));
 drop policy if exists "m_del" on public.matches;
-create policy "m_del" on public.matches for delete using (
-  created_by = auth.uid()
-  or (league_id is not null and exists (select 1 from leagues l where l.id = league_id and l.owner_id = auth.uid()))
-  or (tournament_id is not null and exists (select 1 from tournaments t where t.id = tournament_id and t.owner_id = auth.uid())));
+create policy "m_del" on public.matches for delete using (public.is_admin() or (kind = 'friendly' and created_by = auth.uid()));
 
 -- Terminvorschläge
 drop policy if exists "p_ins" on public.proposals;
@@ -230,9 +281,13 @@ create policy "ps_ins" on public.player_stats for insert with check (public.can_
 drop policy if exists "ps_del" on public.player_stats;
 create policy "ps_del" on public.player_stats for delete using (public.can_edit_match(match_id));
 
+-- ---------- Admin festlegen ----------
+-- Nach deiner Registrierung einmal ausführen (E-Mail anpassen):
+-- update public.profiles set is_admin = true where id = (select id from auth.users where email = 'DEINE@EMAIL.de');
+
 -- ---------- Echtzeit (Live-Spiele, Chat, Tabellen) ----------
 do $$ declare t text; begin
-  foreach t in array array['profiles','leagues','league_members','tournaments','tournament_members','matches','proposals','messages','player_stats'] loop
+  foreach t in array array['profiles','seasons','season_members','leagues','league_members','tournaments','tournament_members','matches','proposals','messages','player_stats'] loop
     begin
       execute format('alter publication supabase_realtime add table public.%I', t);
     exception when duplicate_object then null;

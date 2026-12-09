@@ -19,8 +19,8 @@ export async function renderList(main) {
         <p class="muted">${fmtDateLong(t.date)}${t.start_time ? `, ${esc(t.start_time)} Uhr` : ''}<br>${MODE[t.mode]} · ${esc(modeText(t.game_mode))}</p>
         <div class="row"><span class="badge">${n}${t.max_players ? ' / ' + t.max_players : ''} Teilnehmer</span>${t.winner ? `<span class="badge gold">🏆 ${esc(pname(t.winner))}</span>` : ''}</div></a>`;
     };
-    main.innerHTML = `<div class="pagehead"><h1>Turniere</h1>${auth.user ? '<button class="btn primary" id="newt">+ Neues Turnier</button>' : ''}</div>
-      <p class="muted">Ein Turnier läuft immer an einem Tag: Anmeldung, Gruppenphase, KO-Runde, Sieger.</p>
+    main.innerHTML = `<div class="pagehead"><h1>Turniere</h1>${auth.isAdmin ? '<button class="btn primary" id="newt">+ Neues Turnier</button>' : ''}</div>
+      <p class="muted">Ein Turnier läuft immer an einem Tag: Anmeldung hier auf der Seite, Auslosung, Gruppenphase, KO-Runde, Sieger.</p>
       <h2>Kommende & laufende</h2>${up.length ? `<div class="grid c3">${up.map(card).join('')}</div>` : '<div class="empty">Keine Turniere geplant.</div>'}
       ${past.length ? `<h2 style="margin-top:20px">Vergangene</h2><div class="grid c3">${past.map(card).join('')}</div>` : ''}`;
     const b = $('#newt'); if (b) b.onclick = createDialog;
@@ -29,7 +29,7 @@ export async function renderList(main) {
   return autoRefresh(['tournaments', 'tournament_members'], draw);
 }
 
-function createDialog() {
+export function createDialog() {
   const sat = new Date(); sat.setDate(sat.getDate() + ((6 - sat.getDay() + 7) % 7 || 7));
   openModal(`<h2>Neues Turnier</h2><form id="ft">
     <div class="field"><label>Name</label><input name="name" required maxlength="60" placeholder="z. B. Samstags-Cup"></div>
@@ -63,7 +63,7 @@ export async function renderDetail(main, id) {
     if (!t) { main.innerHTML = '<div class="card">Turnier nicht gefunden.</div>'; return; }
     const [members, matches] = await Promise.all([db.list('tournament_members', { tournament_id: id }), db.list('matches', { tournament_id: id })]);
     const ids = members.map(m => m.player_id);
-    const me = auth.user?.id, isOwner = me && t.owner_id === me, joined = me && ids.includes(me);
+    const me = auth.user?.id, isOwner = auth.isAdmin, joined = me && ids.includes(me);
     const groupM = matches.filter(m => m.stage === 'group'), koM = matches.filter(m => m.stage === 'ko');
     const groupsDone = groupM.length && groupM.every(m => m.status === 'done');
     const full = t.max_players && ids.length >= t.max_players;
@@ -73,6 +73,7 @@ export async function renderDetail(main, id) {
     main.innerHTML = `<div class="pagehead"><div><h1>${esc(t.name)}</h1>
       <div class="muted">${fmtDateLong(t.date)}${t.start_time ? `, ab ${esc(t.start_time)} Uhr` : ''} · ${MODE[t.mode]}${t.mode === 'groups_ko' ? ` (${t.group_size}er-Gruppen, ${t.advance} weiter)` : ''} · ${esc(modeText(t.game_mode))}</div></div>
       <div class="row">${badge(t.status)}
+        ${t.status === 'signup' && !me ? '<a class="btn primary" href="#/login">Zum Anmelden einloggen</a>' : ''}
         ${t.status === 'signup' && me ? (joined ? '<button class="btn" id="leave">Abmelden</button>' : full ? '<span class="badge red">voll</span>' : '<button class="btn primary" id="join">Anmelden</button>') : ''}
         ${isOwner && t.status === 'signup' ? '<button class="btn primary" id="startt">Turnier starten</button>' : ''}
         ${isOwner && t.status === 'running' && t.mode === 'groups_ko' && groupsDone && !koM.length ? '<button class="btn primary" id="startko">KO-Runde starten</button>' : ''}

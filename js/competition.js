@@ -38,6 +38,28 @@ export async function createLeagueSchedule(league, memberIds) {
   await db.update('leagues', league.id, { status: 'running' });
 }
 
+// Saison starten: angemeldete Spieler zufällig auf Ligen mit max. 8 Spielern verteilen,
+// jede Liga spielt jeder gegen jeden mit Hin- und Rückspiel.
+export async function startSeason(season, memberIds) {
+  const max = Math.max(2, season.max_per_league || 8);
+  if (memberIds.length < 2) throw new Error('Mindestens 2 Anmeldungen nötig');
+  const ids = shuffle(memberIds);
+  const count = Math.ceil(ids.length / max);
+  const groups = Array.from({ length: count }, () => []);
+  ids.forEach((id, i) => groups[i % count].push(id));
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  for (let i = 0; i < count; i++) {
+    const league = await db.insert('leagues', {
+      name: count > 1 ? `Liga ${letters[i]}` : 'Liga', season_id: season.id, description: season.description || '',
+      start_date: season.start_date, end_date: season.end_date, double_round: true,
+      game_mode: season.game_mode, owner_id: season.owner_id, status: 'signup',
+    });
+    await db.insert('league_members', groups[i].map(player_id => ({ league_id: league.id, player_id })));
+    await createLeagueSchedule(league, groups[i]);
+  }
+  await db.update('seasons', season.id, { status: 'running' });
+}
+
 export function standings(matchList, memberIds) {
   const t = new Map(memberIds.map(id => [id, { id, sp: 0, s: 0, n: 0, lf: 0, la: 0, pts: 0 }]));
   for (const m of matchList) {

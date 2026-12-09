@@ -1,0 +1,86 @@
+// Board-Check: Autodarts-Verbindung prüfen, bevor man ein Spiel startet
+import { esc, $, toast } from '../ui.js';
+import { getBoardSettings, saveBoardSettings, AutodartsBoard } from '../autodarts.js';
+import { dartLabel, dartValue } from '../x01.js';
+
+export async function render(main) {
+  const s = getBoardSettings();
+  let board = null;
+  const state = { status: 'off', text: 'nicht verbunden', darts: [], visits: [], takeouts: 0, log: [] };
+
+  main.innerHTML = `<div class="pagehead"><h1>Board-Check</h1><a class="btn" href="#/spielen">Zum Spielen →</a></div>
+  <p class="muted">Hier prüfst du, ob die Seite dein Autodarts-Board erreicht und die Darts richtig erkennt – am besten vor jedem Spiel.</p>
+  <div class="grid c2">
+    <div class="card"><h2>Verbindung</h2>
+      <form id="fa">
+        <div class="fields"><div><label>IP-Adresse des Board Managers</label><input name="host" value="${esc(s.host)}" placeholder="127.0.0.1 oder 192.168.x.x"></div>
+          <div><label>Port</label><input name="port" type="number" value="${s.port}"></div></div>
+        <label class="row" style="color:var(--text);margin-top:10px"><input type="checkbox" name="autoConnect" ${s.autoConnect ? 'checked' : ''}> Beim Spielstart automatisch verbinden</label>
+        <label class="row" style="color:var(--text)"><input type="checkbox" name="takeoutMiss" ${s.takeoutMiss ? 'checked' : ''}> Beim Herausziehen fehlende Darts als Miss werten</label>
+        <label class="row" style="color:var(--text)"><input type="checkbox" name="caller" ${s.caller ? 'checked' : ''}> Punkte ansagen (Sprachausgabe)</label>
+        <div class="row" style="margin-top:12px"><button class="btn primary" id="conn">Speichern & verbinden</button><button type="button" class="btn" id="disc">Trennen</button></div>
+      </form>
+    </div>
+    <div class="card" id="live"></div>
+  </div>
+  <div class="card"><h2>Hilfe</h2>
+    <ol>
+      <li><b>Autodarts läuft auf demselben PC</b> wie der Browser (Autodarts Desktop): IP <code>127.0.0.1</code>, Port <code>3180</code>.</li>
+      <li><b>Board Manager auf eigenem Gerät</b> (z. B. Raspberry Pi / Mini-PC): dessen IP im Heimnetz eintragen, z. B. <code>192.168.178.50</code> (steht in der Autodarts-Oberfläche oder im Router).</li>
+      <li>Die Seite läuft über <b>https</b>, der Board Manager über <code>ws://</code>. Bei einer Heimnetz-IP blockiert der Browser das evtl. Dann in Chrome/Edge: Schloss links neben der Adresse → <i>Website-Einstellungen</i> → <b>„Unsicherer Inhalt“ → Zulassen</b>, Seite neu laden. Fragt der Browser nach „Geräte im lokalen Netzwerk“: <b>Zulassen</b>.</li>
+      <li>In Autodarts muss die Erkennung laufen (Board „Started“).</li>
+    </ol>
+    <p class="muted">Die Seite liest nur mit – sie startet, stoppt oder kalibriert dein Board nicht.</p>
+  </div>`;
+
+  const check = (ok, text) => `<li style="display:flex;gap:8px;align-items:center;padding:4px 0"><span style="font-size:1.1rem">${ok ? '✅' : '⬜'}</span>${text}</li>`;
+  const drawLive = () => {
+    const vd = state.darts;
+    $('#live').innerHTML = `<h2>Live-Test</h2>
+      <div class="row"><span class="dot ${state.status === 'connected' ? 'on' : state.status === 'error' ? 'err' : ''}"></span><b>${esc(state.text)}</b></div>
+      <ul class="list" style="margin:10px 0">
+        ${check(state.status === 'connected', 'Board Manager erreichbar')}
+        ${check(state.visits.length > 0 || vd.length > 0, 'Darts werden erkannt – wirf einen Dart')}
+        ${check(state.takeouts > 0, 'Herausziehen (Takeout) wird erkannt')}
+      </ul>
+      <div class="visit">${[0, 1, 2].map(i => `<div class="d ${vd[i] ? 'filled' : ''}">${vd[i] ? dartLabel(vd[i]) : ''}</div>`).join('')}
+        <div class="sum">${vd.reduce((a, d) => a + dartValue(d), 0) || ''}</div></div>
+      ${state.status === 'connected' && state.visits.length + vd.length > 0 && state.takeouts > 0
+        ? '<div class="badge green" style="display:block;text-align:center;padding:8px;font-size:.95rem">Alles bereit – du kannst spielen! 🎯</div>' : ''}
+      <h3 style="margin-top:14px">Letzte Aufnahmen</h3>
+      <div class="history">${state.visits.slice(-8).reverse().map(v => `<div><span>${v.map(dartLabel).join(' ')}</span><b>${v.reduce((a, d) => a + dartValue(d), 0)}</b></div>`).join('') || '<span class="muted">–</span>'}</div>`;
+  };
+
+  const connect = () => {
+    if (board) board.disconnect();
+    board = new AutodartsBoard({
+      onStatus: (st, text) => { state.status = st; state.text = text; drawLive(); },
+      onDart: d => { if (state.darts.length >= 3) { state.visits.push(state.darts); state.darts = []; } state.darts.push(d); drawLive(); },
+      onTakeout: () => { if (state.darts.length) state.visits.push(state.darts); state.darts = []; state.takeouts++; drawLive(); },
+    });
+    board.connect();
+  };
+  const readForm = () => { const f = $('#fa'); return { host: f.host.value.trim() || '127.0.0.1', port: +f.port.value || 3180, autoConnect: f.autoConnect.checked, takeoutMiss: f.takeoutMiss.checked, caller: f.caller.checked }; };
+  $('#fa').onsubmit = e => { e.preventDefault(); saveBoardSettings(readForm()); toast('Gespeichert'); connect(); };
+  $('#fa').onchange = e => { if (e.target.type === 'checkbox') saveBoardSettings(readForm()); };
+  $('#disc').onclick = () => { if (board) board.disconnect(); board = null; };
+  drawLive();
+  connect();
+  return () => board && board.disconnect();
+}
+
+// Kleine Statusanzeige für andere Seiten (z. B. Spielen-Übersicht)
+export function boardStatusWidget(el) {
+  let b = new AutodartsBoard({
+    onStatus: (st, text) => {
+      if (!b && st === 'off') return;
+      el.innerHTML = `<span class="dot ${st === 'connected' ? 'on' : st === 'error' ? 'err' : ''}"></span>
+        <span>${st === 'connected' ? 'Autodarts bereit' : st === 'error' ? 'Autodarts nicht erreichbar' : esc(text)}</span>
+        <a class="btn small" href="#/board">Board-Check</a>`;
+      if (st === 'error' && b) { const x = b; b = null; x.disconnect(); }
+    },
+    onDart: () => {}, onTakeout: () => {},
+  });
+  b.connect();
+  return () => b && b.disconnect();
+}

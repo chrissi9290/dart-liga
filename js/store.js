@@ -5,7 +5,7 @@ export const isOnline = !!(CONFIG.supabaseUrl && CONFIG.supabaseAnonKey);
 let sb = null;
 export const getSupabase = () => sb;
 
-const TABLES = ['profiles', 'leagues', 'league_members', 'tournaments', 'tournament_members',
+const TABLES = ['profiles', 'seasons', 'season_members', 'leagues', 'league_members', 'tournaments', 'tournament_members',
   'matches', 'proposals', 'messages', 'player_stats'];
 
 /* ---------------- lokales Backend ---------------- */
@@ -82,7 +82,8 @@ export let db = local;
 /* ---------------- Auth ---------------- */
 const authListeners = new Set();
 export const auth = {
-  user: null,     // { id, name, email? }
+  user: null,     // { id, name, email?, isAdmin }
+  get isAdmin() { return !!this.user?.isAdmin; },
   onChange(cb) { authListeners.add(cb); return () => authListeners.delete(cb); },
   _set(u) { this.user = u; authListeners.forEach(cb => cb(u)); },
 
@@ -104,8 +105,10 @@ export const auth = {
       p = all.find(x => x.name.toLowerCase() === String(nameOrId).toLowerCase())
         || await local.insert('profiles', { name: String(nameOrId).trim() });
     }
+    // Demo-Modus: der erste Spieler wird Admin
+    if (!(await local.list('profiles')).some(x => x.is_admin)) p = await local.update('profiles', p.id, { is_admin: true });
     localStorage.setItem(LS + 'me', p.id);
-    this._set({ id: p.id, name: p.name });
+    this._set({ id: p.id, name: p.name, isAdmin: !!p.is_admin });
   },
   async updateName(name) {
     await db.update('profiles', this.user.id, { name });
@@ -121,7 +124,7 @@ async function loadOnlineProfile(session) {
     const name = u.user_metadata?.name || u.email.split('@')[0];
     p = await remote.insert('profiles', { id: u.id, name }).catch(() => ({ id: u.id, name }));
   }
-  auth._set({ id: u.id, name: p.name, email: u.email });
+  auth._set({ id: u.id, name: p.name, email: u.email, isAdmin: !!p.is_admin });
 }
 
 export async function initStore() {
@@ -136,7 +139,7 @@ export async function initStore() {
     });
   } else {
     const me = localStorage.getItem(LS + 'me');
-    if (me) { const p = await local.get('profiles', me); if (p) auth.user = { id: p.id, name: p.name }; }
+    if (me) { const p = await local.get('profiles', me); if (p) auth.user = { id: p.id, name: p.name, isAdmin: !!p.is_admin }; }
   }
   // Spielernamen-Cache aktuell halten
   await refreshPlayers();
@@ -148,6 +151,8 @@ export const players = new Map();
 export async function refreshPlayers() {
   const rows = await db.list('profiles');
   players.clear(); rows.forEach(r => players.set(r.id, r));
+  const meRow = auth.user && players.get(auth.user.id);
+  if (meRow) auth.user.isAdmin = !!meRow.is_admin;
 }
 export const pname = id => (id && players.get(id)?.name) || (id ? '?' : 'Freilos');
 

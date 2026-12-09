@@ -13,7 +13,7 @@ export async function render(main, id) {
       db.list('proposals', { match_id: id }), db.list('messages', { match_id: id }), db.list('player_stats', { match_id: id })]);
     const me = auth.user?.id;
     const isPlayer = me && (m.p1 === me || m.p2 === me);
-    const canEdit = isPlayer || (me && parent?.owner_id === me) || (me && m.created_by === me);
+    const canEdit = isPlayer || auth.isAdmin || (me && m.created_by === me);
     const gm = legsToWinFor(parent || m);
     const ready = m.p1 && m.p2;
     let ctx = 'Freundschaftsspiel';

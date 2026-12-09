@@ -4,6 +4,7 @@ import { newGame, replay, validateAction, currentRest, checkout, computeStats, d
 import { AutodartsBoard, getBoardSettings } from '../autodarts.js';
 import { recordResult, legsToWinFor } from '../competition.js';
 import { gameModeFields, readGameMode } from './leagues.js';
+import { boardStatusWidget } from './board.js';
 
 /* ---------------- Lobby ---------------- */
 export async function renderLobby(main) {
@@ -16,7 +17,7 @@ export async function renderLobby(main) {
     const ms = (await db.list('matches')).filter(m => (m.p1 === me || m.p2 === me) && m.p1 && m.p2 && m.status !== 'done')
       .sort((a, b) => (b.status === 'live') - (a.status === 'live') || new Date(a.scheduled_at || a.deadline || 0) - new Date(b.scheduled_at || b.deadline || 0));
     const bs = getBoardSettings();
-    main.innerHTML = `<div class="pagehead"><h1>Spielen</h1><a class="btn" href="#/einstellungen">⚙ Autodarts: ${esc(bs.host)}:${bs.port}</a></div>
+    main.innerHTML = `<div class="pagehead"><h1>Spielen</h1><div class="row" id="bstat"><span class="dot"></span> Prüfe Autodarts (${esc(bs.host)}:${bs.port}) …</div></div>
     <div class="grid c2">
       <div class="card"><h2>Meine offenen Spiele</h2>
         ${ms.length ? ms.map(m => matchCard(m, `<a class="btn small primary" href="#/live/${m.id}">${m.status === 'live' ? 'weiterspielen' : 'starten'}</a>`)).join('') : '<div class="empty">Keine offenen Liga- oder Turnierspiele.</div>'}
@@ -38,7 +39,9 @@ export async function renderLobby(main) {
     };
   };
   await draw();
-  return autoRefresh(['matches'], draw);
+  const stopWidget = boardStatusWidget($('#bstat'));
+  const stopRefresh = autoRefresh(['matches'], async () => { const keep = $('#bstat').innerHTML; await draw(); $('#bstat').innerHTML = keep; });
+  return () => { stopWidget(); stopRefresh(); };
 }
 
 /* ---------------- Spiel ---------------- */
@@ -48,7 +51,7 @@ export async function renderGame(main, id) {
   const parent = m.league_id ? await db.get('leagues', m.league_id) : m.tournament_id ? await db.get('tournaments', m.tournament_id) : null;
   const me = auth.user?.id;
   const isPlayer = me && (m.p1 === me || m.p2 === me);
-  const isOrga = me && (parent?.owner_id === me || m.created_by === me);
+  const isOrga = auth.isAdmin || (me && m.created_by === me);
   let game = m.live_state || null;
   let mod = 1; // 1 Single, 2 Double, 3 Triple
   let board = null, boardState = ['off', 'nicht verbunden'];

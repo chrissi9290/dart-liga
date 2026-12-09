@@ -44,11 +44,12 @@ export function parseThrow(t) {
 }
 
 export class AutodartsBoard {
-  constructor({ onDart, onTakeout, onStatus }) {
+  constructor({ onDart, onTakeout, onStatus, host, port }) {
+    this.host = host; this.port = port;
     this.onDart = onDart; this.onTakeout = onTakeout; this.onStatus = onStatus || (() => {});
     this.ws = null; this.seen = null; this.closedByUser = false; this.retry = 0;
   }
-  get url() { const s = getBoardSettings(); return `ws://${s.host}:${s.port}/api/events`; }
+  get url() { const s = getBoardSettings(); return `ws://${this.host || s.host}:${this.port || s.port}/api/events`; }
 
   connect() {
     this.closedByUser = false;
@@ -66,7 +67,7 @@ export class AutodartsBoard {
   }
 
   explain() {
-    if (location.protocol === 'https:' && !/^(127\.0\.0\.1|localhost)$/.test(getBoardSettings().host)) {
+    if (location.protocol === 'https:' && !/^(127\.0\.0\.1|localhost)$/.test(this.host || getBoardSettings().host)) {
       return 'Keine Verbindung. Die Seite läuft über https, der Board Manager über ws:// im Heimnetz – der Browser blockt das ggf. (siehe Einstellungen → Hilfe).';
     }
     return 'Keine Verbindung zum Board Manager. Läuft er, und stimmen IP und Port?';

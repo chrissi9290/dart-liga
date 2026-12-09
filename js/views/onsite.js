@@ -1,0 +1,186 @@
+// Vor-Ort-Turniere: Leitstand für bis zu 6 Boards + Bildschirm je Board (nur Admin)
+import { db, auth, pname } from '../store.js';
+import { esc, $, $$, toast, fail, autoRefresh, confirmBox } from '../ui.js';
+import { replay } from '../x01.js';
+import { roundName } from '../competition.js';
+import { AutodartsBoard } from '../autodarts.js';
+import { renderGame } from './play.js';
+
+const MAX_BOARDS = 6;
+const adminOnly = main => {
+  if (auth.isAdmin) return false;
+  main.innerHTML = '<div class="card"><h2>Nur für Admins</h2><p class="muted">Vor-Ort-Turniere werden über den Adminbereich gesteuert.</p></div>';
+  return true;
+};
+const defaultBoards = () => [{ nr: 1, name: 'Board 1', host: '127.0.0.1', port: 3180 }];
+
+// Reihenfolge der wartenden Spiele: Gruppenphase nach Runde, dann KO nach Runde/Slot
+function queue(matches) {
+  const busy = new Set(matches.filter(m => m.board && m.status !== 'done').flatMap(m => [m.p1, m.p2]));
+  return matches.filter(m => m.p1 && m.p2 && m.status !== 'done' && !m.board && !m.bye)
+    .sort((a, b) => (a.stage === 'ko') - (b.stage === 'ko') || (a.round || 0) - (b.round || 0) || (a.group_no || 0) - (b.group_no || 0) || (a.slot || 0) - (b.slot || 0))
+    .map(m => ({ ...m, blocked: busy.has(m.p1) || busy.has(m.p2) }));
+}
+function matchLabel(m, matches) {
+  if (m.stage === 'ko') { const R = Math.max(...matches.filter(x => x.stage === 'ko').map(x => x.round)); return roundName(m.round, R); }
+  return m.group_no ? `Gruppe ${'ABCDEFGHIJKLMNOP'[m.group_no - 1]}` : '';
+}
+function liveScore(m) {
+  if (!m.live_state) return '<span class="badge blue">aufgerufen – wartet auf Start</span>';
+  try {
+    const st = replay(m.live_state);
+    return `<span class="badge red">LIVE</span> Legs <b>${st.legsWon[0]} : ${st.legsWon[1]}</b> · Rest ${st.rest[0]} / ${st.rest[1]}`;
+  } catch { return ''; }
+}
+
+/* ===================== Leitstand ===================== */
+export async function renderControl(main, tid) {
+  if (adminOnly(main)) return;
+  let editBoards = null;
+  const draw = async () => {
+    const t = await db.get('tournaments', tid);
+    if (!t) { main.innerHTML = '<div class="card">Turnier nicht gefunden.</div>'; return; }
+    const matches = await db.list('matches', { tournament_id: tid });
+    const boards = (Array.isArray(t.boards) && t.boards.length ? t.boards : defaultBoards());
+    const eb = editBoards || boards;
+    const q = queue(matches);
+    const onBoard = nr => matches.filter(m => m.board === nr && m.status !== 'done').sort((a, b) => new Date(b.called_at || 0) - new Date(a.called_at || 0))[0];
+    const done = matches.filter(m => m.status === 'done' && !m.bye).length;
+    const base = location.href.split('#')[0];
+
+    main.innerHTML = `<div class="pagehead"><div><a href="#/turnier/${tid}" class="muted">← ${esc(t.name)}</a><h1 style="margin-top:4px">Vor-Ort-Leitstand</h1>
+      <div class="muted">${boards.length} Board${boards.length > 1 ? 's' : ''} · ${done} von ${matches.filter(m => !m.bye).length} Spielen beendet</div></div>
+      <div class="row">${t.status === 'running' ? '<button class="btn primary" id="autofill">Freie Boards belegen</button>' : ''}</div></div>
+    ${t.status === 'signup' ? '<div class="fix-banner">Das Turnier ist noch in der Anmeldung. Starte es auf der Turnierseite, dann erscheinen hier die Spiele.</div>' : ''}
+    ${t.status === 'done' ? `<div class="hero" style="text-align:center"><h1>🏆 ${esc(pname(t.winner))}</h1><p class="muted">Turnier beendet</p></div>` : ''}
+
+    <div class="grid c3">${boards.map(b => {
+      const m = onBoard(b.nr);
+      return `<div class="card" style="margin:0;border-top:4px solid ${m ? 'var(--red)' : 'var(--green2)'}">
+        <div class="row between"><h2 class="mb0">${esc(b.name)}</h2>${m ? '<span class="badge red">belegt</span>' : '<span class="badge green">frei</span>'}</div>
+        <p class="muted" style="margin:4px 0 10px"><small>Autodarts ${esc(b.host)}:${b.port}</small> · <a href="${base}#/vorort/${tid}/${b.nr}" target="_blank" rel="noopener">Board-Bildschirm öffnen ↗</a></p>
+        ${m ? `<div style="font-family:var(--cond);font-size:1.4rem;font-weight:800">${esc(pname(m.p1))} <span class="muted">gegen</span> ${esc(pname(m.p2))}</div>
+            <div class="muted">${esc(matchLabel(m, matches))}</div><p>${liveScore(m)}</p>
+            ${!m.live_state ? `<button class="btn small" data-unassign="${m.id}">Zurückziehen</button>` : `<a class="btn small" href="#/live/${m.id}">Ansehen</a>`}`
+        : t.status === 'running' ? `<select data-assign="${b.nr}"><option value="">Spiel aufrufen …</option>${q.filter(x => !x.blocked).map(x => `<option value="${x.id}">${esc(pname(x.p1))} – ${esc(pname(x.p2))} (${esc(matchLabel(x, matches))})</option>`).join('')}</select>`
+        : '<p class="muted">wartet auf Turnierstart</p>'}
+      </div>`;
+    }).join('')}</div>
+
+    <div class="grid c2" style="margin-top:16px">
+      <div class="card"><h2>Warteschlange (${q.length})</h2>
+        ${q.length ? `<ul class="list">${q.map(x => `<li><div><b>${esc(pname(x.p1))}</b> gegen <b>${esc(pname(x.p2))}</b><br><small class="muted">${esc(matchLabel(x, matches))}${x.blocked ? ' · ein Spieler steht gerade am Board' : ''}</small></div></li>`).join('')}</ul>`
+        : '<div class="empty">Keine wartenden Spiele.</div>'}
+        <p class="muted"><small>Die KO-Runde startest du nach der Gruppenphase auf der Turnierseite.</small></p>
+      </div>
+      <div class="card"><h2>Boards einrichten</h2>
+        <form id="fb">
+          <div class="field"><label>Anzahl Boards</label><select name="count">${[1, 2, 3, 4, 5, 6].map(n => `<option ${n === eb.length ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+          ${eb.map((b, i) => `<div class="fields" style="margin-bottom:8px;grid-template-columns:1.2fr 1.4fr .7fr">
+            <div><label>Name</label><input name="name${i}" value="${esc(b.name)}" maxlength="20"></div>
+            <div><label>Autodarts-IP</label><input name="host${i}" value="${esc(b.host)}" placeholder="192.168.178.x"></div>
+            <div><label>Port</label><input name="port${i}" type="number" value="${b.port}"></div></div>`).join('')}
+          <button class="btn primary">Boards speichern</button>
+        </form>
+        <p class="muted"><small>Öffne für jedes Board den Board-Bildschirm auf dem Rechner/Tablet am Board – oder alle als Tabs auf deinem Laptop. Für Heimnetz-IPs im Browser „Unsicherer Inhalt: Zulassen“ einstellen (siehe Board-Check).</small></p>
+      </div>
+    </div>`;
+
+    $('#fb').count.onchange = e => {
+      const n = +e.target.value; const f = $('#fb');
+      const cur = eb.map((b, i) => ({ nr: i + 1, name: f[`name${i}`].value, host: f[`host${i}`].value, port: +f[`port${i}`].value || 3180 }));
+      editBoards = Array.from({ length: n }, (_, i) => cur[i] || { nr: i + 1, name: `Board ${i + 1}`, host: '', port: 3180 });
+      draw();
+    };
+    $('#fb').onsubmit = async e => {
+      e.preventDefault(); const f = e.target;
+      const list = eb.map((b, i) => ({ nr: i + 1, name: f[`name${i}`].value.trim() || `Board ${i + 1}`, host: f[`host${i}`].value.trim() || '127.0.0.1', port: +f[`port${i}`].value || 3180 })).slice(0, MAX_BOARDS);
+      try { await db.update('tournaments', tid, { boards: list }); editBoards = null; toast('Boards gespeichert'); } catch (err) { fail(err); }
+    };
+    $$('[data-assign]').forEach(sel => sel.onchange = async () => {
+      if (!sel.value) return;
+      try { await db.update('matches', sel.value, { board: +sel.dataset.assign, called_at: new Date().toISOString() }); toast('Spiel aufgerufen'); } catch (err) { fail(err); }
+    });
+    $$('[data-unassign]').forEach(b => b.onclick = async () => {
+      if (!await confirmBox('Spiel vom Board zurückziehen?')) return;
+      try { await db.update('matches', b.dataset.unassign, { board: null, called_at: null }); } catch (err) { fail(err); }
+    });
+    const af = $('#autofill'); if (af) af.onclick = async () => {
+      const used = new Set(); let n = 0;
+      const busy = new Set(matches.filter(m => m.board && m.status !== 'done').flatMap(m => [m.p1, m.p2]));
+      for (const b of boards) {
+        if (onBoard(b.nr)) continue;
+        const next = q.find(x => !used.has(x.id) && !busy.has(x.p1) && !busy.has(x.p2));
+        if (!next) break;
+        used.add(next.id); busy.add(next.p1); busy.add(next.p2);
+        try { await db.update('matches', next.id, { board: b.nr, called_at: new Date().toISOString() }); n++; } catch (err) { fail(err); }
+      }
+      toast(n ? `${n} Spiel${n > 1 ? 'e' : ''} aufgerufen` : 'Kein freies Board oder kein passendes Spiel');
+    };
+  };
+  await draw();
+  return autoRefresh(['matches', 'tournaments'], draw, 400);
+}
+
+/* ===================== Board-Bildschirm ===================== */
+export async function renderBoard(main, tid, nrStr) {
+  if (adminOnly(main)) return;
+  const nr = +nrStr;
+  let gameCleanup = null, currentId = null, showResult = null, idleBoard = null, idleStatus = ['', ''];
+
+  const stopGame = () => { if (gameCleanup) { try { gameCleanup(); } catch { } } gameCleanup = null; currentId = null; };
+  const stopIdle = () => { if (idleBoard) idleBoard.disconnect(); idleBoard = null; };
+
+  const check = async () => {
+    const t = await db.get('tournaments', tid);
+    if (!t) { main.innerHTML = '<div class="card">Turnier nicht gefunden.</div>'; return; }
+    const b = (t.boards || []).find(x => x.nr === nr) || (nr === 1 ? defaultBoards()[0] : null);
+    if (!b) { main.innerHTML = `<div class="card"><h2>Board ${nr} ist nicht eingerichtet</h2><p>Lege es im <a href="#/vorort/${tid}">Leitstand</a> an.</p></div>`; return; }
+    if (showResult) return; // Ergebnis wird gerade angezeigt
+    const matches = await db.list('matches', { tournament_id: tid });
+    const m = matches.filter(x => x.board === nr && x.status !== 'done').sort((a, c) => new Date(c.called_at || 0) - new Date(a.called_at || 0))[0];
+    if (m && m.id === currentId) return; // läuft bereits
+    if (!m) { stopGame(); return idle(t, b, matches); }
+    stopIdle(); stopGame();
+    currentId = m.id;
+    if (!m.live_state) {
+      main.innerHTML = `<div class="hero" style="text-align:center;padding:40px 20px"><div class="muted">${esc(b.name)} · ${esc(t.name)} · ${esc(matchLabel(m, matches))}</div>
+        <h1 style="font-size:clamp(2.4rem,7vw,4.5rem)">${esc(pname(m.p1))} <span class="muted">gegen</span> ${esc(pname(m.p2))}</h1>
+        <p>Bitte ans Board – ausbullen, dann starten.</p><button class="btn primary" id="go" style="font-size:1.5rem;padding:12px 30px">Spiel starten</button></div>`;
+      $('#go').onclick = () => startGame(t, b, m);
+    } else startGame(t, b, m);
+  };
+
+  const startGame = async (t, b, m) => {
+    const box = document.createElement('div'); main.innerHTML = ''; main.appendChild(box);
+    currentId = m.id;
+    gameCleanup = await renderGame(box, m.id, {
+      forceMode: 'local', board: { host: b.host, port: b.port }, title: `${b.name} · ${t.name}`,
+      onCancel: () => { currentId = null; check(); },
+      onDone: row => {
+        if (showResult) return;
+        showResult = row;
+        setTimeout(() => { showResult = null; stopGame(); check(); }, 9000);
+      },
+    }) || null;
+  };
+
+  const idle = (t, b, matches) => {
+    const next = queue(matches).filter(x => !x.blocked).slice(0, 4);
+    main.innerHTML = `<div class="hero" style="text-align:center;padding:40px 20px">
+      <div class="muted">${esc(t.name)}</div><h1 style="font-size:clamp(3rem,9vw,6rem);margin:6px 0">${esc(b.name)}</h1>
+      <p style="font-size:1.4rem"><span class="badge green" style="font-size:1.2rem">frei</span> – wartet auf das nächste Spiel</p>
+      <p class="muted"><span class="dot ${idleStatus[0] === 'connected' ? 'on' : idleStatus[0] === 'error' ? 'err' : ''}" id="idot"></span> <span id="itext">${esc(idleStatus[1] || `Prüfe Autodarts ${b.host}:${b.port} …`)}</span></p></div>
+      ${t.status === 'done' ? `<div class="card" style="text-align:center"><h2>🏆 ${esc(pname(t.winner))} gewinnt das Turnier</h2></div>` : ''}
+      ${next.length ? `<div class="card"><h3>Als Nächstes in der Warteschlange</h3><ul class="list">${next.map(x => `<li>${esc(pname(x.p1))} gegen ${esc(pname(x.p2))}<span class="spacer"></span><small class="muted">${esc(matchLabel(x, matches))}</small></li>`).join('')}</ul></div>` : ''}`;
+    if (!idleBoard) {
+      idleBoard = new AutodartsBoard({ host: b.host, port: b.port, onDart: () => {}, onTakeout: () => {},
+        onStatus: (s, text) => { idleStatus = [s, s === 'connected' ? 'Autodarts verbunden' : text]; const d = $('#idot'), tx = $('#itext'); if (d) d.className = `dot ${s === 'connected' ? 'on' : s === 'error' ? 'err' : ''}`; if (tx) tx.textContent = s === 'connected' ? 'Autodarts verbunden' : text; } });
+      idleBoard.connect();
+    }
+  };
+
+  await check();
+  const stop = autoRefresh(['matches', 'tournaments'], check, 500);
+  return () => { stop(); stopGame(); stopIdle(); };
+}

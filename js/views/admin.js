@@ -38,6 +38,7 @@ export async function render(main) {
           <p class="muted"><small>Starten (Auslosen) und Löschen geht auf der Seite <a href="#/ligen">Ligen</a>.</small></p></div>
         <div class="card"><h2>Turniere</h2>
           ${openT.length ? `<ul class="list">${openT.map(x => `<li><div><a href="#/turnier/${x.id}">${esc(x.name)}</a><br><small class="muted">${fmtDateLong(x.date)}</small></div><span class="spacer"></span>
+            <a class="btn small" href="#/vorort/${x.id}" title="Vor-Ort-Leitstand mit bis zu 6 Boards">📺 Vor Ort</a>
             <span class="badge">${tmem.filter(m => m.tournament_id === x.id).length}${x.max_players ? '/' + x.max_players : ''} angemeldet</span>${badge(x.status)}</li>`).join('')}</ul>` : '<div class="empty">Kein Turnier geplant.</div>'}</div>
       </div>
     </div>

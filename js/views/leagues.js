@@ -1,9 +1,10 @@
 import { db, auth, pname, players } from '../store.js';
-import { esc, $, $$, toast, fail, openModal, confirmBox, fmtDate, fmtDateLong, badge, matchCard, num, autoRefresh } from '../ui.js';
-import { standings, startSeason } from '../competition.js';
+import { esc, $, $$, toast, fail, openModal, confirmBox, choose, fmtDate, fmtDateLong, badge, matchCard, num, autoRefresh } from '../ui.js';
+import { standings, startSeason, fitsFormat, FORMAT_LABEL, myTeamsFor } from '../competition.js';
 import { aggregate } from '../statsagg.js';
+import { banGuard } from '../sanctions.js';
 
-export const modeText = gm => `${gm?.start || 501} · ${({ double: 'Double-Out', single: 'Single-Out', master: 'Master-Out' })[gm?.out || 'double']} · First to ${gm?.legs || 3} Legs`;
+export const modeText = gm => `${gm?.start || 501} · ${({ double: 'Double-Out', single: 'Single-Out', master: 'Master-Out' })[gm?.out || 'double']} · ${+gm?.sets ? `First to ${gm.sets} Sets (je ${gm?.legs || 3} Legs)` : `First to ${gm?.legs || 3} Legs`}`;
 
 /* ---------------- Übersicht: Saisons mit ihren Ligen ---------------- */
 export async function renderList(main) {
@@ -21,26 +22,32 @@ export async function renderList(main) {
     };
     const seasonHtml = se => {
       const ids = smem.filter(m => m.season_id === se.id).map(m => m.player_id);
-      const joined = me && ids.includes(me);
+      const fmt = se.format || 'single', teamFmt = fmt !== 'single';
+      const myEntries = me ? (teamFmt ? ids.filter(x => players.get(x)?.members?.includes(me)) : ids.filter(x => x === me)) : [];
+      const joined = myEntries.length > 0;
+      const teamsFree = teamFmt && me ? myTeamsFor(me, fmt).filter(t => !ids.includes(t.id)) : [];
       const ls = leagues.filter(l => l.season_id === se.id).sort((a, b) => a.name.localeCompare(b.name));
       const leaguesNeeded = Math.max(1, Math.ceil(ids.length / (se.max_per_league || 8)));
       return `<div class="card">
         <div class="pagehead" style="margin-bottom:6px"><div><h2 class="mb0">${esc(se.name)}</h2>
-          <div class="muted">${fmtDate(se.start_date)} – ${fmtDate(se.end_date)} · ${esc(modeText(se.game_mode))} · Hin- und Rückrunde</div></div>
+          <div class="muted">${fmtDate(se.start_date)} – ${fmtDate(se.end_date)} · ${teamFmt ? `<b style="color:var(--gold)">${FORMAT_LABEL[fmt]}</b> · ` : ''}${esc(modeText(se.game_mode))} · Hin- und Rückrunde</div></div>
           <div class="row">${badge(se.status)}
             ${se.status === 'signup' && !me ? '<a class="btn primary" href="#/login">Zum Anmelden einloggen</a>' : ''}
-            ${se.status === 'signup' && me ? (joined ? `<button class="btn" data-leave="${se.id}">Abmelden</button>`
+            ${se.status === 'signup' && me ? (teamFmt
+              ? `${myEntries.map(t => `<button class="btn" data-leave="${se.id}" data-entry="${t}">${esc(pname(t))} abmelden</button>`).join('')}
+                 ${teamsFree.length ? `<button class="btn primary" data-jointeam="${se.id}">Team anmelden</button>` : !joined ? `<a class="btn primary" href="#/teams">${fmt === 'double' ? 'Doppel' : 'Mannschaft'} gründen</a>` : ''}`
+              : joined ? `<button class="btn" data-leave="${se.id}" data-entry="${me}">Abmelden</button>`
               : se.ranked !== false && myPlacement == null && !auth.isAdmin ? `<a class="btn primary" href="#/lokal/placement=1">Einstufungsspiel spielen</a>` : `<button class="btn primary" data-join="${se.id}">Anmelden</button>`) : ''}
             ${se.status === 'signup' && auth.isAdmin ? `<button class="btn primary" data-start="${se.id}">Auslosen & starten</button>` : ''}
             ${auth.isAdmin ? `<button class="btn ghost" data-del="${se.id}" title="Saison löschen">🗑</button>` : ''}</div></div>
         ${se.description ? `<p>${esc(se.description)}</p>` : ''}
-        ${se.status === 'signup' ? `<p class="muted">Angemeldet: <b style="color:var(--text)">${ids.length}</b> Spieler${ids.length ? ` – ${ids.map(pname).map(esc).join(', ')}` : ''}.<br>
+        ${se.status === 'signup' ? `<p class="muted">Angemeldet: <b style="color:var(--text)">${ids.length}</b> ${teamFmt ? 'Teams' : 'Spieler'}${ids.length ? ` – ${ids.map(pname).map(esc).join(', ')}` : ''}.<br>
           ${se.ranked !== false
             ? `Beim Start teilt die Seite ${ids.length >= 2 ? `<b style="color:var(--text)">${leaguesNeeded} Liga${leaguesNeeded > 1 ? 'en' : ''}</b>` : 'die Ligen'} nach Stärke ein (höchstens ${se.max_per_league || 8} Spieler je Liga)${se.prev_season_id ? `, mit ${se.promote ?? 2} Auf- und Absteigern aus der Vorsaison` : ''}. Neue Spieler brauchen vorher ein Einstufungsspiel (Best of 5 gegen einen Bot mit Ø 65).`
             : `Beim Start lost die Seite zufällig ${ids.length >= 2 ? `<b style="color:var(--text)">${leaguesNeeded} Liga${leaguesNeeded > 1 ? 'en' : ''}</b>` : 'Ligen'} mit höchstens ${se.max_per_league || 8} Spielern aus.`}
           ${se.ranked !== false && me && !joined && myPlacement != null ? `<br>Deine Einstufung: <b style="color:var(--gold)">Ø ${num(myPlacement)}</b>` : ''}</p>
           ${auth.isAdmin && se.ranked !== false && ids.length ? `<details><summary>Einstufungen der Angemeldeten</summary><ul class="list">${ids.map(pid => `<li>${esc(pname(pid))}<span class="spacer"></span>${players.get(pid)?.placement_avg != null ? `Ø ${num(players.get(pid).placement_avg)}` : '<span class="badge red">keine Einstufung</span>'}</li>`).join('')}</ul></details>` : ''}
-          ${auth.isAdmin ? `<div class="row"><select data-add="${se.id}" style="max-width:260px"><option value="">Spieler nachtragen …</option>${[...players.values()].filter(p => !ids.includes(p.id)).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>` : ''}`
+          ${auth.isAdmin ? `<div class="row"><select data-add="${se.id}" style="max-width:260px"><option value="">Spieler nachtragen …</option>${[...players.values()].filter(p => !ids.includes(p.id) && fitsFormat(p, se.format)).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>` : ''}`
         : `<div class="grid c3">${ls.map(leagueCard).join('')}</div>`}
       </div>`;
     };
@@ -51,8 +58,16 @@ export async function renderList(main) {
       ${loose.length ? `<h2>Weitere Ligen</h2><div class="grid c3">${loose.map(leagueCard).join('')}</div>` : ''}`;
 
     const run = fn => () => fn().catch(fail);
-    $$('[data-join]').forEach(b => b.onclick = run(() => db.insert('season_members', { season_id: b.dataset.join, player_id: me })));
-    $$('[data-leave]').forEach(b => b.onclick = run(() => db.remove('season_members', { season_id: b.dataset.leave, player_id: me })));
+    $$('[data-join]').forEach(b => b.onclick = run(async () => { banGuard(); await db.insert('season_members', { season_id: b.dataset.join, player_id: me }); }));
+    $$('[data-leave]').forEach(b => b.onclick = run(() => db.remove('season_members', { season_id: b.dataset.leave, player_id: b.dataset.entry })));
+    $$('[data-jointeam]').forEach(b => b.onclick = run(async () => {
+      banGuard();
+      const se = seasons.find(x => x.id === b.dataset.jointeam);
+      const ids = smem.filter(m => m.season_id === se.id).map(m => m.player_id);
+      const free = myTeamsFor(me, se.format).filter(t => !ids.includes(t.id));
+      const tid = free.length === 1 ? free[0].id : await choose('Welches Team meldest du an?', free.map(t => ({ label: t.name, value: t.id })));
+      if (tid) { await db.insert('season_members', { season_id: se.id, player_id: tid }); toast(`${pname(tid)} angemeldet`); }
+    }));
     $$('[data-add]').forEach(sel => sel.onchange = run(async () => { if (sel.value) await db.insert('season_members', { season_id: sel.dataset.add, player_id: sel.value }); }));
     $$('[data-start]').forEach(b => b.onclick = run(async () => {
       const se = seasons.find(x => x.id === b.dataset.start);
@@ -66,6 +81,7 @@ export async function renderList(main) {
       if (!await confirmBox('Saison mit allen Ligen und Spielen löschen?')) return;
       const sid = b.dataset.del;
       for (const l of leagues.filter(x => x.season_id === sid)) {
+        for (const tm of await db.list('matches', { league_id: l.id, kind: 'teammatch' })) await db.remove('matches', { parent_id: tm.id });
         await db.remove('matches', { league_id: l.id }); await db.remove('league_members', { league_id: l.id }); await db.remove('leagues', l.id);
       }
       await db.remove('season_members', { season_id: sid }); await db.remove('seasons', sid);
@@ -79,11 +95,12 @@ export function gameModeFields(gm = {}) {
   const out = gm.out || 'double';
   return `<div class="fields">
     <div><label>Startpunkte</label><select name="start">${[501, 301, 701].map(v => `<option ${v === (gm.start || 501) ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-    <div><label>Gewonnene Legs zum Sieg</label><select name="legs">${[1, 2, 3, 4, 5, 6, 7].map(v => `<option value="${v}" ${v === (gm.legs || 3) ? 'selected' : ''}>First to ${v} (Best of ${v * 2 - 1})</option>`).join('')}</select></div>
+    <div><label>Format</label><select name="sets">${[0, 2, 3, 4, 5, 6, 7].map(v => `<option value="${v}" ${v === (+gm.sets || 0) ? 'selected' : ''}>${v ? `Sets: First to ${v} (Best of ${v * 2 - 1})` : 'nur Legs'}</option>`).join('')}</select></div>
+    <div><label>Legs zum Sieg (bei Sets: je Satz)</label><select name="legs">${[1, 2, 3, 4, 5, 6, 7].map(v => `<option value="${v}" ${v === (gm.legs || 3) ? 'selected' : ''}>First to ${v} (Best of ${v * 2 - 1})</option>`).join('')}</select></div>
     <div><label>Check-out</label><select name="out">${[['double', 'Double-Out'], ['single', 'Single-Out'], ['master', 'Master-Out']].map(([v, t]) => `<option value="${v}" ${v === out ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
   </div>`;
 }
-export const readGameMode = f => ({ start: +f.start.value, legs: +f.legs.value, out: f.out.value });
+export const readGameMode = f => ({ start: +f.start.value, legs: +f.legs.value, out: f.out.value, ...(f.sets && +f.sets.value ? { sets: +f.sets.value } : {}) });
 
 /* ---------------- Detail ---------------- */
 export async function renderDetail(main, id) {
@@ -162,9 +179,11 @@ function matchdayReports(league, matches, ids, statRows) {
 
 export function tableHtml(rows, agg, me, advance = 0) {
   if (!rows.length) return '<div class="empty">Noch keine Teilnehmer.</div>';
-  return `<div class="card tablewrap"><table><thead><tr><th>#</th><th>Spieler</th><th class="num">Sp</th><th class="num">S</th><th class="num">N</th><th class="num">Legs</th><th class="num">Diff</th><th class="num">Pkt</th><th class="num">Ø</th></tr></thead><tbody>
-    ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''} ${advance && i < advance ? 'adv' : ''}"><td>${i + 1}</td><td><a href="#/statistik/${r.id}">${esc(pname(r.id))}</a></td>
-      <td class="num">${r.sp}</td><td class="num">${r.s}</td><td class="num">${r.n}</td><td class="num">${r.lf}:${r.la}</td><td class="num">${r.diff > 0 ? '+' : ''}${r.diff}</td>
+  const team = players.get(rows[0].id)?.is_team, draws = rows.some(r => r.u);
+  const mine = id => id === me || players.get(id)?.members?.includes(me);
+  return `<div class="card tablewrap"><table><thead><tr><th>#</th><th>${team ? 'Team' : 'Spieler'}</th><th class="num">Sp</th><th class="num">S</th>${draws ? '<th class="num">U</th>' : ''}<th class="num">N</th><th class="num">${players.get(rows[0].id)?.team_type === 'team' ? 'Spiele' : 'Legs'}</th><th class="num">Diff</th><th class="num">Pkt</th><th class="num">Ø</th></tr></thead><tbody>
+    ${rows.map((r, i) => `<tr class="${mine(r.id) ? 'me' : ''} ${advance && i < advance ? 'adv' : ''}"><td>${i + 1}</td><td><a href="${team ? '#/teams' : `#/statistik/${r.id}`}">${esc(pname(r.id))}</a>${team ? `<small class="muted" style="display:block">${(players.get(r.id)?.members || []).map(pname).map(esc).join(', ')}</small>` : ''}</td>
+      <td class="num">${r.sp}</td><td class="num">${r.s}</td>${draws ? `<td class="num">${r.u || 0}</td>` : ''}<td class="num">${r.n}</td><td class="num">${r.lf}:${r.la}</td><td class="num">${r.diff > 0 ? '+' : ''}${r.diff}</td>
       <td class="num"><b>${r.pts}</b></td><td class="num">${agg?.get(r.id) ? num(agg.get(r.id).avg) : '–'}</td></tr>`).join('')}
   </tbody></table></div>`;
 }

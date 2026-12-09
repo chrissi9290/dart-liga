@@ -1,6 +1,6 @@
 // Fair Play: Ergebnisse bestätigen, Check-in mit 30 Minuten Wartezeit, Spiel abgeben, Einspruch.
 import { db, auth, pname, players } from './store.js';
-import { recordResult, legsToWinFor } from './competition.js';
+import { recordResult, legsToWinFor, sideOfUser, teamFormatOf, rollupTeamMatch } from './competition.js';
 
 export const CHECKIN_BEFORE_MIN = 15; // Check-in öffnet 15 Minuten vor dem Termin
 export const GRACE_MIN = 30;          // so lange wird auf den Gegner gewartet
@@ -18,14 +18,17 @@ export function checkinInfo(m) {
   return { opens, deadline, phase: n < opens ? 'before' : n <= deadline ? 'open' : 'over', c1: m.checkin1, c2: m.checkin2 };
 }
 
+const entityOf = (m, side) => side === 0 ? m.p1 : m.p2;
+const sideOfEntity = (m, id) => id === m.p1 ? 0 : id === m.p2 ? 1 : sideOfUser(m, id);
 async function legsFor(m) {
+  if (m.kind === 'teammatch') { const l = m.league_id && await db.get('leagues', m.league_id); const tf = teamFormatOf(l); return tf.singles + tf.doubles; }
   const parent = m.league_id ? await db.get('leagues', m.league_id) : m.tournament_id ? await db.get('tournaments', m.tournament_id) : null;
-  return legsToWinFor(parent || m).legsToWin;
+  return legsToWinFor(parent || m).target;
 }
 
 export async function checkIn(m) {
-  const me = auth.user?.id;
-  const field = m.p1 === me ? 'checkin1' : m.p2 === me ? 'checkin2' : null;
+  const me = auth.user?.id, side = sideOfUser(m, me);
+  const field = side === 0 ? 'checkin1' : side === 1 ? 'checkin2' : null;
   if (!field) throw new Error('Nur die beiden Spieler können einchecken');
   const info = checkinInfo(m);
   if (!info || info.phase !== 'open') throw new Error('Einchecken geht nur ab 15 Minuten vor dem Termin bis 30 Minuten danach');
@@ -66,8 +69,8 @@ export const canConfirm = m => {
   const pr = m.pending_result; if (!pr) return false;
   const me = auth.user?.id;
   if (auth.isAdmin) return true;
-  const opp = pr.by === m.p1 ? m.p2 : m.p1;
-  return me === opp;
+  const mine = sideOfUser(m, me);
+  return mine >= 0 && mine !== sideOfUser(m, pr.by);
 };
 export async function confirmResult(m) {
   const pr = m.pending_result;
@@ -86,14 +89,14 @@ export async function withdrawResult(m) {
 
 /* ---- Spiel abgeben (wird gegen mich gewertet) ---- */
 export async function declineMatch(m) {
-  const me = auth.user.id;
-  const L = await legsFor(m);
-  await recordResult(m, m.p1 === me ? 0 : L, m.p1 === me ? L : 0, [], { decision: { type: 'declined', against: me, at: iso() } });
-  await say(m, `🏳️ ${pname(me)} hat das Spiel abgegeben – Wertung ${L} : 0 für ${pname(m.p1 === me ? m.p2 : m.p1)}. Einspruch beim Admin ist möglich.`);
+  const side = sideOfUser(m, auth.user.id); if (side < 0) throw new Error('Nur Spieler dieses Spiels können es abgeben');
+  const L = await legsFor(m), loser = entityOf(m, side);
+  await recordResult(m, side === 0 ? 0 : L, side === 0 ? L : 0, [], { decision: { type: 'declined', against: loser, at: iso() } });
+  await say(m, `🏳️ ${pname(loser)} hat das Spiel abgegeben – Wertung ${L} : 0 für ${pname(entityOf(m, 1 - side))}. Einspruch beim Admin ist möglich.`);
 }
 
 /* ---- Einspruch ---- */
-export const canAppeal = m => m.status === 'done' && m.decision && m.decision.against === auth.user?.id && (!m.appeal || m.appeal.at < m.decision.at);
+export const canAppeal = m => m.status === 'done' && !!m.decision && sideOfUser(m, auth.user?.id) >= 0 && sideOfUser(m, auth.user?.id) === sideOfEntity(m, m.decision.against) && (!m.appeal || m.appeal.at < m.decision.at);
 export async function appeal(m, reason) {
   await db.update('matches', m.id, { appeal: { by: auth.user.id, reason, at: iso(), status: 'open' } });
   await say(m, `📣 ${pname(auth.user.id)} legt Einspruch ein: „${reason}“. Der Admin prüft das.`);
@@ -107,7 +110,7 @@ export async function decideAppeal(m, grant, note = '') {
 }
 
 // Spiel wieder auf "offen" setzen (Admin). Im KO-System nur, solange das Folgespiel noch nicht begonnen hat.
-export async function resetMatch(m, extra = {}) {
+export async function resetMatch(m, extra = {}, fromParent = false) {
   if (m.stage === 'ko' && m.winner) {
     const all = await db.list('matches', { tournament_id: m.tournament_id });
     const next = all.find(x => x.stage === 'ko' && x.round === m.round + 1 && x.slot === Math.floor(m.slot / 2));
@@ -116,9 +119,16 @@ export async function resetMatch(m, extra = {}) {
       await db.update('matches', next.id, m.slot % 2 === 0 ? { p1: null } : { p2: null });
     } else if (m.tournament_id) await db.update('tournaments', m.tournament_id, { status: 'running', winner: null });
   }
+  if (m.kind === 'teammatch') for (const r of await db.list('matches', { parent_id: m.id })) if (r.status === 'done' || r.status === 'live') await resetMatch(r, {}, true);
   await db.remove('player_stats', { match_id: m.id });
   await db.update('matches', m.id, { status: 'open', scheduled_at: null, legs1: 0, legs2: 0, winner: null, live_state: null, finished_at: null,
     checkin1: null, checkin2: null, decision: null, pending_result: null, ...extra });
+  // Einzelspiel einer Begegnung zurückgesetzt: Begegnung wieder öffnen und neu zählen
+  if (m.kind === 'rubber' && m.parent_id && !fromParent) {
+    const p = await db.get('matches', m.parent_id);
+    if (p?.status === 'done') await db.update('matches', p.id, { status: 'live', winner: null, finished_at: null });
+    await rollupTeamMatch(m.parent_id);
+  }
 }
 
 // Was der Admin prüfen sollte

@@ -357,3 +357,12 @@ body.tvmode .tk-row{grid-template-columns:1fr auto 60px 140px}
 .ref ul{margin:6px 0;padding-left:4px;list-style:none}
 .ref li{margin:3px 0}
 .err-text{color:#ff9a9a}
+/* Sets und Doppel */
+.tv.with-sets .tv-head{grid-template-columns:1fr 76px 76px 190px}
+.tv.with-sets .tv-head span:nth-child(3){text-align:center}
+.tv.with-sets .tv-row{grid-template-columns:34px 1fr 76px 76px 190px}
+.tv-sets{background:var(--gold)!important;color:#1a1300!important}
+.thrower{display:block;font-size:.8rem;font-weight:600;color:var(--gold);letter-spacing:.02em;margin-top:2px}
+.dp-legs small{font-size:.55em;opacity:.7;margin-left:2px}
+.dp-sets{background:var(--gold);color:#1a1300}
+.banner.ban{background:#5a0b14;color:#ffd7dc;border-bottom:1px solid var(--red)}

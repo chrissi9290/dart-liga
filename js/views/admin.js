@@ -1,10 +1,12 @@
 import { db, auth, rpc, refreshPlayers } from '../store.js';
 import { generateVapidKeys } from '../notify.js';
-import { esc, $, $$, toast, fail, isoDate, fmtDate, fmtDateLong, badge, autoRefresh, confirmBox } from '../ui.js';
+import { esc, $, $$, toast, fail, isoDate, fmtDate, fmtDateLong, badge, autoRefresh, confirmBox, openModal } from '../ui.js';
 import { gameModeFields, readGameMode } from './leagues.js';
 import { createDialog as createTournamentDialog } from './tournaments.js';
 import { CONFIG } from '../config.js';
 import { reviewQueue } from '../fairplay.js';
+import { activeBan, warnings, noShowCounts, isActiveBan } from '../sanctions.js';
+import { createBackup, downloadJson, backupName, restoreBackup, validateBackup, summarize } from '../backup.js';
 import { pname } from '../store.js';
 
 export async function render(main) {
@@ -18,15 +20,22 @@ export async function render(main) {
     const e0 = new Date(s0); e0.setMonth(e0.getMonth() + CONFIG.defaultLeagueMonths);
     const openS = seasons.filter(x => x.status !== 'done').sort((a, b) => a.start_date.localeCompare(b.start_date));
     const openT = ts.filter(x => x.status !== 'done').sort((a, b) => a.date.localeCompare(b.date));
-    const plist = (await db.list('profiles')).sort((a, b) => a.name.localeCompare(b.name));
-    const queue = reviewQueue(await db.list('matches'));
-    const QK = { appeal: ['Einspruch', 'red'], dispute: ['Widerspruch', 'red'], pending: ['unbestätigt', 'gold'], noshow: ['keiner da', ''] };
+    const plist = (await db.list('profiles')).filter(p => !p.is_team).sort((a, b) => a.name.localeCompare(b.name));
+    const allMatches = await db.list('matches');
+    const sanctions = await db.list('sanctions').catch(() => []);
+    const ns = noShowCounts(allMatches);
+    const queue = reviewQueue(allMatches);
+    // Auffällige Spieler: mind. 2 kampflose Niederlagen in 90 Tagen und nicht gesperrt
+    for (const [pid, n] of ns) if (n >= 2 && !activeBan(sanctions, pid)) queue.push({ m: null, pid, kind: 'conduct', text: `${n}× kampflos verloren in den letzten 90 Tagen (${warnings(sanctions, pid).length} Verwarnungen)` });
+    const QK = { appeal: ['Einspruch', 'red'], dispute: ['Widerspruch', 'red'], pending: ['unbestätigt', 'gold'], noshow: ['keiner da', ''], conduct: ['Fair Play', 'red'] };
 
     main.innerHTML = `<div class="pagehead"><h1>Admin</h1><button class="btn primary" id="newt">+ Neues Turnier</button></div>
     <div class="card"><h2>Zu prüfen ${queue.length ? `<span class="badge red">${queue.length}</span>` : ''}</h2>
-      ${queue.length ? `<ul class="list">${queue.map(q => `<li><span class="badge ${QK[q.kind][1]}">${QK[q.kind][0]}</span>
+      ${queue.length ? `<ul class="list">${queue.map(q => q.m ? `<li><span class="badge ${QK[q.kind][1]}">${QK[q.kind][0]}</span>
         <div><a href="#/spiel/${q.m.id}"><b>${esc(pname(q.m.p1))} – ${esc(pname(q.m.p2))}</b></a><br><small class="muted">${esc(q.text)}</small></div>
-        <span class="spacer"></span><a class="btn small" href="#/spiel/${q.m.id}">Prüfen</a></li>`).join('')}</ul>`
+        <span class="spacer"></span><a class="btn small" href="#/spiel/${q.m.id}">Prüfen</a></li>`
+        : `<li><span class="badge ${QK[q.kind][1]}">${QK[q.kind][0]}</span><div><b>${esc(pname(q.pid))}</b><br><small class="muted">${esc(q.text)}</small></div>
+        <span class="spacer"></span><button class="btn small" data-sanc="${q.pid}">Maßnahme</button></li>`).join('')}</ul>`
         : '<div class="empty">Nichts offen. Einsprüche, strittige oder unbestätigte Ergebnisse und verpasste Termine erscheinen hier.</div>'}</div>
     <div class="grid c2">
       <div class="card"><h2>Neue Liga-Saison</h2>
@@ -40,6 +49,10 @@ export async function render(main) {
             <div><label>Einteilung</label><select name="ranked"><option value="1">nach Stärke (Einstufung / Auf- und Abstieg)</option><option value="0">zufällig</option></select></div>
             <div><label>Vorsaison (für Auf- und Abstieg)</label><select name="prev"><option value="">keine</option>${seasons.filter(x => x.status !== 'signup').sort((a, b) => b.start_date.localeCompare(a.start_date)).map((x, i) => `<option value="${x.id}" ${i === 0 ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
             <div><label>Auf-/Absteiger je Liga</label><select name="promote">${[0, 1, 2, 3].map(v => `<option ${v === 2 ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div>
+          <div class="fields" style="margin-top:12px">
+            <div><label>Teilnehmer</label><select name="format" id="sformat"><option value="single">Einzel</option><option value="double">Doppel (2er-Teams)</option><option value="team">Mannschaften</option></select></div>
+            <div class="tfmt hidden"><label>Einzel je Begegnung</label><select name="tsingles">${[2, 3, 4, 5, 6, 8].map(v => `<option ${v === 4 ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+            <div class="tfmt hidden"><label>Doppel je Begegnung</label><select name="tdoubles">${[0, 1, 2, 3].map(v => `<option ${v === 2 ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div>
           <div class="field" style="margin-top:12px">${gameModeFields()}</div>
           <div class="field"><label>Infos für die Spieler (optional)</label><textarea name="desc" rows="2"></textarea></div>
           <button class="btn primary">Saison anlegen & Anmeldung öffnen</button>
@@ -61,17 +74,48 @@ export async function render(main) {
       <p class="muted" style="margin-top:0">Damit Push-Nachrichten auch bei geschlossener Seite aufs Handy kommen, braucht es ein Schlüsselpaar und die Edge Function „notify“ (Anleitung im README).</p>
       <button class="btn" id="vapid">Schlüsselpaar erzeugen</button><div id="vapidout"></div></div>
 
+    <div class="card"><h2>Datensicherung</h2>
+      <p class="muted" style="margin-top:0">Lädt alle Spieler, Teams, Saisons, Ligen, Turniere, Spiele, Statistiken, Nachrichten und Sperren als eine Datei herunter. Mach das am besten nach jedem Spieltag und vor jedem Saisonwechsel.</p>
+      <div class="row"><button class="btn primary" id="bkdown">Sicherung herunterladen</button>
+        <label class="btn ghost" style="cursor:pointer">Sicherung einspielen …<input type="file" id="bkup" accept=".json,application/json" hidden></label></div>
+      <p class="muted"><small>Beim Einspielen werden Einträge mit gleicher Kennung überschrieben und fehlende ergänzt. Gelöscht wird nichts. Benachrichtigungen werden dabei nicht verschickt.</small></p>
+      <div id="bkout"></div></div>
+
     <div class="card"><h2>Spieler & Admins</h2>
       <form id="fnewp" class="row" style="margin-bottom:12px"><input name="name" placeholder="Name eines neuen Spielers" maxlength="30" required style="flex:1;min-width:200px"><button class="btn primary">Spieler anlegen</button></form>
       <p class="muted" style="margin-top:-4px"><small>Angelegte Spieler haben kein eigenes Login. Du kannst sie in Saisons und Turniere eintragen und ihre Ergebnisse eintragen.</small></p>
-      <div class="tablewrap"><table><thead><tr><th>Spieler</th><th>Rolle</th><th>Einstufung</th><th></th></tr></thead><tbody>
+      <div class="tablewrap"><table><thead><tr><th>Spieler</th><th>Rolle</th><th>Fair Play</th><th>Einstufung</th><th></th></tr></thead><tbody>
       ${plist.map(p => `<tr><td><a href="#/statistik/${p.id}">${esc(p.name)}</a></td><td>${p.is_admin ? '<span class="badge gold">Admin</span>' : p.managed ? '<span class="badge">ohne Login</span>' : '<span class="muted">Spieler</span>'}</td>
+        <td>${activeBan(sanctions, p.id) ? '<span class="badge red">gesperrt</span> ' : ''}${warnings(sanctions, p.id).length ? `<span class="badge gold">${warnings(sanctions, p.id).length}× verwarnt</span> ` : ''}${ns.get(p.id) ? `<small class="muted">${ns.get(p.id)}× kampflos</small> ` : ''}<button class="btn small ghost" data-sanc="${p.id}">Maßnahme</button></td>
         <td><input type="number" step="0.1" min="0" max="180" value="${p.placement_avg ?? ''}" placeholder="Ø" data-plc="${p.id}" style="width:90px;padding:4px 8px" title="Einstufungs-Average (leer = keine)"></td>
         <td class="num">${p.id === auth.user.id ? '<small class="muted">du</small>' : `${p.managed ? '' : `<button class="btn small" data-adm="${p.id}" data-v="${p.is_admin ? 0 : 1}">${p.is_admin ? 'Admin entziehen' : 'zum Admin machen'}</button>`}
           <button class="btn small danger" data-delp="${p.id}">Löschen</button>`}</td></tr>`).join('')}
       </tbody></table></div></div>`;
 
     $('#newt').onclick = createTournamentDialog;
+    $$('[data-sanc]').forEach(b => b.onclick = () => sanctionDialog(b.dataset.sanc, sanctions.filter(s => s.player_id === b.dataset.sanc), draw));
+    $('#sformat').onchange = e => $$('.tfmt').forEach(x => x.classList.toggle('hidden', e.target.value !== 'team'));
+    $('#bkdown').onclick = async e => {
+      const btn = e.target; btn.disabled = true;
+      try {
+        const b = await createBackup(t => { btn.textContent = `Lade ${t} …`; });
+        downloadJson(b, backupName());
+        $('#bkout').innerHTML = `<p class="muted"><small>Gesichert: ${esc(summarize(b))}</small></p>`;
+        toast('Sicherung heruntergeladen');
+      } catch (err) { fail(err); } finally { btn.disabled = false; btn.textContent = 'Sicherung herunterladen'; }
+    };
+    $('#bkup').onchange = async e => {
+      const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+      try {
+        const b = validateBackup(JSON.parse(await file.text()));
+        if (!await confirmBox(`Sicherung vom ${new Date(b.created_at).toLocaleString('de-DE')} einspielen? (${summarize(b)})`)) return;
+        if (!await confirmBox('Letzte Bestätigung: Vorhandene Einträge mit gleicher Kennung werden überschrieben.')) return;
+        const res = await restoreBackup(b);
+        const skipped = Object.entries(res || {}).filter(([, v]) => v.skipped).map(([k, v]) => `${k}: ${v.skipped}`);
+        $('#bkout').innerHTML = `<p>Eingespielt.${skipped.length ? ` <span class="muted">Übersprungen (z. B. gelöschte Konten): ${esc(skipped.join(', '))}</span>` : ''}</p>`;
+        await refreshPlayers(); toast('Sicherung eingespielt');
+      } catch (err) { fail(err); }
+    };
     $('#vapid').onclick = async () => {
       const k = await generateVapidKeys();
       $('#vapidout').innerHTML = `<div class="field" style="margin-top:12px"><label>Öffentlicher Schlüssel → in js/config.js bei vapidPublicKey und als Secret VAPID_PUBLIC_KEY</label><input readonly value="${k.publicKey}" onclick="this.select()"></div>
@@ -84,7 +128,9 @@ export async function render(main) {
       try {
         await db.insert('seasons', { name: f.name.value.trim(), description: f.desc.value.trim(), start_date: f.start_date.value, end_date: f.end_date.value,
           max_per_league: +f.max.value, game_mode: readGameMode(f), owner_id: auth.user.id, status: 'signup',
-          ranked: f.ranked.value === '1', prev_season_id: f.prev.value || null, promote: +f.promote.value });
+          ranked: f.ranked.value === '1', prev_season_id: f.prev.value || null, promote: +f.promote.value,
+          ...(f.format.value !== 'single' ? { format: f.format.value } : {}),
+          ...(f.format.value === 'team' ? { team_format: { singles: +f.tsingles.value, doubles: +f.tdoubles.value } } : {}) });
         toast('Saison angelegt – Spieler können sich jetzt anmelden'); location.hash = '#/ligen';
       } catch (err) { fail(err); }
     };
@@ -110,5 +156,34 @@ export async function render(main) {
     });
   };
   await draw();
-  return autoRefresh(['seasons', 'season_members', 'tournaments', 'tournament_members', 'profiles', 'matches'], draw);
+  return autoRefresh(['seasons', 'season_members', 'tournaments', 'tournament_members', 'profiles', 'matches', 'sanctions'], draw);
+}
+
+// Verwarnen, sperren, Sperre aufheben
+function sanctionDialog(pid, history, redraw) {
+  const hist = history.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  const close = openModal(`<h2>Fair Play: ${esc(pname(pid))}</h2>
+    <form id="fsanc">
+      <div class="fields"><div><label>Maßnahme</label><select name="type"><option value="warning">Verwarnung</option><option value="ban">Sperre</option></select></div>
+        <div id="banlen" class="hidden"><label>Dauer</label><select name="days"><option value="7">1 Woche</option><option value="30">1 Monat</option><option value="90" selected>3 Monate (eine Saison)</option><option value="0">unbefristet</option></select></div></div>
+      <div class="field"><label>Grund (sieht der Spieler)</label><input name="reason" required maxlength="200" placeholder="z. B. zum dritten Mal nicht zum Termin erschienen"></div>
+      <div class="row"><button class="btn primary">Speichern</button><button type="button" class="btn ghost" data-close>Abbrechen</button></div>
+    </form>
+    ${hist.length ? `<h3>Verlauf</h3><ul class="list">${hist.map(s => `<li><span class="badge ${s.type === 'ban' ? 'red' : 'gold'}">${s.type === 'ban' ? 'Sperre' : 'Verwarnung'}</span>
+      <div>${esc(s.reason || '–')}<br><small class="muted">${fmtDate(s.created_at)}${s.type === 'ban' ? ` · ${s.until ? `bis ${fmtDate(s.until)}` : 'unbefristet'}` : ''}${s.lifted_at ? ` · aufgehoben am ${fmtDate(s.lifted_at)}` : ''}</small></div>
+      <span class="spacer"></span>${!s.lifted_at && (s.type === 'warning' || isActiveBan(s)) ? `<button class="btn small ghost" data-lift="${s.id}">aufheben</button>` : ''}</li>`).join('')}</ul>` : '<p class="muted">Bisher keine Maßnahmen.</p>'}`);
+  const f = $('#fsanc');
+  f.type.onchange = () => $('#banlen').classList.toggle('hidden', f.type.value !== 'ban');
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const ban = f.type.value === 'ban', days = +f.days.value;
+    if (ban && !await confirmBox(`${pname(pid)} ${days ? `für ${days} Tage` : 'unbefristet'} sperren? Anmeldungen und neue Spiele sind dann nicht möglich.`)) return;
+    try {
+      await db.insert('sanctions', { player_id: pid, type: f.type.value, reason: f.reason.value.trim(), until: ban && days ? new Date(Date.now() + days * 864e5).toISOString() : null, created_by: auth.user.id });
+      toast(ban ? 'Spieler gesperrt' : 'Verwarnung ausgesprochen'); close(); redraw();
+    } catch (err) { fail(err); }
+  };
+  $$('[data-lift]').forEach(b => b.onclick = async () => {
+    try { await db.update('sanctions', b.dataset.lift, { lifted_at: new Date().toISOString() }); toast('Aufgehoben'); close(); redraw(); } catch (err) { fail(err); }
+  });
 }

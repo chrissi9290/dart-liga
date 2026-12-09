@@ -1,5 +1,4 @@
-// Spielpläne, Tabellen, Gruppen und KO-Runden
-import { db } from './store.js';
+import { db, players } from './store.js';
 import { CONFIG } from './config.js';
 
 export function shuffle(a) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
@@ -30,11 +29,14 @@ export async function createLeagueSchedule(league, memberIds) {
   rounds.forEach((pairs, i) => {
     const deadline = new Date(start.getTime() + span * (i + 1) / R);
     pairs.forEach(([p1, p2]) => rows.push({
-      kind: 'league', league_id: league.id, matchday: i + 1, p1, p2,
+      kind: league.format === 'team' ? 'teammatch' : 'league', league_id: league.id, matchday: i + 1, p1, p2,
       deadline: deadline.toISOString(), status: 'open', legs1: 0, legs2: 0,
     }));
   });
-  if (rows.length) await db.insert('matches', rows);
+  if (rows.length) {
+    const created = await db.insert('matches', rows);
+    if (league.format === 'team') for (const tm of created) await createRubbers(tm, league);
+  }
   await db.update('leagues', league.id, { status: 'running' });
 }
 
@@ -58,6 +60,7 @@ export async function startSeason(season, memberIds) {
       name: count > 1 ? `Liga ${letters[i]}` : 'Liga', season_id: season.id, tier: i + 1, description: season.description || '',
       start_date: season.start_date, end_date: season.end_date, double_round: true,
       game_mode: season.game_mode, owner_id: season.owner_id, status: 'signup',
+      ...(season.format && season.format !== 'single' ? { format: season.format, team_format: season.team_format || null } : {}),
     });
     await db.insert('league_members', group.map(player_id => ({ league_id: league.id, player_id })));
     await createLeagueSchedule(league, group);
@@ -68,7 +71,12 @@ export async function startSeason(season, memberIds) {
 // Reihenfolge nach Stärke (Index 0 = stärkster Spieler)
 export async function rankedOrder(season, memberIds) {
   const profiles = new Map((await db.list('profiles')).map(p => [p.id, p]));
-  const placement = id => Number(profiles.get(id)?.placement_avg) || 0;
+  // Teams: Durchschnitt der Einstufung ihrer Spieler
+  const placement = id => {
+    const p = profiles.get(id);
+    if (p?.members?.length) { const v = p.members.map(x => Number(profiles.get(x)?.placement_avg) || 0).filter(Boolean); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; }
+    return Number(p?.placement_avg) || 0;
+  };
   let returning = [], seasonAvg = new Map();
   if (season.prev_season_id) {
     const leagues = (await db.list('leagues', { season_id: season.prev_season_id })).sort((a, b) => (a.tier || 0) - (b.tier || 0) || a.name.localeCompare(b.name));
@@ -112,10 +120,11 @@ export function standings(matchList, memberIds) {
     if (m.status !== 'done' || !m.p1 || !m.p2) continue;
     const a = t.get(m.p1), b = t.get(m.p2); if (!a || !b) continue;
     a.sp++; b.sp++; a.lf += m.legs1; a.la += m.legs2; b.lf += m.legs2; b.la += m.legs1;
-    if (m.winner === m.p1) { a.s++; b.n++; a.pts += CONFIG.pointsWin; b.pts += CONFIG.pointsLoss; }
+    if (!m.winner) { a.u = (a.u || 0) + 1; b.u = (b.u || 0) + 1; a.pts += CONFIG.pointsDraw ?? 1; b.pts += CONFIG.pointsDraw ?? 1; }
+    else if (m.winner === m.p1) { a.s++; b.n++; a.pts += CONFIG.pointsWin; b.pts += CONFIG.pointsLoss; }
     else { b.s++; a.n++; b.pts += CONFIG.pointsWin; a.pts += CONFIG.pointsLoss; }
   }
-  const arr = [...t.values()].map(r => ({ ...r, diff: r.lf - r.la }));
+  const arr = [...t.values()].map(r => ({ u: 0, ...r, diff: r.lf - r.la }));
   // direkter Vergleich als letztes Kriterium
   const h2h = (x, y) => {
     const m = matchList.find(m => m.status === 'done' && ((m.p1 === x.id && m.p2 === y.id) || (m.p1 === y.id && m.p2 === x.id)));
@@ -213,16 +222,69 @@ export async function advanceKO(m) {
 }
 
 /* ---------------- Ergebnis eintragen ---------------- */
+/* ---------------- Team-Begegnungen ---------------- */
+// Standard: 4 Einzel + 2 Doppel (wie im Vereinsdart). Pro Spiel gibt es einen Punkt für die Mannschaft.
+export const teamFormatOf = l => ({ singles: l?.team_format?.singles ?? 4, doubles: l?.team_format?.doubles ?? 2 });
+export async function createRubbers(tm, league) {
+  const tf = teamFormatOf(league);
+  const types = [...Array(tf.singles).fill('single'), ...Array(tf.doubles).fill('double')];
+  if (!types.length) return;
+  await db.insert('matches', types.map((rtype, i) => ({
+    kind: 'rubber', parent_id: tm.id, rubber: i + 1, rtype, p1: rtype === 'double' ? tm.p1 : null, p2: rtype === 'double' ? tm.p2 : null,
+    status: 'open', legs1: 0, legs2: 0, game_mode: league.game_mode, deadline: tm.deadline,
+  })));
+}
+// Nach jedem Einzelspiel den Stand der Begegnung neu berechnen
+export async function rollupTeamMatch(parentId) {
+  const parent = await db.get('matches', parentId); if (!parent || parent.status === 'done') return;
+  const rubbers = await db.list('matches', { parent_id: parentId });
+  const won = s => rubbers.filter(r => r.status === 'done' && (s === 0 ? r.legs1 > r.legs2 : r.legs2 > r.legs1)).length;
+  const a = won(0), b = won(1);
+  if (rubbers.length && rubbers.every(r => r.status === 'done')) return recordResult(parent, a, b, []);
+  if (a !== parent.legs1 || b !== parent.legs2 || parent.status !== 'live') await db.update('matches', parentId, { legs1: a, legs2: b, status: a + b ? 'live' : parent.status });
+}
+
 export async function recordResult(match, legs1, legs2, statRows = [], extra = {}) {
-  if (legs1 === legs2) throw new Error('Unentschieden ist nicht möglich');
-  const winner = legs1 > legs2 ? match.p1 : match.p2;
+  const allowDraw = match.kind === 'teammatch' && match.stage !== 'ko';
+  if (legs1 === legs2 && !allowDraw) throw new Error('Unentschieden ist nicht möglich');
+  const winner = legs1 > legs2 ? match.p1 : legs2 > legs1 ? match.p2 : null;
   const upd = await db.update('matches', match.id, { status: 'done', legs1, legs2, winner, finished_at: new Date().toISOString(), pending_result: null, ...extra });
   if (statRows.length) await db.insert('player_stats', statRows.map(r => ({ ...r, match_id: match.id })));
   await advanceKO(upd);
+  if (upd.kind === 'rubber' && upd.parent_id) await rollupTeamMatch(upd.parent_id);
   return upd;
 }
 
 export function legsToWinFor(entity) {
   const gm = entity?.game_mode || {};
-  return { start: gm.start || 501, legsToWin: gm.legs || 3, out: gm.out || 'double' };
+  const setsToWin = +gm.sets || 0;
+  return { start: gm.start || 501, legsToWin: gm.legs || 3, setsToWin, out: gm.out || 'double', target: setsToWin || gm.legs || 3, unit: setsToWin ? 'Sets' : 'Legs' };
 }
+
+/* ---------------- Teams / Doppel ---------------- */
+// Spieler-Einträge können Teams sein (Profil mit members). Gehört uid zu dieser Seite?
+export function onSide(m, side, uid) {
+  if (!uid) return false;
+  const pid = side === 0 ? m.p1 : m.p2, arr = side === 0 ? m.side1 : m.side2;
+  if (pid === uid || arr?.includes(uid)) return true;
+  return !!players.get(pid)?.members?.includes(uid);
+}
+export const sideOfUser = (m, uid) => onSide(m, 0, uid) ? 0 : onSide(m, 1, uid) ? 1 : -1;
+// Werfer-Reihenfolge fürs Doppel: [[a1, a2], [b1, b2]] oder null
+export function matchTeams(m) {
+  if (m.side1?.length > 1 && m.side2?.length > 1) return [m.side1, m.side2];
+  const a = players.get(m.p1)?.members, b = players.get(m.p2)?.members;
+  if (m.kind !== 'teammatch' && a?.length === 2 && b?.length === 2) return [a, b];
+  return null;
+}
+
+// Passt ein Eintrag (Spieler oder Team) zum Format einer Saison/eines Turniers?
+export function fitsFormat(p, format = 'single') {
+  if (!p) return false;
+  if (format === 'double') return !!p.is_team && p.members?.length === 2;
+  if (format === 'team') return !!p.is_team && p.team_type === 'team';
+  return !p.is_team;
+}
+export const FORMAT_LABEL = { single: 'Einzel', double: 'Doppel', team: 'Mannschaft' };
+// Teams, in denen uid spielt und die zum Format passen
+export const myTeamsFor = (uid, format) => [...players.values()].filter(p => fitsFormat(p, format) && p.members?.includes(uid));

@@ -29,7 +29,7 @@ function liveScore(m) {
   if (!m.live_state) return '<span class="badge blue">aufgerufen – wartet auf Start</span>';
   try {
     const st = replay(m.live_state);
-    return `<span class="badge red">LIVE</span> Legs <b>${st.legsWon[0]} : ${st.legsWon[1]}</b> · Rest ${st.rest[0]} / ${st.rest[1]}`;
+    return `<span class="badge red">LIVE</span> ${st.cfg.setsToWin ? 'Sets' : 'Legs'} <b>${st.score[0]} : ${st.score[1]}</b> · Rest ${st.rest[0]} / ${st.rest[1]}`;
   } catch { return ''; }
 }
 
@@ -119,7 +119,7 @@ export async function renderControl(main, tid) {
     };
   };
   await draw();
-  return autoRefresh(['matches', 'tournaments'], draw, 400);
+  return autoRefresh(['matches', 'tournaments'], draw, 400, { live: true });
 }
 
 /* ===================== Board-Bildschirm ===================== */
@@ -181,6 +181,6 @@ export async function renderBoard(main, tid, nrStr) {
   };
 
   await check();
-  const stop = autoRefresh(['matches', 'tournaments'], check, 500);
+  const stop = autoRefresh(['matches', 'tournaments'], check, 500, { live: true });
   return () => { stop(); stopGame(); stopIdle(); };
 }

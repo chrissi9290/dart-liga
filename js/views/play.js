@@ -8,10 +8,11 @@ import { checkVisit, checkMatch, refereeHtml } from '../referee.js';
 import { aiCheck, aiAvailable } from '../aicheck.js';
 import { CamLink } from '../camera.js';
 import { padHtml, bindPad } from '../pad.js';
-import { newGame, replay, validateAction, currentRest, computeStats, dartLabel, dartValue, fixVisit } from '../x01.js';
+import { newGame, replay, validateAction, currentRest, computeStats, dartLabel, dartValue, fixVisit, matchTarget, modeLabel, progressLabel, throwerOf } from '../x01.js';
 import { AutodartsBoard, getBoardSettings } from '../autodarts.js';
-import { recordResult, legsToWinFor } from '../competition.js';
+import { recordResult, legsToWinFor, sideOfUser, matchTeams } from '../competition.js';
 import { checkinInfo } from '../fairplay.js';
+import { banGuard } from '../sanctions.js';
 import { gameModeFields, readGameMode } from './leagues.js';
 import { boardStatusWidget } from './board.js';
 import { encOpts } from './local.js';
@@ -26,7 +27,7 @@ export async function renderLobby(main) {
   const draw = async () => {
     const me = auth.user.id;
     const fr = await loadFriends();
-    const ms = (await db.list('matches')).filter(m => (m.p1 === me || m.p2 === me) && m.p1 && m.p2 && m.status !== 'done')
+    const ms = (await db.list('matches')).filter(m => sideOfUser(m, me) >= 0 && m.kind !== 'teammatch' && m.p1 && m.p2 && m.status !== 'done')
       .sort((a, b) => (b.status === 'live') - (a.status === 'live') || new Date(a.scheduled_at || a.deadline || 0) - new Date(b.scheduled_at || b.deadline || 0));
     const bs = getBoardSettings();
     main.innerHTML = `<div class="pagehead"><h1>Spielen</h1><div class="row" id="bstat"><span class="dot"></span> Prüfe Autodarts (${esc(bs.host)}:${bs.port}) …</div></div>
@@ -60,6 +61,7 @@ export async function renderLobby(main) {
       e.preventDefault(); const f = e.target;
       try {
         const opp = resolveOpponent(f);
+        banGuard();
         const m = await db.insert('matches', { kind: 'friendly', p1: me, p2: opp, status: 'open', legs1: 0, legs2: 0, game_mode: readGameMode(f), created_by: me });
         location.hash = `#/live/${m.id}`;
       } catch (err) { fail(err); }
@@ -77,9 +79,10 @@ export async function renderGame(main, id, opts = {}) {
   if (!m) { main.innerHTML = '<div class="card">Spiel nicht gefunden.</div>'; return; }
   const parent = m.league_id ? await db.get('leagues', m.league_id) : m.tournament_id ? await db.get('tournaments', m.tournament_id) : null;
   const me = auth.user?.id;
-  const isPlayer = me && (m.p1 === me || m.p2 === me);
+  const mySide = sideOfUser(m, me);
+  const isPlayer = !!me && mySide >= 0;
   // Wer das Spiel zum Termin öffnet, gilt als eingecheckt
-  { const ci = checkinInfo(m), f = m.p1 === me ? 'checkin1' : 'checkin2';
+  { const ci = checkinInfo(m), f = mySide === 0 ? 'checkin1' : 'checkin2';
     if (isPlayer && ci?.phase === 'open' && !m[f]) m = await db.update('matches', id, { [f]: new Date().toISOString() }).catch(() => m); }
   const isOrga = auth.isAdmin || (me && m.created_by === me);
   let game = m.live_state || null;
@@ -93,6 +96,7 @@ export async function renderGame(main, id, opts = {}) {
   if (!game) {
     if (!(isPlayer || isOrga)) { main.innerHTML = `<div class="card"><h2>Das Spiel hat noch nicht begonnen</h2><a href="#/spiel/${id}">Zurück zum Spiel</a></div>`; return; }
     if (m.status === 'done') { location.hash = `#/spiel/${id}`; return; }
+    try { banGuard(); } catch (e) { fail(e); location.hash = `#/spiel/${id}`; return; }
     const gm = legsToWinFor(parent || m);
     const mode = opts.forceMode || await choose('Wie wird gespielt?', [
       { label: 'Online – jeder an seinem Board', value: 'online' },
@@ -101,19 +105,20 @@ export async function renderGame(main, id, opts = {}) {
     const starter = await choose('Wer beginnt? (Ausbullen)', [
       { label: pname(m.p1), value: 0 }, { label: pname(m.p2), value: 1 }, { label: 'Zufall', value: Math.random() < .5 ? 0 : 1 }]);
     if (starter == null) { if (opts.onCancel) return opts.onCancel(); location.hash = `#/spiel/${id}`; return; }
-    game = newGame({ ...gm, players: [{ id: m.p1 }, { id: m.p2 }], firstStarter: starter });
+    game = newGame({ ...gm, players: [{ id: m.p1 }, { id: m.p2 }], firstStarter: starter, teams: matchTeams(m) });
     game.mode = mode;
     m = await db.update('matches', id, { live_state: game, status: 'live', legs1: 0, legs2: 0 });
   }
   const names = () => [pname(m.p1), pname(m.p2)];
-  const opp = isPlayer ? (m.p1 === me ? m.p2 : m.p1) : null;
+  const opp = isPlayer ? (mySide === 0 ? m.p2 : m.p1) : null;
   const pip = new Pip({ remoteOption: game.mode === 'online' });
   main.classList.add('has-pip');
 
   const canInput = st => {
     if (finished || st.winner != null) return false;
     if (game.mode === 'local') return isPlayer || isOrga;
-    return me === game.players[currentRest(st).p].id;
+    const p = currentRest(st).p, t = throwerOf(st, p);
+    return t ? me === t : (me === game.players[p].id || mySide === p);
   };
 
   async function act(a) {
@@ -138,14 +143,18 @@ export async function renderGame(main, id, opts = {}) {
 
   function persist(st) {
     saving = saving.then(async () => {
-      await db.update('matches', id, { live_state: game, legs1: st.legsWon[0], legs2: st.legsWon[1] });
+      await db.update('matches', id, { live_state: game, legs1: st.score[0], legs2: st.score[1] });
       if (st.winner != null && !finished && !game.pendingFix) {
         finished = true;
-        const stats = computeStats(st).map((s, i) => ({ player_id: game.players[i].id, darts: s.darts, points: s.points, f9darts: s.f9darts, f9points: s.f9points,
+        const row = (pid, s) => ({ player_id: pid, darts: s.darts, points: s.points, f9darts: s.f9darts, f9points: s.f9points,
           co_att: s.co_att, co_hit: s.co_hit, high_finish: s.high_finish, n180: s.n180, n140: s.n140, n100: s.n100, legs_won: s.legs_won,
-          best_leg: s.best_leg, high_score: s.high_score, avg: +s.avg.toFixed(2), f9avg: +s.f9avg.toFixed(2) }));
+          best_leg: s.best_leg, high_score: s.high_score, avg: +s.avg.toFixed(2), f9avg: +s.f9avg.toFixed(2) });
+        // Doppel: Statistik pro Werfer, sonst pro Spieler
+        const stats = game.cfg.teams
+          ? game.cfg.teams.flatMap((team, i) => team.map(pid => row(pid, computeStats(st, pid)[i])))
+          : computeStats(st).map((s, i) => row(game.players[i].id, s));
         const cur = await db.get('matches', id);
-        if (cur.status !== 'done') await recordResult(cur, st.legsWon[0], st.legsWon[1], stats);
+        if (cur.status !== 'done') await recordResult(cur, st.score[0], st.score[1], stats);
         draw();
       }
     }).catch(fail);
@@ -199,10 +208,10 @@ export async function renderGame(main, id, opts = {}) {
 
   // ---- Abbrechen: wer abbricht, verliert 0 : (Legs zum Sieg) ----
   async function forfeit() {
-    let loser = isPlayer ? me : await choose('Wer gibt das Spiel auf?', [{ label: pname(m.p1), value: m.p1 }, { label: pname(m.p2), value: m.p2 }]);
+    let loser = isPlayer ? (mySide === 0 ? m.p1 : m.p2) : await choose('Wer gibt das Spiel auf?', [{ label: pname(m.p1), value: m.p1 }, { label: pname(m.p2), value: m.p2 }]);
     if (!loser) return;
     const winner = loser === m.p1 ? m.p2 : m.p1;
-    const L = game.cfg.legsToWin;
+    const L = matchTarget(game.cfg);
     if (!await confirmBox(`Spiel wirklich abbrechen? ${pname(loser)} gibt auf.`)) return;
     if (!await confirmBox(`Letzte Bestätigung: ${pname(winner)} gewinnt dann ${L} : 0. Das lässt sich nicht rückgängig machen.`)) return;
     try {
@@ -261,11 +270,11 @@ export async function renderGame(main, id, opts = {}) {
         <h1 style="margin-top:4px">${esc(names()[0])} gegen ${esc(names()[1])}</h1></div>
       <div class="row"><span class="dot ${boardState[0] === 'connected' ? 'on' : boardState[0] === 'error' ? 'err' : ''}"></span><small>${esc(boardState[1])}</small>
         ${board ? '<button class="btn small" id="bdis">Trennen</button>' : (isPlayer || isOrga) && !done ? '<button class="btn small primary" id="bcon">Autodarts verbinden</button>' : ''}</div></div>
-    ${done ? `<div class="hero" style="text-align:center"><h1>🏆 ${esc(winnerName)} gewinnt ${forfeitBy ? `${game.cfg.legsToWin} : 0` : `${st.legsWon[0]} : ${st.legsWon[1]}`}</h1>
+    ${done ? `<div class="hero" style="text-align:center"><h1>🏆 ${esc(winnerName)} gewinnt ${forfeitBy ? `${matchTarget(game.cfg)} : 0` : `${st.score[0]} : ${st.score[1]}`}</h1>
       ${forfeitBy ? `<p class="muted">${esc(pname(forfeitBy))} hat das Spiel abgebrochen.</p>` : ''}<a class="btn primary" href="#/spiel/${id}">Statistik ansehen</a></div>` : ''}
     ${f ? `<div class="fix-banner"><b>${esc(pname(f.by))}</b> möchte eine Aufnahme korrigieren: <span>${esc(f.from.map(dartLabel).join(' '))}</span> → <b style="color:var(--gold)">${esc(f.to.map(dartLabel).join(' ') || 'keine Darts')}</b>
       <span class="spacer"></span>${iMustConfirm ? '<button class="btn primary small" id="fixok">Bestätigen</button><button class="btn small" id="fixno">Ablehnen</button>' : '<span class="muted">wartet auf Bestätigung …</span>'}</div>` : ''}
-    ${sideBySide(st, names(), { caption: `${st.cfg.start} · First to ${st.cfg.legsToWin} · Leg ${st.legNo + 1}${game.mode === 'online' ? ' · online' : ''}` })}
+    ${sideBySide(st, names(), { caption: `${st.cfg.start} · ${modeLabel(st.cfg)} · ${progressLabel(st)}${game.mode === 'online' ? ' · online' : ''}` })}
     ${!done ? `<div class="visit big">${[0, 1, 2].map(i => `<div class="d ${cr.darts[i] ? 'filled' : ''}">${cr.darts[i] ? dartLabel(cr.darts[i]) : ''}</div>`).join('')}<div class="sum">${cr.darts.reduce((a, d) => a + dartValue(d), 0) || ''}</div></div>
       ${cr.pending ? `<div class="pull-banner"><span><b>${esc(pname(activeId))}</b>: Darts ziehen – vorher kannst du noch korrigieren. Danach ist ${esc(pname(game.players[1 - cr.p].id))} dran.</span>
           ${(isPlayer || isOrga) ? '<button class="btn primary" id="weiter">Weiter ➜</button>' : ''}</div>`

@@ -30,7 +30,7 @@ export async function render(main) {
 }
 
 async function renderLocal(main) {
-  const players = (await db.list('profiles')).sort((a, b) => a.name.localeCompare(b.name));
+  const players = (await db.list('profiles')).filter(p => !p.is_team).sort((a, b) => a.name.localeCompare(b.name));
   main.innerHTML = `<div class="grid c2">
     <div class="card"><h2>Als Spieler auswählen</h2>
       <p class="muted">Im Demo-Modus gibt es keine Passwörter – such dir einfach einen Spieler aus.</p>

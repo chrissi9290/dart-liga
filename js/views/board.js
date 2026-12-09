@@ -6,7 +6,7 @@ import { getBoardSettings, saveBoardSettings, AutodartsBoard } from '../autodart
 import { dartLabel, dartValue } from '../x01.js';
 import { getCaller, saveCaller, voices, say, words, SOUND_SLOTS, saveSound, hasSound } from '../caller.js';
 import { boardSvg } from '../boardsvg.js';
-import { bridgeUserscript } from '../bridgescript.js';
+import { bridgeUserscript, scoliaUserscript } from '../bridgescript.js';
 import { CONFIG } from '../config.js';
 import { isOnline } from '../store.js';
 
@@ -22,9 +22,10 @@ export async function render(main) {
       <form id="fa">
         <div class="field"><label>Verbindungsart</label><select name="mode">
           <option value="local" ${s.mode !== 'cloud' ? 'selected' : ''}>Lokal – Board Manager im Heimnetz</option>
-          <option value="cloud" ${s.mode === 'cloud' ? 'selected' : ''}>Cloud-Brücke – über play.autodarts.io</option></select></div>
-        <div id="cloudbox" class="${s.mode === 'cloud' ? '' : 'hidden'}"></div>
-        <div class="fields ${s.mode === 'cloud' ? 'hidden' : ''}" id="localfields"><div><label>IP-Adresse des Board Managers</label><input name="host" value="${esc(s.host)}" placeholder="127.0.0.1 oder 192.168.x.x"></div>
+          <option value="cloud" ${s.mode === 'cloud' ? 'selected' : ''}>Cloud-Brücke – über play.autodarts.io</option>
+          <option value="scolia" ${s.mode === 'scolia' ? 'selected' : ''}>Scolia-Brücke – über die Scolia-Web-App (Test)</option></select></div>
+        <div id="cloudbox" class="${s.mode === 'local' ? 'hidden' : ''}"></div>
+        <div class="fields ${s.mode === 'local' ? '' : 'hidden'}" id="localfields"><div><label>IP-Adresse des Board Managers</label><input name="host" value="${esc(s.host)}" placeholder="127.0.0.1 oder 192.168.x.x"></div>
           <div><label>Port</label><input name="port" type="number" value="${s.port}"></div></div>
         <label class="row" style="color:var(--text);margin-top:10px"><input type="checkbox" name="autoConnect" ${s.autoConnect ? 'checked' : ''}> Beim Spielstart automatisch verbinden</label>
         <label class="row" style="color:var(--text)"><input type="checkbox" name="takeoutMiss" ${s.takeoutMiss ? 'checked' : ''}> Beim Herausziehen fehlende Darts als Miss werten</label>
@@ -74,22 +75,27 @@ export async function render(main) {
   const readForm = () => { const f = $('#fa'); return { ...getBoardSettings(), mode: f.mode.value, host: f.host.value.trim() || '127.0.0.1', port: +f.port.value || 3180, autoConnect: f.autoConnect.checked, takeoutMiss: f.takeoutMiss.checked }; };
   const drawCloud = () => {
     const cs = getBoardSettings();
-    const script = bridgeUserscript({ url: CONFIG.supabaseUrl, key: CONFIG.supabaseAnonKey, code: cs.code });
-    $('#cloudbox').innerHTML = !isOnline ? '<p class="muted">Die Cloud-Brücke funktioniert nur mit der Online-Version (Supabase).</p>' : `
-      <p class="muted" style="margin-top:0">Für Autodarts-Versionen ohne lokale Schnittstelle. Du spielst ganz normal auf <b>play.autodarts.io</b> (dort angemeldet, Board gestartet). Ein kleines Browser-Skript liest die erkannten Darts mit und schickt sie hierher. Dein Autodarts-Passwort bleibt bei Autodarts.</p>
+    const scolia = cs.mode === 'scolia';
+    const script = (scolia ? scoliaUserscript : bridgeUserscript)({ url: CONFIG.supabaseUrl, key: CONFIG.supabaseAnonKey, code: cs.code });
+    $('#cloudbox').innerHTML = !isOnline ? '<p class="muted">Die Brücke funktioniert nur mit der Online-Version (Supabase).</p>' : (scolia ? `
+      <p class="muted" style="margin-top:0">Du spielst in der <b>Scolia-App im Browser</b> (angemeldet, Gerät verbunden). Ein kleines Browser-Skript liest die von Scolia erkannten Darts mit und schickt sie hierher. Kein Scolia-API-Zugang nötig.</p>
+      <p class="muted"><b>Testphase:</b> Scolia veröffentlicht das Datenformat der Web-App nicht. Das Skript sucht nach typischen Wurf- und Takeout-Meldungen. Klappt es nicht, wirf ein paar Darts, ziehe sie, und nimm dann im Tampermonkey-Menü <i>Mitschnitt kopieren</i>. Mit dem Mitschnitt kann das Format genau angepasst werden.</p>` : `
+      <p class="muted" style="margin-top:0">Für Autodarts-Versionen ohne lokale Schnittstelle. Du spielst ganz normal auf <b>play.autodarts.io</b> (dort angemeldet, Board gestartet). Ein kleines Browser-Skript liest die erkannten Darts mit und schickt sie hierher. Dein Autodarts-Passwort bleibt bei Autodarts.</p>`) + `
       <div class="kpi" style="margin-bottom:10px"><div class="v">${esc(cs.code)}</div><div class="l">dein Brücken-Code</div></div>
       <ol style="padding-left:20px;margin:0 0 10px">
-        <li>Im Browser, in dem du play.autodarts.io öffnest, die Erweiterung <b>Tampermonkey</b> installieren.</li>
+        <li>Im Browser, in dem du ${scolia ? 'die Scolia-App' : 'play.autodarts.io'} öffnest, die Erweiterung <b>Tampermonkey</b> installieren.</li>
         <li><button type="button" class="btn small" id="copyscript">Skript kopieren</button> → Tampermonkey-Symbol → <i>Neues Skript erstellen</i> → alles ersetzen → speichern.</li>
-        <li>play.autodarts.io öffnen (neu laden) und das Board starten. Diese Seite kann in einem anderen Tab oder auf einem anderen Gerät offen sein.</li>
+        <li>${scolia ? 'Die Scolia-App im Browser öffnen (neu laden), Gerät verbinden und ein Spiel oder Training starten' : 'play.autodarts.io öffnen (neu laden) und das Board starten'}. Diese Seite kann in einem anderen Tab oder auf einem anderen Gerät offen sein.</li>
+        <li>Hier auf <i>Verbinden</i> klicken und einen Dart werfen.</li>
       </ol>
       <button type="button" class="btn small ghost" id="newcode">Neuen Code erzeugen</button>`;
     const cp = $('#copyscript'); if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(script); toast('Skript kopiert'); } catch { toast('Kopieren nicht möglich', true); } };
     const nc = $('#newcode'); if (nc) nc.onclick = () => { const x = getBoardSettings(); x.code = Math.random().toString(36).slice(2, 8).toUpperCase(); saveBoardSettings(x); drawCloud(); toast('Neuer Code – Skript neu kopieren und in Tampermonkey ersetzen'); };
   };
   $('#fa').mode.onchange = () => {
-    const cloud = $('#fa').mode.value === 'cloud';
+    const cloud = $('#fa').mode.value !== 'local';
     $('#cloudbox').classList.toggle('hidden', !cloud); $('#localfields').classList.toggle('hidden', cloud);
+    if (board) { board.disconnect(); board = null; }
     saveBoardSettings(readForm()); drawCloud();
   };
   drawCloud();

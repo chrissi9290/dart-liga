@@ -10,6 +10,8 @@ import { sideBySide, boardDarts, announceFlash } from '../scoreboard.js';
 import { Pip } from '../pip.js';
 import { editVisit } from '../correct.js';
 import { callVisit } from '../caller.js';
+import { checkVisit, refereeHtml } from '../referee.js';
+import { aiCheck, aiAvailable } from '../aicheck.js';
 
 export const encOpts = o => Object.entries(o).filter(([, v]) => v !== '' && v != null).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
 const dec = s => Object.fromEntries((s || '').split('&').filter(Boolean).map(p => { const [k, v] = p.split('='); return [k, decodeURIComponent(v || '')]; }));
@@ -134,6 +136,8 @@ export async function render(main, optStr) {
     ${!done ? `<div class="visit big">${[0, 1, 2].map(i => `<div class="d ${cr.darts[i] ? 'filled' : ''}">${cr.darts[i] ? dartLabel(cr.darts[i]) : ''}</div>`).join('')}<div class="sum">${cr.darts.reduce((a, d) => a + dartValue(d), 0) || ''}</div></div>
       ${cr.pending && !isBotTurn(st) ? `<div class="pull-banner"><span><b>${esc(names[cr.p])}</b>: Darts ziehen – vorher kannst du noch korrigieren.</span><button class="btn primary" id="weiter">Weiter ➜</button></div>`
         : `<p style="text-align:center;margin:0 0 8px">${isBotTurn(st) ? '🤖 Der Computer wirft …' : `<b>${esc(names[cr.p])}</b> ist am Wurf`}</p>`}
+      ${(() => { let v = null; for (let i = st.visits.length - 1; i >= 0; i--) if (st.visits[i].darts?.length) { v = st.visits[i]; break; }
+        return v && (v.leg === st.legNo || v.finish) ? refereeHtml(checkVisit(v, { finishDart: v.finish }), { canAi: aiAvailable() }) : ''; })()}
       <div class="actionbar"><button class="btn" id="corr">✎ Korrigieren</button><button class="btn" id="undo">↶ Rückgängig</button>
         ${allowed ? `<button class="btn ${manual ? 'primary' : ''}" id="man">⌨ Manuell eingeben</button>` : ''}<button class="btn danger" id="abort">Spiel abbrechen</button></div>
       ${allowed && manual ? `<div class="card">${padHtml(mod)}</div>` : ''}` : ''}
@@ -143,6 +147,8 @@ export async function render(main, optStr) {
     const on = (sel, fn) => { const el = $(sel, main); if (el) el.onclick = fn; };
     on('#bcon', connect); on('#abort', abort); on('#corr', correct); on('#undo', undo);
     on('#weiter', () => act({ t: 'next' }));
+    on('#refcorr', correct);
+    on('#aicheck', () => { let v = null; const s2 = replay(game); for (let i = s2.visits.length - 1; i >= 0; i--) if (s2.visits[i].darts?.length) { v = s2.visits[i]; break; } if (v) aiCheck({ darts: v.darts, cam: 0 }); });
     on('#man', () => { manual = !manual; draw(replay(game)); });
     on('#again', () => { stop(); render(main, optStr).then(fn => { inner = fn; }); });
     pip.update({ darts: boardDarts(st) });

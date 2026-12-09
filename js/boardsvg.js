@@ -47,13 +47,42 @@ function dartPos(d, i) {
   return [x + off[0] * k, -(y) + off[1] * k];
 }
 
-export function boardSvg(darts = [], { size = '100%' } = {}) {
+// Nur Drahtgitter (für die Draufsicht über den Kamerabildern)
+function wireBase() {
+  let s = `<g fill="none" stroke="rgba(255,255,255,.75)" stroke-width="1.2">${[R.bull, R.outer, R.tIn, R.tOut, R.dIn, R.dOut].map(r => `<circle r="${r}"/>`).join('')}`;
+  ORDER.forEach((n, k) => {
+    const t = (k * 18 - 9 - 90) * Math.PI / 180;
+    s += `<line x1="${(R.outer * Math.cos(t)).toFixed(1)}" y1="${(R.outer * Math.sin(t)).toFixed(1)}" x2="${(R.dOut * Math.cos(t)).toFixed(1)}" y2="${(R.dOut * Math.sin(t)).toFixed(1)}"/>`;
+  });
+  s += '</g>';
+  ORDER.forEach((n, k) => {
+    const t = (k * 18 - 90) * Math.PI / 180;
+    s += `<text x="${(188 * Math.cos(t)).toFixed(1)}" y="${(188 * Math.sin(t)).toFixed(1)}" fill="#fff" stroke="#000" stroke-width=".6" font-size="15" font-weight="800" text-anchor="middle" dominant-baseline="central" font-family="Barlow Condensed,sans-serif">${n}</text>`;
+  });
+  return s;
+}
+
+// Position in mm (y nach unten) aus Autodarts-Koordinaten, falls sie zum gemeldeten Feld passen
+export function dartMM(d) {
+  if (!(isFinite(d?.x) && isFinite(d?.y))) return null;
+  for (const [sx, sy] of [[1, 1], [1, -1]]) {
+    const x = d.x * R.dOut * sx, yMath = d.y * R.dOut * sy;
+    const seg = segmentAt(x, yMath);
+    if (seg.s === d.s && (seg.m === d.m || d.s === 0)) return { x, y: -yMath, match: true };
+  }
+  return { x: d.x * R.dOut, y: -d.y * R.dOut, match: false };
+}
+export const RINGS = R;
+export const SEG_ORDER = ORDER;
+
+export function boardSvg(darts = [], { size = '100%', wire = false } = {}) {
   const marks = darts.map((d, i) => {
     const p = dartPos(d, i);
     if (!p) return '';
     return `<g transform="translate(${p[0].toFixed(1)},${p[1].toFixed(1)})"><circle r="9" fill="#f2c230" stroke="#0a1431" stroke-width="3"/><text y="1" fill="#0a1431" font-size="11" font-weight="800" text-anchor="middle" dominant-baseline="central" font-family="Barlow Condensed,sans-serif">${i + 1}</text></g>`;
   }).join('');
   const legend = darts.length ? darts.map((d, i) => `${i + 1}: ${dartLabel(d)}`).join('   ') : 'Noch keine Darts in dieser Aufnahme';
+  if (wire) return `<svg class="board-svg" viewBox="-205 -205 410 410" width="100%" height="100%" role="img" aria-label="Draufsicht: ${legend}">${wireBase()}${marks}</svg>`;
   return `<svg class="board-svg" viewBox="-205 -205 410 440" width="${size}" role="img" aria-label="Board mit Treffern: ${legend}">
     ${boardBase()}${marks}
     <text x="0" y="222" fill="#c9d1e6" font-size="15" text-anchor="middle" font-family="Barlow Condensed,sans-serif">${legend}</text></svg>`;

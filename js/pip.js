@@ -2,6 +2,7 @@
 import { esc } from './ui.js';
 import { camImgHtml } from './camera.js';
 import { boardSvg } from './boardsvg.js';
+import { topViewHtml } from './topview.js';
 
 const PREF = 'dartliga:pip';
 
@@ -32,7 +33,7 @@ export class Pip {
   }
   render() {
     const src = this.autoRemote && this.remote && this.src === 'auto' ? 'remote' : this.src;
-    const opts = [['board', 'Board'], ['cam0', 'Kamera 1'], ['cam1', 'Kamera 2'], ['cam2', 'Kamera 3']];
+    const opts = [['board', 'Board'], ['top', 'Draufsicht'], ['cam0', 'Kamera 1'], ['cam1', 'Kamera 2'], ['cam2', 'Kamera 3']];
     if (this.remoteOption) opts.push(['remote', 'Gegner']);
     const key = JSON.stringify([src, this.big, this.hidden, !!this.remote, this.remoteName, this.remoteOption]);
     this.el.classList.toggle('big', this.big);
@@ -50,6 +51,13 @@ export class Pip {
       }
     }
     if (src === 'board') this.el.querySelector('.pip-body').innerHTML = boardSvg(this.darts);
+    if (src === 'top') {
+      const body = this.el.querySelector('.pip-body');
+      const w = body.clientWidth || 340;
+      const ov = body.querySelector('.tv-overlay');
+      if (ov && body.dataset.w == w) ov.innerHTML = boardSvg(this.darts, { wire: true }); // Kamerabilder nicht neu laden
+      else { body.innerHTML = topViewHtml(this.darts, w); body.dataset.w = w; }
+    }
     if (src === 'remote' && this.remote) { const v = this.el.querySelector('video'); if (v && v.srcObject !== this.remote) v.srcObject = this.remote; }
   }
   destroy() { this.el.remove(); }

@@ -1,5 +1,7 @@
 // Board-Check: Autodarts-Verbindung prüfen, bevor man ein Spiel startet
-import { esc, $, toast } from '../ui.js';
+import { esc, $, toast, openModal } from '../ui.js';
+import { topViewHtml, getCalibration, saveCalibration, clearCalibration, CAL_TARGETS, homography } from '../topview.js';
+import { camUrls } from '../camera.js';
 import { getBoardSettings, saveBoardSettings, AutodartsBoard } from '../autodarts.js';
 import { dartLabel, dartValue } from '../x01.js';
 import { getCaller, saveCaller, voices, say, words, SOUND_SLOTS, saveSound, hasSound } from '../caller.js';
@@ -31,6 +33,7 @@ export async function render(main) {
     </div>
     <div class="card" id="live"></div>
   </div>
+  <div class="card" id="topcard"></div>
   <div class="card" id="callercard"></div>
   <div class="card"><h2>Hilfe</h2>
     <ol>
@@ -63,7 +66,7 @@ export async function render(main) {
     if (board) board.disconnect();
     board = new AutodartsBoard({
       onStatus: (st, text) => { state.status = st; state.text = text; drawLive(); },
-      onDart: d => { if (state.darts.length >= 3) { state.visits.push(state.darts); state.darts = []; } state.darts.push(d); drawLive(); },
+      onDart: d => { if (state.darts.length >= 3) { state.visits.push(state.darts); state.darts = []; } state.darts.push(d); lastDarts = state.darts; drawLive(); const tw = document.querySelector('#topcard .topwrap'); if (tw) tw.innerHTML = topViewHtml(lastDarts, 380); },
       onTakeout: () => { if (state.darts.length) state.visits.push(state.darts); state.darts = []; state.takeouts++; drawLive(); },
     });
     board.connect();
@@ -91,12 +94,56 @@ export async function render(main) {
   };
   drawCloud();
   drawCaller();
+  drawTop();
   $('#fa').onsubmit = e => { e.preventDefault(); saveBoardSettings(readForm()); toast('Gespeichert'); connect(); };
   $('#fa').onchange = e => { if (e.target.type === 'checkbox') saveBoardSettings(readForm()); };
   $('#disc').onclick = () => { if (board) board.disconnect(); board = null; };
   drawLive();
   connect();
   return () => board && board.disconnect();
+}
+
+// Draufsicht: Kameras kalibrieren
+function drawTop() {
+  const el = $('#topcard'); if (!el) return;
+  const cal = getCalibration();
+  el.innerHTML = `<h2>Draufsicht aus den Kameras</h2>
+    <p class="muted" style="margin-top:0">Die Seite rechnet die Kamerabilder so um, als schaue man frontal aufs Board, und legt sie übereinander. Dafür einmal pro Kamera 4 Punkte am äußeren Doppelring anklicken. Danach gibt es im Spiel im Bild-in-Bild die Quelle „Draufsicht“.</p>
+    <div class="grid c2" style="align-items:start">
+      <div class="topwrap">${topViewHtml(lastDarts, 380)}</div>
+      <div><ul class="list">${[0, 1, 2].map(i => `<li><span>Kamera ${i + 1}</span><span class="spacer"></span>${cal[i] ? '<span class="badge green">kalibriert</span>' : '<span class="badge">nicht kalibriert</span>'}
+        <button class="btn small ${cal[i] ? '' : 'primary'}" data-cal="${i}">${cal[i] ? 'Neu' : 'Kalibrieren'}</button>${cal[i] ? `<button class="btn small ghost" data-uncal="${i}" title="Kalibrierung entfernen">✕</button>` : ''}</li>`).join('')}</ul>
+        <p class="muted"><small>Tipp: Erst wenn alle drei Kameras kalibriert sind, wird die Draufsicht gleichmäßig. Ändert sich die Kameraposition, einfach neu kalibrieren.</small></p></div></div>`;
+  el.querySelectorAll('[data-cal]').forEach(b => b.onclick = () => calibrate(+b.dataset.cal));
+  el.querySelectorAll('[data-uncal]').forEach(b => b.onclick = () => { clearCalibration(+b.dataset.uncal); drawTop(); });
+}
+let lastDarts = [];
+function calibrate(cam) {
+  const pts = [];
+  const [a, b] = camUrls(cam);
+  openModal(`<h2>Kamera ${cam + 1} kalibrieren</h2>
+    <p id="calhint" style="font-size:1.1rem"></p>
+    <div class="calwrap"><img id="calimg" src="${a}" data-alt="${b}" alt="Kamera ${cam + 1}"><div id="calmarks"></div></div>
+    <p class="muted" id="calerr"></p>
+    <div class="row" style="margin-top:10px"><button class="btn" id="calundo">Letzten Punkt zurück</button><span class="spacer"></span><button class="btn ghost" data-close>Abbrechen</button></div>`,
+  (box, close) => {
+    const img = $('#calimg', box);
+    const hint = () => { $('#calhint', box).innerHTML = pts.length < 4 ? `Punkt ${pts.length + 1} von 4: Klicke auf die <b>Außenkante des Doppelrings ${CAL_TARGETS[pts.length].label}</b>.` : 'Fertig – wird gespeichert …'; };
+    const marks = () => { $('#calmarks', box).innerHTML = pts.map((p, i) => `<span class="calmark" style="left:${p[0] / img.naturalWidth * 100}%;top:${p[1] / img.naturalHeight * 100}%">${i + 1}</span>`).join(''); };
+    img.onerror = () => { if (img.dataset.alt) { img.src = img.dataset.alt; img.dataset.alt = ''; } else $('#calerr', box).textContent = 'Kamera nicht erreichbar. Läuft der Board Manager, und ist die IP richtig? (Bei Heimnetz-IP „Unsicherer Inhalt: Zulassen“.)'; };
+    img.onclick = e => {
+      if (pts.length >= 4 || !img.naturalWidth) return;
+      const r = img.getBoundingClientRect();
+      pts.push([(e.clientX - r.left) / r.width * img.naturalWidth, (e.clientY - r.top) / r.height * img.naturalHeight]);
+      marks(); hint();
+      if (pts.length === 4) {
+        try { homography(pts, CAL_TARGETS.map(t => [t.x, t.y])); saveCalibration(cam, { pts, w: img.naturalWidth, h: img.naturalHeight }); toast(`Kamera ${cam + 1} kalibriert`); close(); drawTop(); }
+        catch (err) { $('#calerr', box).textContent = err.message; pts.length = 0; marks(); hint(); }
+      }
+    };
+    $('#calundo', box).onclick = () => { pts.pop(); marks(); hint(); };
+    hint();
+  });
 }
 
 // Ansager-Einstellungen

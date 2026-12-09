@@ -12,6 +12,9 @@ export const CONFIG = {
   // Öffentlicher VAPID-Schlüssel für Push-Nachrichten (im Admin-Bereich erzeugen, siehe README)
   vapidPublicKey: '',
 
+  // KI-Bildprüfung mit Claude einschalten (braucht die Edge Function "referee" + ANTHROPIC_API_KEY, siehe README)
+  aiReferee: false,
+
   siteName: 'Oche Arena',   // Name der Seite (oben links und im Browser-Tab)
   pointsWin: 2,             // Tabellenpunkte für einen Sieg
   pointsLoss: 0,

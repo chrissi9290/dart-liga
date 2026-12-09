@@ -90,7 +90,7 @@ export class AutodartsBoard {
     if (throws.length < this.seen) { this.takeout(); }
     for (let i = this.seen; i < throws.length; i++) {
       const dart = parseThrow(throws[i]);
-      if (dart) this.onDart(dart);
+      if (dart) { dart.t = Date.now(); this.onDart(dart); }
     }
     this.seen = throws.length;
     const ev = String(d.event || '').toLowerCase();

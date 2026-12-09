@@ -22,6 +22,8 @@ Webseite für Online-Dart mit **Autodarts**: Ligen über 3 Monate, Tagesturniere
 - **Trainingsplan nach Schwäche**: wertet Checkout-Quote, Doppel-Trefferquoten je Doppel, Scoring und Trainingswerte aus und stellt einen persönlichen Plan zusammen (neue Übung „Doppel-Fokus“).
 - **Wochen-Challenge**: jede Kalenderwoche eine Übung für alle mit gleichen Zufallszahlen und eigener Bestenliste.
 - **Autodarts-Cloud-Brücke**: Für Autodarts-Versionen ohne lokale Schnittstelle. Ein Tampermonkey-Skript auf play.autodarts.io liest die erkannten Darts mit und schickt sie über Supabase Realtime an Oche Arena (Board-Check → Verbindungsart „Cloud-Brücke“). Vorlage: [`tools/oche-arena-bridge.user.js`](tools/oche-arena-bridge.user.js); das fertig ausgefüllte Skript kopiert man im Board-Check.
+- **Draufsicht aus 3 Kameras**: Im Board-Check pro Kamera 4 Punkte am Doppelring anklicken; die Seite entzerrt die Bilder (Homographie) und legt sie zu einer frontalen Ansicht mit eingezeichneten Treffern übereinander. Im Spiel als Quelle „Draufsicht“ im Bild-in-Bild.
+- **KI-Schiedsrichter**: Prüft jede Aufnahme automatisch (Dart am Draht mit Nachbarfeld, doppelte Erkennung, unplausibel schnelle Erkennung, nicht erkannte Darts, viele Korrekturen). Optional KI-Bildprüfung mit Claude: Kamerabild + gemeldete Darts → Urteil (siehe unten).
 - **Board-Check**: Eigene Seite, auf der man vor dem Spiel prüft, ob Autodarts verbunden ist und Darts und Takeout erkannt werden. Die Spielen-Seite zeigt den Status ebenfalls an.
 - **Spielen mit Autodarts**: X01 (301/501/701, Double-, Single- oder Master-Out, First to X Legs). Die Darts kommen direkt vom Autodarts Board Manager. Online spielt jeder an seinem eigenen Board, der Gegner sieht den Spielstand live. Dazu gibt es Checkout-Vorschläge, ein Tastenfeld zum Korrigieren, Rückgängig und eine Sprachansage.
 - **Training**: Around the Clock, Bob's 27, Checkout-Training, Scoring (T20), Shanghai und 121-Challenge – alles mit Autodarts. Dazu ein automatisches **Tagestraining** (mehrere Übungen nacheinander mit Auswertung), ein **Computer-Gegner** in 9 Stärken (Ø 30 bis 110, die Würfe werden auf einer echten Scheibengeometrie simuliert), **Online-Duelle** (beide spielen dieselbe Übung live gegeneinander), persönliche Rekorde und Bestenlisten.
@@ -65,6 +67,13 @@ Ohne diesen Schritt gibt es die Glocke und Hinweise, solange die Seite offen ist
 3. **Secrets setzen** (*Edge Functions → Secrets*): `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (z. B. `mailto:deine@email.de`), `SITE_URL` (`https://chrissi9290.github.io/dart-liga/`). Für E-Mails zusätzlich `RESEND_API_KEY` und `MAIL_FROM` (kostenloses Konto bei resend.com; ohne eigene Domain gehen Test-Mails nur an die eigene Adresse).
 4. **Webhook:** *Database → Webhooks → Create a new hook*: Tabelle `notifications`, Ereignis *Insert*, Typ *Supabase Edge Functions*, Funktion `notify`.
 5. Auf dem Handy die Seite öffnen, *Einstellungen → Push einschalten*. Auf dem iPhone vorher *Teilen → Zum Home-Bildschirm* und die Seite von dort öffnen.
+
+### KI-Bildprüfung einrichten (optional)
+1. Bei [console.anthropic.com](https://console.anthropic.com) einen API-Schlüssel anlegen (jede Prüfung kostet etwa 1–2 Cent).
+2. Supabase → *Edge Functions → Deploy a new function → Via Editor*, Name `referee`, Inhalt von [`supabase/functions/referee/index.ts`](supabase/functions/referee/index.ts), *Deploy*. „Verify JWT“ eingeschaltet lassen.
+3. Secret `ANTHROPIC_API_KEY` setzen.
+4. In `js/config.js` `aiReferee: true` setzen.
+Für das Bild braucht es eine Kamera, deren Bild der Browser lesen darf: geteilte Webcam/Handy oder die Kamera des Gegners im Online-Spiel. Ob die Autodarts-Kameras direkt gehen, hängt vom Board Manager ab.
 
 ### 3. Dich zum Admin machen
 Registriere dich auf der Seite. Danach in Supabase im **SQL Editor** einmal ausführen (E-Mail anpassen):

@@ -213,10 +213,10 @@ export async function advanceKO(m) {
 }
 
 /* ---------------- Ergebnis eintragen ---------------- */
-export async function recordResult(match, legs1, legs2, statRows = []) {
+export async function recordResult(match, legs1, legs2, statRows = [], extra = {}) {
   if (legs1 === legs2) throw new Error('Unentschieden ist nicht möglich');
   const winner = legs1 > legs2 ? match.p1 : match.p2;
-  const upd = await db.update('matches', match.id, { status: 'done', legs1, legs2, winner, finished_at: new Date().toISOString() });
+  const upd = await db.update('matches', match.id, { status: 'done', legs1, legs2, winner, finished_at: new Date().toISOString(), pending_result: null, ...extra });
   if (statRows.length) await db.insert('player_stats', statRows.map(r => ({ ...r, match_id: match.id })));
   await advanceKO(upd);
   return upd;

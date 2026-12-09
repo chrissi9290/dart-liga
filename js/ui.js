@@ -63,7 +63,7 @@ export function matchCard(m, extra = '') {
     <div class="p ${w1 ? 'win' : ''}">${esc(pname(m.p1))}</div>
     <div class="score">${score}</div>
     <div class="p r ${w2 ? 'win' : ''}">${esc(pname(m.p2))}</div>
-    <div class="meta">${badge(m.status)} ${when ? `<span>${esc(when)}</span>` : ''} ${cd} ${extra}</div>
+    <div class="meta">${badge(m.status)}${m.pending_result ? ' <span class="badge gold">Ergebnis wartet auf Bestätigung</span>' : ''}${m.appeal?.status === 'open' ? ' <span class="badge red">Einspruch</span>' : ''}${m.decision && m.status === 'done' ? ' <span class="badge">kampflos</span>' : ''} ${when ? `<span>${esc(when)}</span>` : ''} ${cd} ${extra}</div>
   </a>`;
 }
 

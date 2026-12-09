@@ -6,7 +6,7 @@ let sb = null;
 export const getSupabase = () => sb;
 
 const TABLES = ['profiles', 'seasons', 'season_members', 'leagues', 'league_members', 'tournaments', 'tournament_members',
-  'matches', 'proposals', 'messages', 'player_stats'];
+  'matches', 'proposals', 'messages', 'player_stats', 'training_results', 'training_duels'];
 
 /* ---------------- lokales Backend ---------------- */
 const LS = 'dartliga:';

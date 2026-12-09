@@ -115,21 +115,28 @@ const DOUBLES = [20, 16, 18, 12, 10, 8, 14, 6, 4, 2, 19, 17, 15, 13, 11, 9, 7, 5
 const FINISHERS = { double: DOUBLES, master: DOUBLES.concat(ALL.filter(d => d.m === 3)), single: ALL };
 
 // genau einen "Stelldart" mit Wert n finden (Singles bevorzugt)
-function setup(n) {
+function setup(n, allowDouble = true) {
   if (n >= 1 && n <= 20) return { s: n, m: 1 };
   if (n === 25) return { s: 25, m: 1 };
   if (n % 3 === 0 && n <= 60 && n > 0) return { s: n / 3, m: 3 };
   if (n === 50) return { s: 25, m: 2 };
-  if (n % 2 === 0 && n <= 40 && n > 0) return { s: n / 2, m: 2 };
+  if (allowDouble && n % 2 === 0 && n <= 40 && n > 0) return { s: n / 2, m: 2 };
   return null;
 }
 const coCache = {};
 export function checkout(rest, dartsLeft = 3, out = 'double') {
+  const r = checkoutDarts(rest, dartsLeft, out);
+  return r ? r.map(dartLabel).join(' ') : null;
+}
+export function checkoutDarts(rest, dartsLeft = 3, out = 'double') {
   const key = `${rest}|${dartsLeft}|${out}`;
   if (key in coCache) return coCache[key];
   const fin = FINISHERS[out] || DOUBLES;
   const one = r => fin.find(d => dartValue(d) === r);
-  const two = r => { for (const f of fin) { const a = setup(r - dartValue(f)); if (a) return [a, f]; } return null; };
+  const two = r => {
+    for (const allowD of [false, true]) for (const f of fin) { const a = setup(r - dartValue(f), allowD); if (a) return [a, f]; }
+    return null;
+  };
   let res = null;
   if (rest > 0 && rest <= 180) {
     const o = one(rest);
@@ -139,8 +146,8 @@ export function checkout(rest, dartsLeft = 3, out = 'double') {
       for (const a of ALL) { const t = two(rest - dartValue(a)); if (t) { res = [a, ...t]; break; } }
     }
   }
-  coCache[key] = res ? res.map(dartLabel).join(' ') : null;
-  return coCache[key];
+  coCache[key] = res;
+  return res;
 }
 
 /* ---------- Statistik ---------- */

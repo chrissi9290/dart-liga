@@ -59,13 +59,13 @@ export function sideBySide(st, names, { caption = '', extra = [] } = {}) {
   const legVisits = p => st.visits.filter(v => v.leg === st.legNo && v.p === p);
   const panel = i => {
     const rest = i === activeP ? cr.rest : st.rest[i];
-    const co = st.winner == null ? checkout(rest, i === activeP ? cr.dartsLeft : 3, st.cfg.out) : null;
+    const co = st.winner == null && !(i === activeP && cr.pending) ? checkout(rest, i === activeP ? cr.dartsLeft : 3, st.cfg.out) : null;
     const lv = legVisits(i).filter(v => v.done).slice(-3).reverse();
     const darts = legVisits(i).reduce((s, v) => s + (v.darts ? v.darts.length : 3), 0);
     return `<div class="dp ${i === activeP ? 'on' : ''} ${st.winner === i ? 'won' : ''}">
       <div class="dp-top"><span class="dp-name">${esc(names[i])}</span>${st.starter === i && st.winner == null ? '<i class="tv-start" title="hat das Leg begonnen"></i>' : ''}<span class="spacer"></span><span class="dp-legs" title="gewonnene Legs">${st.legsWon[i]}</span></div>
       <div class="dp-rest">${st.winner === i ? '🏆' : rest}</div>
-      <div class="dp-co">${co ? esc(co) : '&nbsp;'}</div>
+      <div class="dp-co">${i === activeP && cr.pending ? '<span class="pull">Darts ziehen …</span>' : co ? esc(co) : '&nbsp;'}</div>
       <div class="dp-stats"><span>Ø <b>${num(stats[i].avg)}</b></span><span>Darts <b>${darts}</b></span>${extra[i] ? `<span>${extra[i]}</span>` : ''}</div>
       <div class="dp-last">${lv.map(v => `<span>${v.bust ? 'Bust' : v.total}</span>`).join('') || '<span class="muted">–</span>'}</div>
     </div>`;

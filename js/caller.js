@@ -63,7 +63,7 @@ export function callVisit(before, after, names, action = {}) {
   else say(v.total === 0 ? 'No score!' : words(v.total));
   // "… you require 81"
   if (c.require !== false) {
-    const next = after.current, rest = after.rest[next];
+    const next = after.pendingNext ? 1 - after.current : after.current, rest = after.rest[next];
     if (rest <= 170 && rest > 1 && ![169, 168, 166, 165, 163, 162, 159].includes(rest)) {
       setTimeout(() => say(`${names[next]}, you require ${words(rest)}.`), 1600);
     }

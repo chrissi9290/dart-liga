@@ -5,8 +5,10 @@
 export const IMPOSSIBLE_VISITS = new Set([163, 166, 169, 172, 173, 175, 176, 178, 179]);
 const BOGEY_FINISH = new Set([159, 162, 163, 165, 166, 168, 169]);
 
-export function newGame({ start = 501, legsToWin = 3, out = 'double', players, firstStarter = 0 }) {
-  return { cfg: { start, legsToWin, out, firstStarter }, players, log: [] };
+// waitTakeout: Nach einer vollen Aufnahme bleibt der Spieler am Wurf, bis die Darts gezogen sind
+// (Takeout von Autodarts oder Knopf „Weiter“). So kann er vorher noch korrigieren.
+export function newGame({ start = 501, legsToWin = 3, out = 'double', players, firstStarter = 0, waitTakeout = true }) {
+  return { cfg: { start, legsToWin, out, firstStarter, waitTakeout }, players, log: [] };
 }
 
 export const dartValue = d => d.s === 25 ? (d.m === 2 ? 50 : 25) : d.s * d.m;
@@ -52,8 +54,15 @@ function finishLeg(st, p) {
   st.rest = [st.cfg.start, st.cfg.start];
 }
 
+function endTurn(st, p) {
+  if (st.cfg.waitTakeout) st.pendingNext = true; else st.current = 1 - p;
+}
 function applyAction(st, a, idx = -1) {
   if (st.winner != null) return;
+  if (a.t === 'next') { if (st.pendingNext) { st.pendingNext = false; st.current = 1 - st.current; } return; }
+  // Kommt ein neuer Dart/eine Summe, ohne dass gezogen wurde: Wechsel automatisch nachholen
+  if (st.pendingNext && (a.t === 'd' || a.t === 'v')) { st.pendingNext = false; st.current = 1 - st.current; }
+  if (st.pendingNext && a.t === 'skip') { st.pendingNext = false; st.current = 1 - st.current; return; }
   const p = st.current;
   if (a.t === 'd') {
     let v = openVisit(st);
@@ -62,11 +71,11 @@ function applyAction(st, a, idx = -1) {
     const sum = v.darts.reduce((s, d) => s + dartValue(d), 0);
     const remaining = v.before - sum;
     if (remaining < 0 || (st.cfg.out !== 'single' && remaining === 1) || (remaining === 0 && !isFinisher(a.d, st.cfg.out))) {
-      v.bust = true; v.total = 0; v.done = true; st.current = 1 - p;
+      v.bust = true; v.total = 0; v.done = true; endTurn(st, p);
     } else if (remaining === 0) {
       v.total = sum; v.done = true; v.finish = true; st.rest[p] = 0; finishLeg(st, p);
     } else if (v.darts.length >= 3) {
-      v.total = sum; v.done = true; st.rest[p] = remaining; st.current = 1 - p;
+      v.total = sum; v.done = true; st.rest[p] = remaining; endTurn(st, p);
     } else {
       v.total = sum;
     }
@@ -113,6 +122,10 @@ export function fixVisit(game, visitIndex, newDarts, by) {
 }
 
 export function currentRest(st) {
+  if (st.pendingNext) {
+    const v = st.visits[st.visits.length - 1];
+    return { p: st.current, rest: st.rest[st.current], darts: v?.darts || [], dartsLeft: 0, pending: true };
+  }
   const v = openVisit(st);
   if (v) return { p: v.p, rest: v.before - v.total, darts: v.darts, dartsLeft: 3 - v.darts.length };
   return { p: st.current, rest: st.rest[st.current], darts: [], dartsLeft: 3 };

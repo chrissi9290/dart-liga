@@ -11,6 +11,7 @@ import { padHtml, bindPad } from '../pad.js';
 import { newGame, replay, validateAction, currentRest, computeStats, dartLabel, dartValue, fixVisit } from '../x01.js';
 import { AutodartsBoard, getBoardSettings } from '../autodarts.js';
 import { recordResult, legsToWinFor } from '../competition.js';
+import { checkinInfo } from '../fairplay.js';
 import { gameModeFields, readGameMode } from './leagues.js';
 import { boardStatusWidget } from './board.js';
 import { encOpts } from './local.js';
@@ -77,6 +78,9 @@ export async function renderGame(main, id, opts = {}) {
   const parent = m.league_id ? await db.get('leagues', m.league_id) : m.tournament_id ? await db.get('tournaments', m.tournament_id) : null;
   const me = auth.user?.id;
   const isPlayer = me && (m.p1 === me || m.p2 === me);
+  // Wer das Spiel zum Termin öffnet, gilt als eingecheckt
+  { const ci = checkinInfo(m), f = m.p1 === me ? 'checkin1' : 'checkin2';
+    if (isPlayer && ci?.phase === 'open' && !m[f]) m = await db.update('matches', id, { [f]: new Date().toISOString() }).catch(() => m); }
   const isOrga = auth.isAdmin || (me && m.created_by === me);
   let game = m.live_state || null;
   let mod = 1, manual = false;
@@ -205,7 +209,7 @@ export async function renderGame(main, id, opts = {}) {
       finished = true; game.forfeit = loser; delete game.pendingFix;
       await db.update('matches', id, { live_state: game });
       const cur = await db.get('matches', id);
-      await recordResult(cur, loser === m.p1 ? 0 : L, loser === m.p1 ? L : 0, []);
+      await recordResult(cur, loser === m.p1 ? 0 : L, loser === m.p1 ? L : 0, [], cur.kind === 'friendly' ? {} : { decision: { type: 'forfeit', against: loser, at: new Date().toISOString() } });
       m = await db.get('matches', id);
       toast(`Spiel abgebrochen – ${pname(winner)} gewinnt ${L} : 0`);
       draw();

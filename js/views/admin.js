@@ -4,6 +4,8 @@ import { esc, $, $$, toast, fail, isoDate, fmtDate, fmtDateLong, badge, autoRefr
 import { gameModeFields, readGameMode } from './leagues.js';
 import { createDialog as createTournamentDialog } from './tournaments.js';
 import { CONFIG } from '../config.js';
+import { reviewQueue } from '../fairplay.js';
+import { pname } from '../store.js';
 
 export async function render(main) {
   if (!auth.isAdmin) {
@@ -17,8 +19,15 @@ export async function render(main) {
     const openS = seasons.filter(x => x.status !== 'done').sort((a, b) => a.start_date.localeCompare(b.start_date));
     const openT = ts.filter(x => x.status !== 'done').sort((a, b) => a.date.localeCompare(b.date));
     const plist = (await db.list('profiles')).sort((a, b) => a.name.localeCompare(b.name));
+    const queue = reviewQueue(await db.list('matches'));
+    const QK = { appeal: ['Einspruch', 'red'], dispute: ['Widerspruch', 'red'], pending: ['unbestätigt', 'gold'], noshow: ['keiner da', ''] };
 
     main.innerHTML = `<div class="pagehead"><h1>Admin</h1><button class="btn primary" id="newt">+ Neues Turnier</button></div>
+    <div class="card"><h2>Zu prüfen ${queue.length ? `<span class="badge red">${queue.length}</span>` : ''}</h2>
+      ${queue.length ? `<ul class="list">${queue.map(q => `<li><span class="badge ${QK[q.kind][1]}">${QK[q.kind][0]}</span>
+        <div><a href="#/spiel/${q.m.id}"><b>${esc(pname(q.m.p1))} – ${esc(pname(q.m.p2))}</b></a><br><small class="muted">${esc(q.text)}</small></div>
+        <span class="spacer"></span><a class="btn small" href="#/spiel/${q.m.id}">Prüfen</a></li>`).join('')}</ul>`
+        : '<div class="empty">Nichts offen. Einsprüche, strittige oder unbestätigte Ergebnisse und verpasste Termine erscheinen hier.</div>'}</div>
     <div class="grid c2">
       <div class="card"><h2>Neue Liga-Saison</h2>
         <p class="muted">Spieler melden sich selbst an. Beim Start verteilt die Seite alle zufällig auf Ligen mit höchstens <b>8 Spielern</b> – jeder gegen jeden mit Hin- und Rückspiel.</p>
@@ -101,5 +110,5 @@ export async function render(main) {
     });
   };
   await draw();
-  return autoRefresh(['seasons', 'season_members', 'tournaments', 'tournament_members', 'profiles'], draw);
+  return autoRefresh(['seasons', 'season_members', 'tournaments', 'tournament_members', 'profiles', 'matches'], draw);
 }

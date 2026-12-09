@@ -20,6 +20,7 @@ import * as inbox from './views/inbox.js';
 import * as hof from './views/halloffame.js';
 import * as ticker from './views/ticker.js';
 import { registerSW, startNotifications, onNotifyChange, unreadCount } from './notify.js';
+import { sweepNoShows } from './fairplay.js';
 
 const routes = [
   [/^\/?$/, home.render, 'home'],
@@ -96,6 +97,8 @@ async function start() {
   if (!isOnline) $('#modebanner').innerHTML = `<div class="banner">Demo-Modus: Daten werden nur in diesem Browser gespeichert. Für echte Online-Ligen Supabase einrichten (siehe README).</div>`;
   try { await initStore(); } catch (e) { fail(e); }
   renderUserbox(); updateBell(); startNotifications();
+  setTimeout(() => sweepNoShows().catch(() => {}), 3000);
+  setInterval(() => sweepNoShows().catch(() => {}), 60000);
   registerSW();
   onNotifyChange(updateBell);
   auth.onChange(() => { renderUserbox(); updateBell(); startNotifications(); route(); });

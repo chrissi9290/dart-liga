@@ -1,7 +1,7 @@
 // Live-Ticker: alle laufenden Spiele, ideal auf einem Fernseher (TV-Modus)
 import { db, pname } from '../store.js';
 import { esc, $, query, fmtTime } from '../ui.js';
-import { replay, currentRest, checkout, computeStats, dartLabel } from '../x01.js';
+import { replay, currentRest, checkout, computeStats, dartLabel, modeLabel, progressLabel } from '../x01.js';
 import { flash } from '../scoreboard.js';
 
 export async function render(main, tid) {
@@ -41,10 +41,10 @@ export async function render(main, tid) {
         const on = st.winner == null && cr.p === i;
         const rest = on ? cr.rest : st.rest[i];
         const last = [...st.visits].reverse().find(v => v.p === i && v.done);
-        return `<div class="tk-row ${on ? 'on' : ''}"><span class="tk-name">${on ? '▶ ' : ''}${esc(names[i])}</span><span class="tk-avg">Ø ${stats[i].avg.toFixed(1).replace('.', ',')}${last ? ` · ${last.bust ? 'Bust' : last.total}` : ''}</span><span class="tk-legs">${st.legsWon[i]}</span><span class="tk-rest">${rest}</span></div>`;
+        return `<div class="tk-row ${on ? 'on' : ''}"><span class="tk-name">${on ? '▶ ' : ''}${esc(names[i])}</span><span class="tk-avg">Ø ${stats[i].avg.toFixed(1).replace('.', ',')}${last ? ` · ${last.bust ? 'Bust' : last.total}` : ''}</span><span class="tk-legs">${st.cfg.setsToWin ? `${st.setsWon[i]}<small>S</small> ${st.setLegs[i]}` : st.legsWon[i]}</span><span class="tk-rest">${rest}</span></div>`;
       };
       const co = st.winner == null ? checkout(cr.rest, cr.dartsLeft, st.cfg.out) : null;
-      return `<a class="tk" href="#/live/${m.id}"><div class="tk-head"><span>${esc(where(m))}</span><span>First to ${st.cfg.legsToWin} · Leg ${st.legNo + 1}</span></div>
+      return `<a class="tk" href="#/live/${m.id}"><div class="tk-head"><span>${esc(where(m))}</span><span>${modeLabel(st.cfg)} · ${progressLabel(st)}</span></div>
         ${row(0)}${row(1)}<div class="tk-foot">${cr.darts.length ? cr.darts.map(dartLabel).join(' · ') : '&nbsp;'}${co ? `<b>${esc(co)}</b>` : ''}</div></a>`;
     };
 

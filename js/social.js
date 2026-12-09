@@ -19,7 +19,7 @@ export async function loadFriends() {
 export function findByName(name) {
   const n = String(name || '').trim().toLowerCase();
   if (!n) return null;
-  return [...players.values()].find(p => p.name.trim().toLowerCase() === n) || null;
+  return [...players.values()].find(p => !p.is_team && p.name.trim().toLowerCase() === n) || null;
 }
 
 // Auswahl: Freunde als Liste, alle anderen nur über den genauen Namen

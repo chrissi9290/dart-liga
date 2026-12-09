@@ -1,11 +1,16 @@
 import { auth, isOnline, resetLocalData, db } from '../store.js';
+import { isActiveBan } from '../sanctions.js';
 import { CONFIG } from '../config.js';
 import { enablePush, disablePush, hasPushSubscription, pushSupported } from '../notify.js';
-import { esc, $, toast, fail, confirmBox, needLogin } from '../ui.js';
+import { esc, $, toast, fail, confirmBox, needLogin, fmtDate } from '../ui.js';
 
 export async function render(main) {
   if (needLogin(main)) return;
+  const mySanctions = (await db.list('sanctions', { player_id: auth.user.id }).catch(() => [])).filter(x => !x.lifted_at).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   main.innerHTML = `<h1>Einstellungen</h1>
+  ${mySanctions.length ? `<div class="card"><h2>Fair Play</h2><ul class="list">${mySanctions.map(x => `<li><span class="badge ${x.type === 'ban' ? 'red' : 'gold'}">${x.type === 'ban' ? (isActiveBan(x) ? 'Sperre' : 'Sperre (abgelaufen)') : 'Verwarnung'}</span>
+    <div>${esc(x.reason || '–')}<br><small class="muted">${fmtDate(x.created_at)}${x.type === 'ban' ? ` · ${x.until ? `bis ${fmtDate(x.until)}` : 'unbefristet'}` : ''}</small></div></li>`).join('')}</ul>
+    <p class="muted"><small>Bei Fragen wende dich an den Admin.</small></p></div>` : ''}
   <div class="grid c2">
     <div class="card"><h2>Profil</h2>
       <form id="fp" class="row"><input name="name" value="${esc(auth.user.name)}" maxlength="30" style="flex:1"><button class="btn">Speichern</button></form>

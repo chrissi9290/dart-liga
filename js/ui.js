@@ -75,9 +75,10 @@ export function needLogin(main) {
 }
 
 // Bei Datenänderungen (auch von anderen Spielern) neu zeichnen
-export function autoRefresh(tables, draw, wait = 300) {
+export function autoRefresh(tables, draw, wait = 300, opts = {}) {
   let t;
-  const fn = () => { clearTimeout(t); t = setTimeout(() => draw().catch(fail), wait); };
+  // Live-Würfe (nur live_state geändert) lösen kein Neuzeichnen aus – außer die Ansicht will das ausdrücklich
+  const fn = p => { if (p?.liveOnly && !opts.live) return; clearTimeout(t); t = setTimeout(() => draw().catch(fail), wait); };
   const unsubs = tables.map(tb => db.subscribe(tb, fn));
   return () => { clearTimeout(t); unsubs.forEach(u => u()); };
 }

@@ -2,7 +2,7 @@
 // Läuft nur in diesem Browser; wenn du selbst mitspielst, landet das Ergebnis in deinem Trainingsverlauf.
 import { db, auth, refreshPlayers } from '../store.js';
 import { esc, $, $$, toast, fail, confirmBox, num, needLogin } from '../ui.js';
-import { newGame, replay, validateAction, currentRest, computeStats, dartLabel, dartValue, fixVisit } from '../x01.js';
+import { newGame, replay, validateAction, currentRest, computeStats, dartLabel, dartValue, fixVisit, matchTarget, modeLabel, progressLabel } from '../x01.js';
 import { AutodartsBoard, getBoardSettings } from '../autodarts.js';
 import { LEVELS, PLACEMENT, botDartSigma } from '../bot.js';
 import { padHtml, bindPad } from '../pad.js';
@@ -26,7 +26,7 @@ export async function render(main, optStr) {
   if (placement) { o.start = 501; o.legs = PLACEMENT.legs; o.out = 'double'; o.p1 = ''; }
   const names = [o.p1 || auth.user.name, placement ? `Einstufungs-Bot (Ø ${PLACEMENT.avg})` : level ? `Computer (Level ${level})` : (o.p2 || 'Gast')];
   const meIdx = !o.p1 || o.p1 === auth.user.name ? 0 : -1;
-  const game = newGame({ start: +o.start || 501, legsToWin: +o.legs || 2, out: o.out || 'double', players: [{ id: 'a' }, { id: 'b' }],
+  const game = newGame({ start: +o.start || 501, legsToWin: +o.legs || 2, setsToWin: +o.sets || 0, out: o.out || 'double', players: [{ id: 'a' }, { id: 'b' }],
     firstStarter: o.first === '1' ? 1 : o.first === '0' ? 0 : (Math.random() < .5 ? 0 : 1) });
   let placementResult = null;
   let mod = 1, manual = false, board = null, bstate = ['off', 'nicht verbunden'], timer = null, saved = false, stopped = false, forfeit = null;
@@ -68,7 +68,7 @@ export async function render(main, optStr) {
     if (saved || meIdx < 0) return; saved = true;
     const s = computeStats(st)[meIdx];
     const won = forfeitIdx != null ? forfeitIdx !== meIdx : st.winner === meIdx;
-    const score = forfeitIdx != null ? (forfeitIdx === 0 ? `0:${game.cfg.legsToWin}` : `${game.cfg.legsToWin}:0`) : `${st.legsWon[0]}:${st.legsWon[1]}`;
+    const score = forfeitIdx != null ? (forfeitIdx === 0 ? `0:${matchTarget(game.cfg)}` : `${matchTarget(game.cfg)}:0`) : `${st.score[0]}:${st.score[1]}`;
     if (placement && forfeitIdx == null) {
       try {
         await db.update('profiles', auth.user.id, { placement_avg: +s.avg.toFixed(2), placement_at: new Date().toISOString() });
@@ -103,7 +103,7 @@ export async function render(main, optStr) {
       if (loser == null) return;
     }
     if (!await confirmBox(`Spiel abbrechen? ${names[loser]} gibt auf.`)) return;
-    if (!await confirmBox(`Letzte Bestätigung: ${names[1 - loser]} gewinnt ${game.cfg.legsToWin} : 0.`)) return;
+    if (!await confirmBox(`Letzte Bestätigung: ${names[1 - loser]} gewinnt ${matchTarget(game.cfg)} : 0.`)) return;
     forfeit = loser; clearTimeout(timer);
     finish(st, loser); draw(st);
   };
@@ -128,11 +128,11 @@ export async function render(main, optStr) {
       <div class="muted">${placement ? 'Einstufungsspiel: Best of 5 gegen einen Bot mit Ø 65 – dein Average bestimmt deine Liga' : level ? `Computer-Gegner mit Ø ca. ${L.avg}` : 'Lokales Spiel am selben Board'}</div></div>
       <div class="row"><span class="dot ${bstate[0] === 'connected' ? 'on' : bstate[0] === 'error' ? 'err' : ''}"></span><small>${esc(bstate[1])}</small>
       ${board ? '' : '<button class="btn small primary" id="bcon">Autodarts verbinden</button>'}</div></div>
-    ${done ? `<div class="hero" style="text-align:center"><h1>🏆 ${esc(names[winIdx])} gewinnt ${forfeit != null ? `${game.cfg.legsToWin} : 0` : `${st.legsWon[0]} : ${st.legsWon[1]}`}</h1>
+    ${done ? `<div class="hero" style="text-align:center"><h1>🏆 ${esc(names[winIdx])} gewinnt ${forfeit != null ? `${matchTarget(game.cfg)} : 0` : `${st.score[0]} : ${st.score[1]}`}</h1>
       ${forfeit != null ? `<p class="muted">${esc(names[forfeit])} hat aufgegeben.${placement ? ' Ohne fertiges Spiel gibt es keine Einstufung.' : ''}</p>` : ''}
       ${placementResult != null ? `<p style="font-size:1.3rem">Deine Einstufung: <b style="color:var(--gold)">Ø ${num(placementResult)}</b> – damit kannst du dich jetzt für eine Saison anmelden.</p>` : ''}
       <div class="row" style="justify-content:center"><button class="btn primary" id="again">Revanche</button><a class="btn" href="#/spielen">Zurück</a></div></div>` : ''}
-    ${sideBySide(st, names, { caption: `${game.cfg.start} · First to ${game.cfg.legsToWin} · Leg ${st.legNo + 1}` })}
+    ${sideBySide(st, names, { caption: `${game.cfg.start} · ${modeLabel(game.cfg)} · ${progressLabel(st)}` })}
     ${!done ? `<div class="visit big">${[0, 1, 2].map(i => `<div class="d ${cr.darts[i] ? 'filled' : ''}">${cr.darts[i] ? dartLabel(cr.darts[i]) : ''}</div>`).join('')}<div class="sum">${cr.darts.reduce((a, d) => a + dartValue(d), 0) || ''}</div></div>
       ${cr.pending && !isBotTurn(st) ? `<div class="pull-banner"><span><b>${esc(names[cr.p])}</b>: Darts ziehen – vorher kannst du noch korrigieren.</span><button class="btn primary" id="weiter">Weiter ➜</button></div>`
         : `<p style="text-align:center;margin:0 0 8px">${isBotTurn(st) ? '🤖 Der Computer wirft …' : `<b>${esc(names[cr.p])}</b> ist am Wurf`}</p>`}

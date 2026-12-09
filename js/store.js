@@ -5,7 +5,7 @@ export const isOnline = !!(CONFIG.supabaseUrl && CONFIG.supabaseAnonKey);
 let sb = null;
 export const getSupabase = () => sb;
 
-const TABLES = ['profiles', 'seasons', 'season_members', 'leagues', 'league_members', 'tournaments', 'tournament_members',
+const TABLES = ['sanctions', 'profiles', 'seasons', 'season_members', 'leagues', 'league_members', 'tournaments', 'tournament_members',
   'matches', 'proposals', 'messages', 'player_stats', 'training_results', 'training_duels', 'friendships', 'ratings', 'notifications', 'push_subscriptions'];
 
 /* ---------------- lokales Backend ---------------- */
@@ -17,6 +17,7 @@ function lsRead(t) { try { return JSON.parse(localStorage.getItem(LS + t) || '[]
 function lsWrite(t, rows) { localStorage.setItem(LS + t, JSON.stringify(rows)); }
 function uid() { return (crypto.randomUUID ? crypto.randomUUID() : 'id-' + Date.now().toString(36) + Math.random().toString(36).slice(2)); }
 function emitLocal(table, payload, fromRemote = false) {
+  if (table === 'matches' && payload.eventType === 'UPDATE' && payload.old) payload.liveOnly = Object.keys(payload.new).every(k => k === 'live_state' || JSON.stringify(payload.new[k]) === JSON.stringify(payload.old[k]));
   (localListeners.get(table) || new Set()).forEach(cb => { try { cb(payload); } catch (e) { console.error(e); } });
   if (!fromRemote && bc) bc.postMessage({ table, payload });
 }
@@ -26,6 +27,7 @@ function matches(row, m) { return Object.entries(m).every(([k, v]) => row[k] ===
 
 const local = {
   async list(table, m = {}) { return lsRead(table).filter(r => matches(r, m)); },
+  async fresh(table) { return lsRead(table); },
   async get(table, id) { return lsRead(table).find(r => r.id === id) || null; },
   async insert(table, data) {
     const rows = lsRead(table);
@@ -37,8 +39,9 @@ const local = {
   async update(table, id, patch) {
     const rows = lsRead(table); const i = rows.findIndex(r => r.id === id);
     if (i < 0) throw new Error('Nicht gefunden');
+    const old = rows[i];
     rows[i] = { ...rows[i], ...patch }; lsWrite(table, rows);
-    emitLocal(table, { eventType: 'UPDATE', new: rows[i] });
+    emitLocal(table, { eventType: 'UPDATE', new: rows[i], old });
     return rows[i];
   },
   async remove(table, m) {
@@ -56,25 +59,102 @@ const local = {
 };
 
 /* ---------------- Supabase-Backend ---------------- */
+// Schnell: Häufig gebrauchte Tabellen werden einmal komplett geladen (seitenweise, auch über 1000 Zeilen)
+// und danach per Realtime aktuell gehalten. Pro Tabelle gibt es nur noch EINE Realtime-Verbindung.
 function check({ data, error }) { if (error) throw new Error(error.message); return data; }
+const CACHED = new Set(['profiles', 'seasons', 'season_members', 'leagues', 'league_members', 'tournaments', 'tournament_members',
+  'matches', 'proposals', 'player_stats', 'training_results', 'friendships', 'ratings', 'sanctions']);
+const cache = new Map();   // table -> { rows: Map, ready: Promise }
+const chans = new Map();   // table -> { ch, subs: Set }
+const PAGE = 1000;
+
+async function fetchAll(table, m = {}) {
+  const out = [];
+  for (let from = 0; ; from += PAGE) {
+    const rows = check(await sb.from(table).select('*').match(m).range(from, from + PAGE - 1));
+    out.push(...rows);
+    if (rows.length < PAGE) return out;
+  }
+}
+function ensureCache(table) {
+  let c = cache.get(table);
+  if (!c) {
+    c = { rows: new Map(), ready: null };
+    cache.set(table, c);
+    channel(table); // Änderungen ab jetzt mitschreiben
+    c.ready = fetchAll(table).then(rows => { rows.forEach(r => { if (!c.rows.has(r.id)) c.rows.set(r.id, r); }); return c; })
+      .catch(e => { cache.delete(table); throw e; });
+  }
+  return c.ready;
+}
+const LIVE_KEYS = new Set(['live_state', 'updated_at']);
+function applyChange(table, p) {
+  const c = cache.get(table);
+  if (p.eventType === 'DELETE') { c?.rows.delete(p.old?.id); return; }
+  const row = p.new; if (!row?.id) return;
+  if (table === 'matches' && p.eventType === 'UPDATE') {
+    const old = c?.rows.get(row.id);
+    if (old) p.liveOnly = Object.keys(row).every(k => LIVE_KEYS.has(k) || JSON.stringify(row[k]) === JSON.stringify(old[k]));
+  }
+  c?.rows.set(row.id, { ...(c.rows.get(row.id) || {}), ...row });
+}
+function channel(table) {
+  let e = chans.get(table);
+  if (e) return e;
+  e = { subs: new Set(), ch: null };
+  chans.set(table, e);
+  e.ch = sb.channel(`rt-${table}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table }, p => {
+      applyChange(table, p);
+      e.subs.forEach(cb => { try { cb(p); } catch (err) { console.error(err); } });
+    })
+    .subscribe(status => {
+      // Verbindung war weg: Zwischenspeicher verwerfen, damit nichts veraltet angezeigt wird
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') invalidate(table);
+    });
+  return e;
+}
+function invalidate(table) {
+  if (!cache.has(table)) return;
+  cache.delete(table);
+  chans.get(table)?.subs.forEach(cb => { try { cb({ eventType: 'REFRESH' }); } catch { } });
+}
+// Nach längerer Pause (Handy gesperrt, Tab im Hintergrund) neu laden
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (isOnline && hiddenAt && Date.now() - hiddenAt > 60e3) [...cache.keys()].forEach(invalidate);
+});
+const filterRows = (rows, m) => { const e = Object.entries(m); return rows.filter(r => e.every(([k, v]) => r[k] === v)); };
+const remember = (table, row) => { const c = cache.get(table); if (c && row?.id) c.rows.set(row.id, row); return row; };
+
 const remote = {
-  async list(table, m = {}) { return check(await sb.from(table).select('*').match(m).limit(5000)); },
-  async get(table, id) { return check(await sb.from(table).select('*').eq('id', id).maybeSingle()); },
+  async list(table, m = {}) {
+    if (CACHED.has(table)) return filterRows([...(await ensureCache(table)).rows.values()], m);
+    return fetchAll(table, m);
+  },
+  async get(table, id) {
+    if (CACHED.has(table) && cache.has(table)) { const c = await ensureCache(table); if (c.rows.has(id)) return c.rows.get(id); }
+    return remember(table, check(await sb.from(table).select('*').eq('id', id).maybeSingle()));
+  },
   async insert(table, data) {
     const res = check(await sb.from(table).insert(data).select());
+    res.forEach(r => remember(table, r));
     return Array.isArray(data) ? res : res[0];
   },
-  async update(table, id, patch) { return check(await sb.from(table).update(patch).eq('id', id).select().single()); },
+  async update(table, id, patch) { return remember(table, check(await sb.from(table).update(patch).eq('id', id).select().single())); },
   async remove(table, m) {
     const crit = typeof m === 'string' ? { id: m } : m;
     check(await sb.from(table).delete().match(crit));
+    const c = cache.get(table); if (c) filterRows([...c.rows.values()], crit).forEach(r => c.rows.delete(r.id));
   },
   subscribe(table, cb) {
-    const ch = sb.channel(`rt-${table}-${Math.random().toString(36).slice(2)}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table }, p => cb(p))
-      .subscribe();
-    return () => sb.removeChannel(ch);
+    const e = channel(table);
+    e.subs.add(cb);
+    return () => e.subs.delete(cb);
   },
+  // für Datensicherung und Admin: an der Zwischenablage vorbei frisch laden
+  async fresh(table) { return fetchAll(table); },
 };
 
 export let db = local;

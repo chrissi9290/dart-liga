@@ -7,8 +7,24 @@ const BOGEY_FINISH = new Set([159, 162, 163, 165, 166, 168, 169]);
 
 // waitTakeout: Nach einer vollen Aufnahme bleibt der Spieler am Wurf, bis die Darts gezogen sind
 // (Takeout von Autodarts oder Knopf „Weiter“). So kann er vorher noch korrigieren.
-export function newGame({ start = 501, legsToWin = 3, out = 'double', players, firstStarter = 0, waitTakeout = true }) {
-  return { cfg: { start, legsToWin, out, firstStarter, waitTakeout }, players, log: [] };
+// setsToWin > 0: Satz-Modus wie bei der PDC – legsToWin gilt dann pro Satz.
+// teams: [[idA1, idA2], [idB1, idB2]] für Doppel – die Werfer einer Seite wechseln sich ab.
+export function newGame({ start = 501, legsToWin = 3, setsToWin = 0, out = 'double', players, firstStarter = 0, waitTakeout = true, teams = null }) {
+  const cfg = { start, legsToWin, out, firstStarter, waitTakeout };
+  if (setsToWin) cfg.setsToWin = setsToWin;
+  if (teams) cfg.teams = teams;
+  return { cfg, players, log: [] };
+}
+// Ziel und Beschriftung des Spiels
+export const matchTarget = cfg => cfg.setsToWin || cfg.legsToWin;
+export const modeLabel = cfg => cfg.setsToWin ? `First to ${cfg.setsToWin} Sets · ${cfg.legsToWin} Legs je Set` : `First to ${cfg.legsToWin}`;
+export function progressLabel(st) {
+  return st.cfg.setsToWin ? `Set ${st.setNo + 1} · Leg ${st.setLegs[0] + st.setLegs[1] + 1}` : `Leg ${st.legNo + 1}`;
+}
+// Wer wirft bei Seite p gerade (Doppel)? Sonst null.
+export function throwerOf(st, p) {
+  const t = st.cfg.teams?.[p]; if (!t?.length) return null;
+  return t[(st.sideVisits[p] + Math.floor(st.legNo / 2)) % t.length];
 }
 
 export const dartValue = d => d.s === 25 ? (d.m === 2 ? 50 : 25) : d.s * d.m;
@@ -34,7 +50,9 @@ export function replay(game) {
   const st = {
     cfg, players, legsWon: [0, 0], legNo: 0, starter: cfg.firstStarter || 0,
     current: cfg.firstStarter || 0, rest: [cfg.start, cfg.start], visits: [], legs: [], winner: null,
+    setsWon: [0, 0], setLegs: [0, 0], setNo: 0, setStarter: cfg.firstStarter || 0, sideVisits: [0, 0],
   };
+  Object.defineProperty(st, 'score', { get() { return this.cfg.setsToWin ? this.setsWon : this.legsWon; } });
   game.log.forEach((a, i) => applyAction(st, a, i));
   return st;
 }
@@ -46,13 +64,27 @@ function openVisit(st) {
 
 function finishLeg(st, p) {
   st.legsWon[p]++;
-  st.legs.push({ no: st.legNo, winner: p, starter: st.starter });
-  if (st.legsWon[p] >= st.cfg.legsToWin) { st.winner = p; return; }
+  st.legs.push({ no: st.legNo, winner: p, starter: st.starter, set: st.setNo });
+  st.sideVisits = [0, 0];
+  if (st.cfg.setsToWin) {
+    st.setLegs[p]++;
+    if (st.setLegs[p] >= st.cfg.legsToWin) {
+      st.setsWon[p]++;
+      if (st.setsWon[p] >= st.cfg.setsToWin) { st.winner = p; return; }
+      // neuer Satz: der andere Spieler beginnt den Satz
+      st.setNo++; st.setLegs = [0, 0];
+      st.setStarter = 1 - st.setStarter;
+      st.starter = st.setStarter;
+    } else st.starter = 1 - st.starter;
+  } else {
+    if (st.legsWon[p] >= st.cfg.legsToWin) { st.winner = p; return; }
+    st.starter = 1 - st.starter;
+  }
   st.legNo++;
-  st.starter = 1 - st.starter;
   st.current = st.starter;
   st.rest = [st.cfg.start, st.cfg.start];
 }
+function closeVisit(st, v) { if (v.p != null && st.winner == null && !v.finish) st.sideVisits[v.p]++; }
 
 function endTurn(st, p) {
   if (st.cfg.waitTakeout) st.pendingNext = true; else st.current = 1 - p;
@@ -66,29 +98,29 @@ function applyAction(st, a, idx = -1) {
   const p = st.current;
   if (a.t === 'd') {
     let v = openVisit(st);
-    if (!v) { v = { leg: st.legNo, p, before: st.rest[p], darts: [], total: 0, bust: false, done: false, finish: false, logIdx: [] }; st.visits.push(v); }
+    if (!v) { v = { leg: st.legNo, set: st.setNo, p, by: throwerOf(st, p), before: st.rest[p], darts: [], total: 0, bust: false, done: false, finish: false, logIdx: [] }; st.visits.push(v); }
     v.darts.push(a.d); v.logIdx.push(idx);
     const sum = v.darts.reduce((s, d) => s + dartValue(d), 0);
     const remaining = v.before - sum;
     if (remaining < 0 || (st.cfg.out !== 'single' && remaining === 1) || (remaining === 0 && !isFinisher(a.d, st.cfg.out))) {
-      v.bust = true; v.total = 0; v.done = true; endTurn(st, p);
+      v.bust = true; v.total = 0; v.done = true; closeVisit(st, v); endTurn(st, p);
     } else if (remaining === 0) {
       v.total = sum; v.done = true; v.finish = true; st.rest[p] = 0; finishLeg(st, p);
     } else if (v.darts.length >= 3) {
-      v.total = sum; v.done = true; st.rest[p] = remaining; endTurn(st, p);
+      v.total = sum; v.done = true; st.rest[p] = remaining; closeVisit(st, v); endTurn(st, p);
     } else {
       v.total = sum;
     }
   } else if (a.t === 'v') { // Aufnahme als Summe (Handeingabe)
     const before = st.rest[p];
     const remaining = before - a.total;
-    const v = { leg: st.legNo, p, before, darts: null, n: 3, total: a.total, bust: false, done: true, finish: false, logIdx: [idx] };
-    if (remaining < 0 || (st.cfg.out !== 'single' && remaining === 1)) { v.bust = true; v.total = 0; st.visits.push(v); st.current = 1 - p; }
+    const v = { leg: st.legNo, set: st.setNo, p, by: throwerOf(st, p), before, darts: null, n: 3, total: a.total, bust: false, done: true, finish: false, logIdx: [idx] };
+    if (remaining < 0 || (st.cfg.out !== 'single' && remaining === 1)) { v.bust = true; v.total = 0; st.visits.push(v); closeVisit(st, v); st.current = 1 - p; }
     else if (remaining === 0) { v.finish = true; v.n = a.n || 3; st.visits.push(v); st.rest[p] = 0; finishLeg(st, p); }
-    else { st.visits.push(v); st.rest[p] = remaining; st.current = 1 - p; }
+    else { st.visits.push(v); st.rest[p] = remaining; closeVisit(st, v); st.current = 1 - p; }
   } else if (a.t === 'skip') { // Rest der Aufnahme = Miss (z. B. nach Takeout)
     const v = openVisit(st);
-    if (v) { v.logIdx.push(idx); while (v.darts.length < 3) v.darts.push({ s: 0, m: 1 }); v.done = true; st.rest[p] = v.before - v.total; st.current = 1 - p; }
+    if (v) { v.logIdx.push(idx); while (v.darts.length < 3) v.darts.push({ s: 0, m: 1 }); v.done = true; st.rest[p] = v.before - v.total; closeVisit(st, v); st.current = 1 - p; }
   }
 }
 
@@ -179,7 +211,8 @@ export function checkoutDarts(rest, dartsLeft = 3, out = 'double') {
 /* ---------- Statistik ---------- */
 const singleDartOut = (r, out) => out === 'single' ? r <= 60 : (r === 50 || (r <= 40 && r % 2 === 0 && r > 0));
 
-export function computeStats(st) {
+// byPlayer: im Doppel die Werte eines einzelnen Werfers (Visits mit v.by === byPlayer)
+export function computeStats(st, byPlayer = null) {
   const out = st.cfg.out;
   const res = [0, 1].map(() => ({
     darts: 0, points: 0, f9points: 0, f9darts: 0, co_hit: 0, co_att: 0,
@@ -188,6 +221,7 @@ export function computeStats(st) {
   const legDarts = {}; // `${leg}|${p}` -> darts
   const visitNo = {};
   for (const v of st.visits) {
+    if (byPlayer && v.by !== byPlayer) continue;
     const r = res[v.p];
     const nd = v.darts ? v.darts.length : (v.finish ? v.n : 3);
     r.darts += nd; r.points += v.total;

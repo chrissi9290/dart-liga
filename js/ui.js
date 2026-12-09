@@ -80,3 +80,6 @@ export function autoRefresh(tables, draw, wait = 300) {
   const unsubs = tables.map(tb => db.subscribe(tb, fn));
   return () => { clearTimeout(t); unsubs.forEach(u => u()); };
 }
+
+// Parameter hinter ? im Hash, z. B. #/spielen?gegner=…
+export const query = () => new URLSearchParams((location.hash.split('?')[1]) || '');

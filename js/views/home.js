@@ -1,3 +1,4 @@
+import { CONFIG } from '../config.js';
 import { db, auth, isOnline, pname } from '../store.js';
 import { esc, matchCard, fmtDateLong, badge, autoRefresh } from '../ui.js';
 
@@ -20,11 +21,11 @@ async function draw_(main) {
 
   main.innerHTML = `
   <div class="hero">
-    <h1>${auth.user ? `Hallo ${esc(auth.user.name)} 🎯` : 'Willkommen bei der Dart-Liga 🎯'}</h1>
-    <p class="muted mb0">Ligen über 3 Monate, Tagesturniere mit Gruppen und KO-Runde, Online-Spiele mit Autodarts – alles an einem Ort.</p>
+    <h1>${auth.user ? `Hallo ${esc(auth.user.name)} 🎯` : `Willkommen in der ${esc(CONFIG.siteName)} 🎯`}</h1>
+    <p class="muted mb0">Ligen über drei Monate, Turniere an einem Tag, Training und Online-Spiele mit Autodarts – deine Bühne für Darts.</p>
     <div class="row" style="margin-top:14px">
       <a class="btn primary" href="#/spielen">Spiel starten</a>
-      <a class="btn" href="#/ligen">Ligen</a><a class="btn" href="#/turniere">Turniere</a><a class="btn" href="#/kalender">Kalender</a>
+      <a class="btn" href="#/training">Training</a><a class="btn" href="#/ligen">Ligen</a><a class="btn" href="#/turniere">Turniere</a>
       ${!auth.user ? '<a class="btn" href="#/login">Anmelden</a>' : ''}
     </div>
   </div>

@@ -1,5 +1,6 @@
 import { db, auth, pname, players } from '../store.js';
-import { esc, $, $$, num, fmtDate, matchCard, autoRefresh } from '../ui.js';
+import { esc, $, $$, num, fmtDate, matchCard, autoRefresh, fail } from '../ui.js';
+import { loadFriends, ratingSummary, ratingBadge, stars } from '../social.js';
 import { aggregate } from '../statsagg.js';
 
 const COLS = [
@@ -12,7 +13,10 @@ export async function render(main, pid) {
   const draw = async () => {
     const [rows, matches] = await Promise.all([db.list('player_stats'), db.list('matches')]);
     const done = matches.filter(m => m.status === 'done' && !m.bye);
-    if (pid) return drawPlayer(main, pid, rows, done);
+    if (pid) {
+      const [ratings, fr] = await Promise.all([db.list('ratings').catch(() => []), loadFriends()]);
+      return drawPlayer(main, pid, rows, done, ratings, fr);
+    }
 
     const agg = aggregate(rows).map(a => ({ ...a, name: pname(a.id), wins: done.filter(m => m.winner === a.id).length }));
     agg.sort((a, b) => {
@@ -34,7 +38,7 @@ export async function render(main, pid) {
   return autoRefresh(['player_stats', 'matches'], draw);
 }
 
-function drawPlayer(main, pid, rows, done) {
+function drawPlayer(main, pid, rows, done, ratings, fr) {
   const mine = rows.filter(r => r.player_id === pid);
   const a = aggregate(mine)[0];
   const myMatches = done.filter(m => m.p1 === pid || m.p2 === pid).sort((x, y) => new Date(y.finished_at || 0) - new Date(x.finished_at || 0));
@@ -47,7 +51,9 @@ function drawPlayer(main, pid, rows, done) {
   }).filter(p => p.v > 0).sort((x, y) => x.t - y.t);
 
   main.innerHTML = `<a href="#/statistik" class="muted">← Rangliste</a>
-    <div class="pagehead" style="margin-top:6px"><h1>${esc(pname(pid))}</h1></div>
+    <div class="pagehead" style="margin-top:6px"><div><h1>${esc(pname(pid))}</h1><div>${ratingBadge(ratingSummary(ratings, pid))}</div></div>
+      <div class="row">${friendButton(pid, fr)}</div></div>
+    ${(() => { const r = ratingSummary(ratings, pid); return r.n ? `<div class="card"><div class="row" style="gap:28px"><span>Fairness ${stars(r.fair)} <b>${num(r.fair, 1)}</b></span><span>Ordentlich gespielt ${stars(r.quality)} <b>${num(r.quality, 1)}</b></span></div></div>` : ''; })()}
     ${!a ? '<div class="empty">Noch keine Statistik vorhanden.</div>' : `
     <div class="grid c4">
       ${kpi(num(a.avg), '3-Dart-Average')}${kpi(num(a.f9avg), 'First-9-Average')}${kpi(a.co_att ? num(a.co_pct, 1) + ' %' : '–', `Checkout (${a.co_hit}/${a.co_att})`)}
@@ -55,6 +61,23 @@ function drawPlayer(main, pid, rows, done) {
     </div>
     <div class="card" style="margin-top:16px"><h2>Average-Verlauf</h2>${chart(series)}</div>`}
     <div class="card"><h2>Letzte Spiele</h2>${myMatches.slice(0, 15).map(m => matchCard(m)).join('') || '<div class="empty">Keine Spiele.</div>'}</div>`;
+  const fb = main.querySelector('[data-friend]');
+  if (fb) fb.onclick = async () => {
+    try {
+      const old = fr.rows.find(r => (r.requester === auth.user.id && r.addressee === pid) || (r.addressee === auth.user.id && r.requester === pid));
+      if (old) await db.remove('friendships', old.id);
+      await db.insert('friendships', { requester: auth.user.id, addressee: pid, status: 'pending' });
+      fb.outerHTML = '<span class="badge">Anfrage gesendet</span>';
+    } catch (e) { fail(e); }
+  };
+}
+
+function friendButton(pid, fr) {
+  const me = auth.user?.id;
+  if (!me || pid === me) return '';
+  if (fr.friends.includes(pid)) return `<span class="badge green">befreundet</span><a class="btn small primary" href="#/spielen?gegner=${pid}">Spielen</a>`;
+  if (fr.outgoing.some(r => r.addressee === pid)) return '<span class="badge">Anfrage gesendet</span>';
+  return `<button class="btn small primary" data-friend="${pid}">Als Freund hinzufügen</button>`;
 }
 
 function chart(pts) {

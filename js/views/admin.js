@@ -1,4 +1,4 @@
-import { db, auth } from '../store.js';
+import { db, auth, rpc, refreshPlayers } from '../store.js';
 import { esc, $, $$, toast, fail, isoDate, fmtDate, fmtDateLong, badge, autoRefresh, confirmBox } from '../ui.js';
 import { gameModeFields, readGameMode } from './leagues.js';
 import { createDialog as createTournamentDialog } from './tournaments.js';
@@ -43,9 +43,12 @@ export async function render(main) {
     </div>
 
     <div class="card"><h2>Spieler & Admins</h2>
+      <form id="fnewp" class="row" style="margin-bottom:12px"><input name="name" placeholder="Name eines neuen Spielers" maxlength="30" required style="flex:1;min-width:200px"><button class="btn primary">Spieler anlegen</button></form>
+      <p class="muted" style="margin-top:-4px"><small>Angelegte Spieler haben kein eigenes Login. Du kannst sie in Saisons und Turniere eintragen und ihre Ergebnisse eintragen.</small></p>
       <div class="tablewrap"><table><thead><tr><th>Spieler</th><th>Rolle</th><th></th></tr></thead><tbody>
-      ${plist.map(p => `<tr><td><a href="#/statistik/${p.id}">${esc(p.name)}</a></td><td>${p.is_admin ? '<span class="badge gold">Admin</span>' : '<span class="muted">Spieler</span>'}</td>
-        <td class="num">${p.id === auth.user.id ? '<small class="muted">du</small>' : `<button class="btn small" data-adm="${p.id}" data-v="${p.is_admin ? 0 : 1}">${p.is_admin ? 'Admin entziehen' : 'zum Admin machen'}</button>`}</td></tr>`).join('')}
+      ${plist.map(p => `<tr><td><a href="#/statistik/${p.id}">${esc(p.name)}</a></td><td>${p.is_admin ? '<span class="badge gold">Admin</span>' : p.managed ? '<span class="badge">ohne Login</span>' : '<span class="muted">Spieler</span>'}</td>
+        <td class="num">${p.id === auth.user.id ? '<small class="muted">du</small>' : `${p.managed ? '' : `<button class="btn small" data-adm="${p.id}" data-v="${p.is_admin ? 0 : 1}">${p.is_admin ? 'Admin entziehen' : 'zum Admin machen'}</button>`}
+          <button class="btn small danger" data-delp="${p.id}">Löschen</button>`}</td></tr>`).join('')}
       </tbody></table></div></div>`;
 
     $('#newt').onclick = createTournamentDialog;
@@ -58,6 +61,17 @@ export async function render(main) {
         toast('Saison angelegt – Spieler können sich jetzt anmelden'); location.hash = '#/ligen';
       } catch (err) { fail(err); }
     };
+    $('#fnewp').onsubmit = async e => {
+      e.preventDefault(); const name = e.target.name.value.trim();
+      if (plist.some(p => p.name.toLowerCase() === name.toLowerCase())) return toast('Diesen Namen gibt es schon', true);
+      try { await db.insert('profiles', { name, managed: true }); await refreshPlayers(); toast(`${name} angelegt`); } catch (err) { fail(err); }
+    };
+    $$('[data-delp]').forEach(b => b.onclick = async () => {
+      const p = plist.find(x => x.id === b.dataset.delp);
+      if (!await confirmBox(`${p.name} wirklich löschen? Das Konto und die Anmeldungen werden entfernt.`)) return;
+      if (!await confirmBox(`Letzte Bestätigung: ${p.name} endgültig löschen?`)) return;
+      try { await rpc('admin_delete_player', { pid: p.id }); await refreshPlayers(); toast(`${p.name} gelöscht`); draw(); } catch (err) { fail(err); }
+    });
     $$('[data-adm]').forEach(b => b.onclick = async () => {
       const on = b.dataset.v === '1';
       if (!await confirmBox(on ? 'Diesem Spieler Admin-Rechte geben?' : 'Admin-Rechte entziehen?')) return;

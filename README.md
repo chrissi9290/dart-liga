@@ -1,4 +1,4 @@
-# 🎯 Dart-Liga
+# 🎯 Oche Arena
 
 Webseite für Online-Dart mit **Autodarts**: Ligen über 3 Monate, Tagesturniere mit Gruppenphase und KO-Runde, Kalender, Terminabsprache, Live-Spiele und Statistik. Läuft komplett auf **GitHub Pages**. Die Daten liegen in einer kostenlosen **Supabase**-Datenbank.
 
@@ -14,6 +14,11 @@ Webseite für Online-Dart mit **Autodarts**: Ligen über 3 Monate, Tagesturniere
 - **Board-Check**: Eigene Seite, auf der man vor dem Spiel prüft, ob Autodarts verbunden ist und Darts und Takeout erkannt werden. Die Spielen-Seite zeigt den Status ebenfalls an.
 - **Spielen mit Autodarts**: X01 (301/501/701, Double-, Single- oder Master-Out, First to X Legs). Die Darts kommen direkt vom Autodarts Board Manager. Online spielt jeder an seinem eigenen Board, der Gegner sieht den Spielstand live. Dazu gibt es Checkout-Vorschläge, ein Tastenfeld zum Korrigieren, Rückgängig und eine Sprachansage.
 - **Training**: Around the Clock, Bob's 27, Checkout-Training, Scoring (T20), Shanghai und 121-Challenge – alles mit Autodarts. Dazu ein automatisches **Tagestraining** (mehrere Übungen nacheinander mit Auswertung), ein **Computer-Gegner** in 9 Stärken (Ø 30 bis 110, die Würfe werden auf einer echten Scheibengeometrie simuliert), **Online-Duelle** (beide spielen dieselbe Übung live gegeneinander), persönliche Rekorde und Bestenlisten.
+- **Freunde & Bewertungen**: Gegner findet man über Freunde oder den genauen Spielernamen (keine öffentliche Spielerliste). Liga- und Turniergegner erscheinen automatisch. Nach jedem Spiel kann man den Gegner für Fairness und Spielweise mit 1–5 Punkten bewerten.
+- **Korrigieren statt Tippen**: Autodarts zählt, bei einem Erkennungsfehler öffnet „Korrigieren“ die Aufnahme. Im Online-Spiel muss der Gegner die Korrektur bestätigen.
+- **Board-Ansicht**: Bild-in-Bild rechts unten mit Board-Grafik (wo die Darts stecken), den drei Autodarts-Kameras oder der Kamera des Gegners.
+- **Turniere mit Startgeld**: Startgeld per PayPal.me, der Admin hakt Zahlungen ab, Preisgeld in % vom Topf oder als feste Beträge.
+- **Ansager**: britische TV-Ansage per Sprachausgabe, optional eigene Sounddateien.
 - **Statistik**: 3-Dart-Average, First 9, Checkout-Quote, höchstes Finish, 180er, 140+, bestes Leg, Average-Verlauf und eine Rangliste aller Spieler. Ergebnisse gehen automatisch in Tabelle und KO-Baum.
 - **Demo-Modus**: Ohne Supabase läuft alles im Browser (localStorage) – gut zum Ausprobieren.
 
@@ -35,6 +40,9 @@ Nach 1–2 Minuten läuft die Seite unter `https://chrissi9290.github.io/dart-li
    Der anon-Key darf öffentlich sein, denn die Zugriffsrechte regeln die Regeln (Row Level Security) in der Datenbank.
 5. **Authentication → URL Configuration**: als *Site URL* `https://chrissi9290.github.io/dart-liga/` eintragen.
    Optional unter *Authentication → Providers → Email* „Confirm email“ ausschalten, dann entfällt die Bestätigungs-Mail.
+
+### Updates der Datenbank
+Wer die Datenbank schon früher angelegt hat, führt die neuen Update-Dateien einmal im SQL Editor aus: [`update-2-training.sql`](supabase/update-2-training.sql), [`update-3-social.sql`](supabase/update-3-social.sql).
 
 ### Update: Training
 Wer die Datenbank schon vor dem Training-Update angelegt hat, führt einmal [`supabase/update-2-training.sql`](supabase/update-2-training.sql) im SQL Editor aus.

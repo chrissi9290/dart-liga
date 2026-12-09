@@ -6,6 +6,7 @@ import { dartLabel, dartValue } from '../x01.js';
 import { LEVELS } from '../bot.js';
 import { padHtml, bindPad } from '../pad.js';
 import { boardStatusWidget } from './board.js';
+import { loadFriends, opponentPickerHtml, resolveOpponent } from '../social.js';
 
 const modeName = m => m === 'bot' ? 'Gegen Computer' : (MODES[m]?.name || m);
 const enc = o => Object.entries(o).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
@@ -18,7 +19,7 @@ export async function renderHome(main) {
   const me = auth.user.id;
   let lbMode = 'atc', lbOpts = { ...MODES.atc.defaults };
   const draw = async () => {
-    const [results, duels] = await Promise.all([db.list('training_results'), db.list('training_duels')]);
+    const [results, duels, fr] = await Promise.all([db.list('training_results'), db.list('training_duels'), loadFriends()]);
     const mine = results.filter(r => r.player_id === me).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
     const best = (mode, opts) => {
       const rs = mine.filter(r => r.mode === mode && (!opts || sameOpts(r.opts, opts)));
@@ -74,7 +75,8 @@ export async function renderHome(main) {
       <div class="card"><h2>⚔️ Online-Duell</h2>
         <p class="muted">Beide spielen dieselbe Übung (gleiche Zufallszahlen) an ihrem Board – ihr seht euch live.</p>
         <form id="fduel">
-          <div class="fields"><div><label>Gegner</label><select name="opp" required><option value="">auswählen …</option>${[...players.values()].filter(p => p.id !== me).sort((a, b) => a.name.localeCompare(b.name)).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>
+          ${opponentPickerHtml(fr.friends)}
+          <div class="fields" style="margin-top:12px">
             <div><label>Übung</label><select name="mode">${Object.entries(MODES).map(([k, M]) => `<option value="${k}">${esc(M.name)}</option>`).join('')}</select></div></div>
           <div class="row" style="margin-top:12px"><button class="btn primary">Herausfordern</button></div>
         </form>
@@ -100,10 +102,11 @@ export async function renderHome(main) {
     $('#fbot').onsubmit = e => { e.preventDefault(); const f = e.target; location.hash = `#/lokal/${enc({ bot: f.level.value, start: f.start.value, legs: f.legs.value })}`; };
     $('#fduel').onsubmit = e => {
       e.preventDefault(); const f = e.target;
+      let opp; try { opp = resolveOpponent(f); } catch (err) { return fail(err); }
       optionsDialog(f.mode.value, async opts => {
         try {
-          await db.insert('training_duels', { mode: f.mode.value, opts, seed: newSeed(), p1: me, p2: f.opp.value, status: 'invited' });
-          toast(`Herausforderung an ${pname(f.opp.value)} gesendet`);
+          await db.insert('training_duels', { mode: f.mode.value, opts, seed: newSeed(), p1: me, p2: opp, status: 'invited' });
+          toast(`Herausforderung an ${pname(opp)} gesendet`);
         } catch (err) { fail(err); }
       }, 'Herausfordern');
     };

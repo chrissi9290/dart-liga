@@ -2,12 +2,14 @@
 // Läuft nur in diesem Browser; wenn du selbst mitspielst, landet das Ergebnis in deinem Trainingsverlauf.
 import { db, auth } from '../store.js';
 import { esc, $, $$, toast, fail, confirmBox, num, needLogin } from '../ui.js';
-import { newGame, replay, validateAction, currentRest, computeStats, dartLabel } from '../x01.js';
+import { newGame, replay, validateAction, currentRest, computeStats, dartLabel, dartValue, fixVisit } from '../x01.js';
 import { AutodartsBoard, getBoardSettings } from '../autodarts.js';
 import { LEVELS, botDart } from '../bot.js';
 import { padHtml, bindPad } from '../pad.js';
-import { tvScoreboard, visitBoxes, announceFlash } from '../scoreboard.js';
-import { camImgHtml } from '../camera.js';
+import { sideBySide, boardDarts, announceFlash } from '../scoreboard.js';
+import { Pip } from '../pip.js';
+import { editVisit } from '../correct.js';
+import { callVisit } from '../caller.js';
 
 export const encOpts = o => Object.entries(o).filter(([, v]) => v !== '' && v != null).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
 const dec = s => Object.fromEntries((s || '').split('&').filter(Boolean).map(p => { const [k, v] = p.split('='); return [k, decodeURIComponent(v || '')]; }));
@@ -21,7 +23,9 @@ export async function render(main, optStr) {
   const meIdx = !o.p1 || o.p1 === auth.user.name ? 0 : -1;
   const game = newGame({ start: +o.start || 501, legsToWin: +o.legs || 2, out: o.out || 'double', players: [{ id: 'a' }, { id: 'b' }],
     firstStarter: o.first === '1' ? 1 : o.first === '0' ? 0 : (Math.random() < .5 ? 0 : 1) });
-  let mod = 1, board = null, bstate = ['off', 'nicht verbunden'], timer = null, saved = false, stopped = false, forfeit = null, myCam = 0, built = false;
+  let mod = 1, manual = false, board = null, bstate = ['off', 'nicht verbunden'], timer = null, saved = false, stopped = false, forfeit = null;
+  const pip = new Pip();
+  main.classList.add('has-pip');
 
   const isBotTurn = st => level && st.winner == null && currentRest(st).p === 1;
   const canInput = st => st.winner == null && forfeit == null && !isBotTurn(st);
@@ -31,7 +35,8 @@ export async function render(main, optStr) {
     if (!canInput(st)) return;
     const err = validateAction(st, a); if (err) return toast(err, true);
     game.log.push(a);
-    announceFlash(st, replay(game));
+    const after = replay(game);
+    announceFlash(st, after); callVisit(st, after, names, a);
     step();
   };
   const step = () => {
@@ -45,7 +50,8 @@ export async function render(main, optStr) {
         const s2 = replay(game); if (!isBotTurn(s2) || forfeit != null) return;
         const cr = currentRest(s2);
         game.log.push({ t: 'd', d: botDart(cr.rest, cr.dartsLeft, level, game.cfg.out) });
-        announceFlash(s2, replay(game));
+        const after = replay(game);
+        announceFlash(s2, after); callVisit(s2, after, names);
         step();
       }, 900);
     }
@@ -86,38 +92,43 @@ export async function render(main, optStr) {
     finish(st, loser); draw(st);
   };
 
+  const correct = async () => {
+    const st = replay(game);
+    let vi = -1; for (let i = st.visits.length - 1; i >= 0; i--) { const v = st.visits[i]; if (v.darts && (!level || v.p === 0)) { vi = i; break; } }
+    if (vi < 0) return toast('Es gibt noch keine Aufnahme zum Korrigieren', true);
+    clearTimeout(timer);
+    const v = st.visits[vi];
+    const nd = await editVisit(v.darts, `Aufnahme von ${names[v.p]} korrigieren`);
+    if (nd) { game.log = fixVisit(game, vi, nd, 'local'); toast('Korrigiert'); }
+    step();
+  };
   const draw = st => {
-    if (!built) {
-      main.innerHTML = `<div id="lg-head"></div><div id="lg-banner"></div><div class="game-grid"><div class="game-main" id="lg-main"></div>
-        <div class="game-side"><div class="card cam-card" id="lg-cam"></div></div></div>`;
-      built = true; drawCam();
-    }
     const done = st.winner != null || forfeit != null;
     const winIdx = forfeit != null ? 1 - forfeit : st.winner;
-    $('#lg-head', main).innerHTML = `<div class="pagehead"><div><a href="#/spielen" class="muted">← Spielen</a>
+    const cr = currentRest(st);
+    const allowed = canInput(st);
+    main.innerHTML = `<div class="pagehead"><div><a href="#/spielen" class="muted">← Spielen</a>
       <h1 style="margin-top:4px">${level ? '🤖 ' : ''}${esc(names[0])} gegen ${esc(names[1])}</h1>
       <div class="muted">${level ? `Computer-Gegner mit Ø ca. ${L.avg}` : 'Lokales Spiel am selben Board'}</div></div>
       <div class="row"><span class="dot ${bstate[0] === 'connected' ? 'on' : bstate[0] === 'error' ? 'err' : ''}"></span><small>${esc(bstate[1])}</small>
-      ${board ? '' : '<button class="btn small primary" id="bcon">Autodarts verbinden</button>'}
-      ${!done ? '<button class="btn small danger" id="abort">Spiel abbrechen</button>' : ''}</div></div>`;
-    $('#lg-banner', main).innerHTML = done ? `<div class="hero" style="text-align:center"><h1>🏆 ${esc(names[winIdx])} gewinnt ${forfeit != null ? `${game.cfg.legsToWin} : 0` : `${st.legsWon[0]} : ${st.legsWon[1]}`}</h1>
+      ${board ? '' : '<button class="btn small primary" id="bcon">Autodarts verbinden</button>'}</div></div>
+    ${done ? `<div class="hero" style="text-align:center"><h1>🏆 ${esc(names[winIdx])} gewinnt ${forfeit != null ? `${game.cfg.legsToWin} : 0` : `${st.legsWon[0]} : ${st.legsWon[1]}`}</h1>
       ${forfeit != null ? `<p class="muted">${esc(names[forfeit])} hat aufgegeben.</p>` : ''}
-      <div class="row" style="justify-content:center"><button class="btn primary" id="again">Revanche</button><a class="btn" href="#/spielen">Zurück</a></div></div>` : '';
-    const cr = currentRest(st);
-    $('#lg-main', main).innerHTML = `${tvScoreboard(st, names, { caption: `${game.cfg.start} · First to ${game.cfg.legsToWin} · Leg ${st.legNo + 1}` })}
-      ${!done ? visitBoxes(st) : ''}
-      ${!done ? (canInput(st) ? `<div class="card"><p class="muted" style="margin-top:0">Am Wurf: <b style="color:var(--white)">${esc(names[cr.p])}</b></p>${padHtml(mod)}</div>` : '<div class="card" style="text-align:center">🤖 Der Computer wirft …</div>') : ''}
-      <div class="card"><h3>Verlauf</h3><div class="history">${st.visits.slice(-20).reverse().map(v => `<div><span>${esc(names[v.p])} · Leg ${v.leg + 1}</span><span>${v.darts ? v.darts.map(dartLabel).join(' ') : ''}</span><b>${v.bust ? 'Bust' : v.total}</b></div>`).join('') || '<span class="muted">Noch keine Würfe.</span>'}</div></div>`;
+      <div class="row" style="justify-content:center"><button class="btn primary" id="again">Revanche</button><a class="btn" href="#/spielen">Zurück</a></div></div>` : ''}
+    ${sideBySide(st, names, { caption: `${game.cfg.start} · First to ${game.cfg.legsToWin} · Leg ${st.legNo + 1}` })}
+    ${!done ? `<div class="visit big">${[0, 1, 2].map(i => `<div class="d ${cr.darts[i] ? 'filled' : ''}">${cr.darts[i] ? dartLabel(cr.darts[i]) : ''}</div>`).join('')}<div class="sum">${cr.darts.reduce((a, d) => a + dartValue(d), 0) || ''}</div></div>
+      <p style="text-align:center;margin:0 0 8px">${isBotTurn(st) ? '🤖 Der Computer wirft …' : `<b>${esc(names[cr.p])}</b> ist am Wurf`}</p>
+      <div class="actionbar"><button class="btn" id="corr">✎ Korrigieren</button><button class="btn" id="undo">↶ Rückgängig</button>
+        ${allowed ? `<button class="btn ${manual ? 'primary' : ''}" id="man">⌨ Manuell eingeben</button>` : ''}<button class="btn danger" id="abort">Spiel abbrechen</button></div>
+      ${allowed && manual ? `<div class="card">${padHtml(mod)}</div>` : ''}` : ''}
+    <div class="card"><h3>Verlauf</h3><div class="history">${st.visits.slice(-20).reverse().map(v => `<div><span>${esc(names[v.p])} · Leg ${v.leg + 1}</span><span>${v.darts ? v.darts.map(dartLabel).join(' ') : ''}</span><b>${v.bust ? 'Bust' : v.total}</b></div>`).join('') || '<span class="muted">Noch keine Würfe.</span>'}</div></div>`;
     bindPad(main, { mod: { get: () => mod, set: v => mod = v }, onDart: d => act({ t: 'd', d }), onUndo: undo,
       onSkip: () => { const s = replay(game); if (canInput(s) && currentRest(s).darts.length) act({ t: 'skip' }); }, redraw: () => draw(replay(game)) });
-    const bc = $('#bcon', main); if (bc) bc.onclick = connect;
-    const ab = $('#abort', main); if (ab) ab.onclick = abort;
-    const ag = $('#again', main); if (ag) ag.onclick = () => { stop(); render(main, optStr).then(fn => { inner = fn; }); };
-  };
-  const drawCam = () => {
-    $('#lg-cam', main).innerHTML = `<div class="cam-stage">${camImgHtml(myCam, 'cam-big')}<div class="cam-label">Board · Kamera ${myCam + 1}</div></div>
-      <div class="row cam-tools">${[0, 1, 2].map(i => `<button class="btn small ${i === myCam ? 'primary' : ''}" data-cam="${i}">Kamera ${i + 1}</button>`).join('')}</div>`;
-    $$('[data-cam]', main).forEach(b => b.onclick = () => { myCam = +b.dataset.cam; drawCam(); });
+    const on = (sel, fn) => { const el = $(sel, main); if (el) el.onclick = fn; };
+    on('#bcon', connect); on('#abort', abort); on('#corr', correct); on('#undo', undo);
+    on('#man', () => { manual = !manual; draw(replay(game)); });
+    on('#again', () => { stop(); render(main, optStr).then(fn => { inner = fn; }); });
+    pip.update({ darts: boardDarts(st) });
   };
   const connect = () => {
     if (board) return;
@@ -129,7 +140,7 @@ export async function render(main, optStr) {
     board.connect();
   };
   let inner = null;
-  const stop = () => { stopped = true; clearTimeout(timer); if (board) board.disconnect(); board = null; };
+  const stop = () => { stopped = true; clearTimeout(timer); if (board) board.disconnect(); board = null; pip.destroy(); main.classList.remove('has-pip'); };
   step();
   if (getBoardSettings().autoConnect) connect();
   return () => { stop(); inner && inner(); };

@@ -2,6 +2,8 @@
 import { esc, $, toast } from '../ui.js';
 import { getBoardSettings, saveBoardSettings, AutodartsBoard } from '../autodarts.js';
 import { dartLabel, dartValue } from '../x01.js';
+import { getCaller, saveCaller, voices, say, words, SOUND_SLOTS, saveSound, hasSound } from '../caller.js';
+import { boardSvg } from '../boardsvg.js';
 
 export async function render(main) {
   const s = getBoardSettings();
@@ -17,12 +19,12 @@ export async function render(main) {
           <div><label>Port</label><input name="port" type="number" value="${s.port}"></div></div>
         <label class="row" style="color:var(--text);margin-top:10px"><input type="checkbox" name="autoConnect" ${s.autoConnect ? 'checked' : ''}> Beim Spielstart automatisch verbinden</label>
         <label class="row" style="color:var(--text)"><input type="checkbox" name="takeoutMiss" ${s.takeoutMiss ? 'checked' : ''}> Beim Herausziehen fehlende Darts als Miss werten</label>
-        <label class="row" style="color:var(--text)"><input type="checkbox" name="caller" ${s.caller ? 'checked' : ''}> Punkte ansagen (Sprachausgabe)</label>
         <div class="row" style="margin-top:12px"><button class="btn primary" id="conn">Speichern & verbinden</button><button type="button" class="btn" id="disc">Trennen</button></div>
       </form>
     </div>
     <div class="card" id="live"></div>
   </div>
+  <div class="card" id="callercard"></div>
   <div class="card"><h2>Hilfe</h2>
     <ol>
       <li><b>Autodarts läuft auf demselben PC</b> wie der Browser (Autodarts Desktop): IP <code>127.0.0.1</code>, Port <code>3180</code>.</li>
@@ -43,8 +45,7 @@ export async function render(main) {
         ${check(state.visits.length > 0 || vd.length > 0, 'Darts werden erkannt – wirf einen Dart')}
         ${check(state.takeouts > 0, 'Herausziehen (Takeout) wird erkannt')}
       </ul>
-      <div class="visit">${[0, 1, 2].map(i => `<div class="d ${vd[i] ? 'filled' : ''}">${vd[i] ? dartLabel(vd[i]) : ''}</div>`).join('')}
-        <div class="sum">${vd.reduce((a, d) => a + dartValue(d), 0) || ''}</div></div>
+      <div style="max-width:320px;margin:0 auto">${boardSvg(vd.length ? vd : (state.visits[state.visits.length - 1] || []))}</div>
       ${state.status === 'connected' && state.visits.length + vd.length > 0 && state.takeouts > 0
         ? '<div class="badge green" style="display:block;text-align:center;padding:8px;font-size:.95rem">Alles bereit – du kannst spielen! 🎯</div>' : ''}
       <h3 style="margin-top:14px">Letzte Aufnahmen</h3>
@@ -60,7 +61,8 @@ export async function render(main) {
     });
     board.connect();
   };
-  const readForm = () => { const f = $('#fa'); return { host: f.host.value.trim() || '127.0.0.1', port: +f.port.value || 3180, autoConnect: f.autoConnect.checked, takeoutMiss: f.takeoutMiss.checked, caller: f.caller.checked }; };
+  const readForm = () => { const f = $('#fa'); return { host: f.host.value.trim() || '127.0.0.1', port: +f.port.value || 3180, autoConnect: f.autoConnect.checked, takeoutMiss: f.takeoutMiss.checked }; };
+  drawCaller();
   $('#fa').onsubmit = e => { e.preventDefault(); saveBoardSettings(readForm()); toast('Gespeichert'); connect(); };
   $('#fa').onchange = e => { if (e.target.type === 'checkbox') saveBoardSettings(readForm()); };
   $('#disc').onclick = () => { if (board) board.disconnect(); board = null; };
@@ -68,6 +70,36 @@ export async function render(main) {
   connect();
   return () => board && board.disconnect();
 }
+
+// Ansager-Einstellungen
+function drawCaller() {
+  const el = $('#callercard'); if (!el) return;
+  const c = getCaller();
+  const vs = voices();
+  el.innerHTML = `<h2>Ansager</h2>
+    <p class="muted" style="margin-top:0">Sagt die Punkte wie im Fernsehen an – „One hundred and eighty!“, „Game shot“, „you require …“. Die Stimme kommt von deinem Gerät; englische Stimmen klingen am besten.</p>
+    <div class="fields">
+      <div><label class="row" style="color:var(--white)"><input type="checkbox" id="con" ${c.on ? 'checked' : ''}> Ansager an</label>
+        <label class="row" style="color:var(--white)"><input type="checkbox" id="creq" ${c.require !== false ? 'checked' : ''}> Restpunkte ansagen („you require …“)</label></div>
+      <div><label>Stimme</label><select id="cvoice"><option value="">automatisch (britisch)</option>${vs.map(v => `<option ${v.name === c.voice ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></div>
+      <div><label>Tempo</label><input id="crate" type="range" min="0.7" max="1.2" step="0.02" value="${c.rate || .92}"></div>
+    </div>
+    <div class="row" style="margin-top:10px"><button class="btn" id="ctest">Probe hören</button></div>
+    <h3 style="margin-top:16px">Eigene Sounds (optional)</h3>
+    <p class="muted" style="margin-top:0">Hast du eigene Aufnahmen, die du verwenden darfst? Lade sie hier hoch (MP3/WAV, kurz halten). Sie ersetzen dann die Computerstimme an dieser Stelle.</p>
+    <div class="fields">${SOUND_SLOTS.map(([k, t]) => `<div><label>${esc(t)} ${hasSound(k) ? '<span class="badge green">eigener Sound</span>' : ''}</label>
+      <input type="file" accept="audio/*" data-sound="${k}">${hasSound(k) ? `<button class="btn small ghost" data-sdel="${k}">entfernen</button>` : ''}</div>`).join('')}</div>`;
+  const save = () => saveCaller({ ...getCaller(), on: $('#con').checked, require: $('#creq').checked, voice: $('#cvoice').value, rate: +$('#crate').value });
+  ['#con', '#creq', '#cvoice', '#crate'].forEach(sel => $(sel).onchange = save);
+  $('#ctest').onclick = () => { save(); say('Game on! One hundred and eighty!', true); setTimeout(() => say(`You require ${words(121)}.`, true), 2600); };
+  el.querySelectorAll('[data-sound]').forEach(inp => inp.onchange = () => {
+    const file = inp.files[0]; if (!file) return;
+    if (file.size > 900000) return toast('Die Datei ist zu groß (max. ca. 900 KB)', true);
+    const r = new FileReader(); r.onload = () => { try { saveSound(inp.dataset.sound, r.result); toast('Sound gespeichert'); drawCaller(); } catch { toast('Speicher voll – bitte kleinere Datei', true); } }; r.readAsDataURL(file);
+  });
+  el.querySelectorAll('[data-sdel]').forEach(b => b.onclick = () => { saveSound(b.dataset.sdel, null); drawCaller(); });
+}
+if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => drawCaller();
 
 // Kleine Statusanzeige für andere Seiten (z. B. Spielen-Übersicht)
 export function boardStatusWidget(el) {

@@ -9,7 +9,7 @@ export const CONFIG = {
   supabaseUrl: 'https://tqctedjeeosgosegwwax.supabase.co',
   supabaseAnonKey: 'sb_publishable_MgzR6QKrHGciXlnRBIjlCA_Bwn28ngB',
 
-  siteName: 'Dart-Liga',
+  siteName: 'Oche Arena',   // Name der Seite (oben links und im Browser-Tab)
   pointsWin: 2,             // Tabellenpunkte für einen Sieg
   pointsLoss: 0,
   defaultLeagueMonths: 3,   // Liga-Laufzeit

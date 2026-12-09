@@ -55,7 +55,7 @@ export class AutodartsBoard {
   get url() { const s = getBoardSettings(); return `ws://${this.host || s.host}:${this.port || s.port}/api/events`; }
 
   connect() {
-    if (!this.host && getBoardSettings().mode === 'cloud') return this.connectCloud();
+    if (!this.host && ['cloud', 'scolia'].includes(getBoardSettings().mode)) return this.connectCloud();
     this.closedByUser = false;
     try { this.ws = new WebSocket(this.url); }
     catch (e) { this.onStatus('error', this.explain(e)); return; }
@@ -103,13 +103,14 @@ export class AutodartsBoard {
     const { getSupabase, isOnline } = await import('./store.js');
     if (!isOnline) { this.onStatus('error', 'Die Cloud-Brücke braucht die Online-Version (Supabase).'); return; }
     const code = getBoardSettings().code;
+    const src = getBoardSettings().mode === 'scolia' ? 'Scolia' : 'Autodarts';
     this.onStatus('connecting', 'Verbinde mit der Cloud-Brücke …');
     this.cloud = getSupabase().channel(`ad-${code}`, { config: { broadcast: { self: false } } })
       .on('broadcast', { event: 'state' }, ({ payload }) => {
-        if (!this.gotCloud) { this.gotCloud = true; this.onStatus('connected', 'Autodarts (Cloud) verbunden'); }
+        if (!this.gotCloud) { this.gotCloud = true; this.onStatus('connected', `${src} (Brücke) verbunden`); }
         this.handle(payload);
       })
-      .subscribe(st => { if (st === 'SUBSCRIBED' && !this.gotCloud) this.onStatus('connected', `Cloud-Brücke bereit (Code ${code}) – warte auf den Autodarts-Tab`); });
+      .subscribe(st => { if (st === 'SUBSCRIBED' && !this.gotCloud) this.onStatus('connected', `Cloud-Brücke bereit (Code ${code}) – warte auf den ${src}-Tab`); });
   }
 
   disconnect() {

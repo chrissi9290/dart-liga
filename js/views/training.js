@@ -6,9 +6,12 @@ import { dartLabel, dartValue } from '../x01.js';
 import { LEVELS } from '../bot.js';
 import { padHtml, bindPad } from '../pad.js';
 import { boardStatusWidget } from './board.js';
+import { analyze } from '../coach.js';
+import { challengeFor, weekBoard, weekKey, weekEnd, weeklyWinners } from '../weekly.js';
+import { countdownHtml } from '../ui.js';
 import { loadFriends, opponentPickerHtml, resolveOpponent } from '../social.js';
 
-const modeName = m => m === 'bot' ? 'Gegen Computer' : (MODES[m]?.name || m);
+const modeName = m => ({ bot: 'Gegen Computer', local: 'Spiel mit Gästen', placement: 'Einstufungsspiel', plan: '🧠 Trainingsplan', daily: '📅 Tagestraining' })[m] || MODES[m]?.name || m;
 const enc = o => Object.entries(o).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
 const dec = s => Object.fromEntries((s || '').split('&').filter(Boolean).map(p => { const [k, v] = p.split('='); const d = decodeURIComponent(v); return [k, isNaN(d) ? d : +d]; }));
 const sameOpts = (a, b) => JSON.stringify(Object.entries(a || {}).sort()) === JSON.stringify(Object.entries(b || {}).sort());
@@ -17,10 +20,11 @@ const sameOpts = (a, b) => JSON.stringify(Object.entries(a || {}).sort()) === JS
 export async function renderHome(main) {
   if (needLogin(main)) return;
   const me = auth.user.id;
-  let lbMode = 'atc', lbOpts = { ...MODES.atc.defaults };
+  let lbMode = 'atc', lbOpts = { ...MODES.atc.defaults }, plan = null;
   const draw = async () => {
     const [results, duels, fr] = await Promise.all([db.list('training_results'), db.list('training_duels'), loadFriends()]);
     const mine = results.filter(r => r.player_id === me).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    if (!plan) plan = await analyze(me).catch(() => null);
     const best = (mode, opts) => {
       const rs = mine.filter(r => r.mode === mode && (!opts || sameOpts(r.opts, opts)));
       return rs.length ? rs.reduce((a, r) => compare(mode, +r.score, +a.score) > 0 ? r : a) : null;
@@ -47,6 +51,10 @@ export async function renderHome(main) {
       <button class="btn primary small" data-acc="${d.id}">Annehmen</button><button class="btn small" data-dec="${d.id}">Ablehnen</button></li>`).join('')}</ul></div>` : ''}
     ${running.length ? `<div class="card"><h2>Laufende Duelle</h2><ul class="list">${running.map(d => `<li><div>${esc(MODES[d.mode].name)} gegen <b>${esc(pname(d.p1 === me ? d.p2 : d.p1))}</b></div><span class="spacer"></span><a class="btn primary small" href="#/training/duell/${d.id}">Weiterspielen</a></li>`).join('')}</ul></div>` : ''}
 
+    <div class="grid c2">
+      ${weeklyCard(results, me)}
+      ${planCard(plan)}
+    </div>
     <div class="grid c2">
       <div class="card"><h2>📅 Tagestraining</h2>
         <p class="muted">Automatisches Programm – die Übungen laufen nacheinander, am Ende gibt es eine Auswertung.</p>
@@ -94,7 +102,7 @@ export async function renderHome(main) {
     </div>
 
     <div class="card"><h2>Meine letzten Trainings</h2>
-      ${mine.length ? `<div class="tablewrap"><table><tbody>${mine.slice(0, 15).map(r => `<tr><td>${r.mode === 'daily' ? '📅 Tagestraining' : esc(modeName(r.mode))}<br><small class="muted">${esc(r.mode === 'bot' || r.mode === 'daily' ? '' : optsText(r.mode, r.opts))}</small></td>
+      ${mine.length ? `<div class="tablewrap"><table><tbody>${mine.slice(0, 15).map(r => `<tr><td>${r.mode === 'daily' ? '📅 Tagestraining' : esc(modeName(r.mode))}<br><small class="muted">${esc(MODES[r.mode] ? optsText(r.mode, r.opts) : '')}</small></td>
         <td>${esc(r.summary || '')}${r.duel_id ? ' <span class="badge">Duell</span>' : ''}</td><td class="num"><small class="muted">${fmtDT(r.created_at)}</small></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Noch kein Training gespeichert.</div>'}
     </div>`;
 
@@ -123,9 +131,35 @@ export async function renderHome(main) {
   return () => { stopR(); stopW(); };
 }
 
+function weeklyCard(results, me) {
+  const c = challengeFor();
+  const board = weekBoard(results, c.key);
+  const myBest = board.find(r => r.player_id === me);
+  const last = weeklyWinners(results)[0];
+  const href = `#/training/spiel/${c.mode}/${enc(c.opts)}`;
+  return `<div class="card" style="border-left:4px solid var(--gold)"><div class="row between"><h2 class="mb0">🗓️ Wochen-Challenge</h2>${countdownHtml(weekEnd(), 'endet: ')}</div>
+    <p style="margin:8px 0 4px;font-family:var(--cond);font-size:1.5rem;font-weight:800;font-style:italic">${MODES[c.mode].icon} ${esc(MODES[c.mode].name)}</p>
+    <p class="muted" style="margin-top:0">${esc(optsText(c.mode, c.opts))} · alle spielen mit denselben Zufallszahlen, dein bestes Ergebnis zählt.</p>
+    ${board.length ? `<ol style="margin:0 0 10px;padding-left:22px">${board.slice(0, 5).map(r => `<li${r.player_id === me ? ' style="color:var(--gold)"' : ''}>${esc(pname(r.player_id))} – <b>${esc(fmtScore(c.mode, r.score))}</b></li>`).join('')}</ol>` : '<p class="muted">Noch niemand diese Woche – sei der Erste!</p>'}
+    <div class="row"><a class="btn primary" href="${href}">${myBest ? 'Nochmal versuchen' : 'Jetzt mitmachen'}</a>${myBest ? `<span class="muted">dein Bestes: <b>${esc(fmtScore(c.mode, myBest.score))}</b></span>` : ''}</div>
+    ${last ? `<p class="muted" style="margin-bottom:0"><small>Letzte Woche gewann ${esc(pname(last.player))} (${esc(MODES[last.mode]?.name || '')}: ${esc(fmtScore(last.mode, last.score))}).</small></p>` : ''}</div>`;
+}
+
+function planCard(plan) {
+  if (!plan) return '<div class="card"><h2>🧠 Dein Trainingsplan</h2><p class="muted">Analyse nicht möglich.</p></div>';
+  const m = plan.metrics;
+  const kv = (l, v) => `<div class="kpi"><div class="v" style="font-size:1.4rem">${v}</div><div class="l">${l}</div></div>`;
+  return `<div class="card"><h2>🧠 Dein Trainingsplan</h2>
+    <p class="muted" style="margin-top:0">Aus deinen Spielen und Trainings zusammengestellt – genau dort, wo du am meisten Punkte liegen lässt.</p>
+    <div class="grid c3" style="gap:8px;margin-bottom:10px">${kv('Average', m.avg != null ? num(m.avg) : '–')}${kv('Checkout', m.co != null ? num(m.co, 1) + ' %' : '–')}${kv('Schwächstes Doppel', m.weakDoubles[0] ? `${m.weakDoubles[0].t === 25 ? 'Bull' : 'D' + m.weakDoubles[0].t} ${Math.round(m.weakDoubles[0].rate * 100)} %` : '–')}</div>
+    <ol style="margin:0 0 12px;padding-left:22px">${plan.recs.map(r => `<li style="margin-bottom:6px"><b>${MODES[r.mode].icon} ${esc(MODES[r.mode].name)}</b> <small class="muted">${esc(optsText(r.mode, { ...MODES[r.mode].defaults, ...r.opts }))}</small><br><small>${esc(r.why)}</small></li>`).join('')}</ol>
+    <a class="btn primary" href="#/training/plan">Plan starten</a></div>`;
+}
+
 function fmtScore(mode, score) {
   const M = MODES[mode]; const v = +score;
   if (mode === 'scoring') return `Ø ${num(v)}`;
+  if (mode === 'doubles') return `${num(v, 1)} %`;
   return `${Number.isInteger(v) ? v : num(v)} ${M?.unit || ''}`;
 }
 
@@ -228,7 +262,8 @@ export async function renderSolo(main, mode, optStr) {
   let drill = null, note = '';
   const start = () => {
     note = '';
-    const game = newTraining(mode, dec(optStr));
+    const o = dec(optStr);
+    const game = newTraining(mode, o, o.seed ? +o.seed : undefined);
     drill = runDrill(main, game, {
       title: `${MODES[mode].icon} ${MODES[mode].name}`,
       onFinish: async (g, r) => {
@@ -248,13 +283,26 @@ export async function renderSolo(main, mode, optStr) {
 /* =================== Tagestraining =================== */
 export async function renderDaily(main) {
   if (needLogin(main)) return;
+  return runPlan(main, DAILY_PLAN, { title: '📅 Tagestraining', resultMode: 'daily', doneTitle: 'Tagestraining geschafft!' });
+}
+
+// Persönlicher Trainingsplan nach Schwäche
+export async function renderCoachPlan(main) {
+  if (needLogin(main)) return;
+  main.innerHTML = '<p class="muted">Analysiere deine Spiele …</p>';
+  const { recs } = await analyze(auth.user.id);
+  return runPlan(main, recs.map(r => ({ mode: r.mode, opts: r.opts })), { title: '🧠 Mein Trainingsplan', resultMode: 'plan', doneTitle: 'Trainingsplan geschafft!' });
+}
+
+function runPlan(main, PLAN, { title, resultMode, doneTitle }) {
+  const DAILY_PLAN = PLAN;
   let i = 0, drill = null;
   const results = [];
   const start = () => {
     const p = DAILY_PLAN[i];
     const game = newTraining(p.mode, p.opts);
     drill = runDrill(main, game, {
-      title: `📅 Tagestraining ${i + 1}/${DAILY_PLAN.length}: ${MODES[p.mode].name}`,
+      title: `${title} ${i + 1}/${DAILY_PLAN.length}: ${MODES[p.mode].name}`,
       side: () => `<div class="card"><ol style="margin:0;padding-left:20px">${DAILY_PLAN.map((x, k) => `<li style="${k === i ? 'font-weight:800;color:var(--text)' : k < i ? 'color:var(--muted);text-decoration:line-through' : 'color:var(--muted)'}">${esc(MODES[x.mode].name)}${results[k] ? ` – ${esc(results[k].view.scoreText)}` : ''}</li>`).join('')}</ol></div>`,
       onFinish: async (g, r) => { results[i] = r; try { await saveResult(g, r); } catch (e) { fail(e); } drill.redraw(); },
       finishHtml: r => `<div class="card" style="text-align:center"><h2>${esc(r.view.scoreText)}</h2>
@@ -263,8 +311,8 @@ export async function renderDaily(main) {
   };
   const summary = async () => {
     const text = results.map((r, k) => `${MODES[DAILY_PLAN[k].mode].name}: ${r.view.scoreText}`).join(' · ');
-    try { await db.insert('training_results', { player_id: auth.user.id, mode: 'daily', opts: {}, score: results.length, summary: text }); } catch (e) { fail(e); }
-    main.innerHTML = `<div class="hero" style="text-align:center"><div style="font-size:3rem">💪</div><h1>Tagestraining geschafft!</h1><p class="muted">Gut gemacht – bis morgen.</p></div>
+    try { await db.insert('training_results', { player_id: auth.user.id, mode: resultMode, opts: {}, score: results.length, summary: text }); } catch (e) { fail(e); }
+    main.innerHTML = `<div class="hero" style="text-align:center"><div style="font-size:3rem">💪</div><h1>${esc(doneTitle)}</h1><p class="muted">Gut gemacht – bis morgen.</p></div>
       <div class="card"><table><tbody>${results.map((r, k) => `<tr><td>${MODES[DAILY_PLAN[k].mode].icon} ${esc(MODES[DAILY_PLAN[k].mode].name)}</td><td><b>${esc(r.view.scoreText)}</b></td><td class="muted">${esc(r.view.extra || '')}</td></tr>`).join('')}</tbody></table></div>
       <a class="btn" href="#/training">Zur Übersicht</a>`;
   };

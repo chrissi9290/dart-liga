@@ -4,6 +4,8 @@ import { sideBySide, boardDarts, announceFlash } from '../scoreboard.js';
 import { Pip } from '../pip.js';
 import { editVisit } from '../correct.js';
 import { callVisit } from '../caller.js';
+import { checkVisit, checkMatch, refereeHtml } from '../referee.js';
+import { aiCheck, aiAvailable } from '../aicheck.js';
 import { CamLink } from '../camera.js';
 import { padHtml, bindPad } from '../pad.js';
 import { newGame, replay, validateAction, currentRest, computeStats, dartLabel, dartValue, fixVisit } from '../x01.js';
@@ -233,6 +235,12 @@ export async function renderGame(main, id, opts = {}) {
     draw();
   };
 
+  function lastDartVisit(st) { for (let i = st.visits.length - 1; i >= 0; i--) if (st.visits[i].darts?.length) return st.visits[i]; return null; }
+  function refHtml(st) {
+    const v = lastDartVisit(st); if (!v || v.leg !== st.legNo && !v.finish) return '';
+    return refereeHtml([...checkVisit(v, { finishDart: v.finish }), ...checkMatch(game, pname)], { canAi: aiAvailable() });
+  }
+
   function draw() {
     const st = replay(game);
     const allowed = canInput(st);
@@ -258,6 +266,7 @@ export async function renderGame(main, id, opts = {}) {
       ${cr.pending ? `<div class="pull-banner"><span><b>${esc(pname(activeId))}</b>: Darts ziehen – vorher kannst du noch korrigieren. Danach ist ${esc(pname(game.players[1 - cr.p].id))} dran.</span>
           ${(isPlayer || isOrga) ? '<button class="btn primary" id="weiter">Weiter ➜</button>' : ''}</div>`
         : `<p style="text-align:center;margin:0 0 8px">${allowed ? `<b>${esc(pname(activeId))}</b> ist am Wurf${board ? ' – Autodarts zählt mit' : ''}` : `<b>${esc(pname(activeId))}</b> ist am Wurf …`}</p>`}
+      ${refHtml(st)}
       ${(isPlayer || isOrga) ? `<div class="actionbar">
         <button class="btn" id="corr" ${f ? 'disabled' : ''}>✎ Korrigieren</button>
         <button class="btn" id="undo" ${!game.log.length || f ? 'disabled' : ''}>↶ Rückgängig</button>
@@ -275,6 +284,9 @@ export async function renderGame(main, id, opts = {}) {
     const on = (sel, fn) => { const el = $(sel, main); if (el) el.onclick = fn; };
     on('#undo', undo); on('#corr', correct); on('#forfeit', forfeit); on('#bcon', connectBoard);
     on('#weiter', () => act({ t: 'next' }));
+    on('#refcorr', correct);
+    on('#aicheck', () => { const v = lastDartVisit(replay(game)); if (!v) return; const owner = game.players[v.p].id;
+      aiCheck({ darts: v.darts, stream: owner === me ? cam?.local : remote.get(owner), cam: 0 }); });
     on('#man', () => { manual = !manual; draw(); });
     on('#bdis', () => { board.disconnect(); board = null; draw(); });
     on('#fixok', () => answerFix(true)); on('#fixno', () => answerFix(false));

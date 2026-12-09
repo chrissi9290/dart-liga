@@ -8,8 +8,11 @@
 const KEY = 'dartliga:autodarts';
 
 export function getBoardSettings() {
-  try { return { host: '127.0.0.1', port: 3180, autoConnect: true, takeoutMiss: true, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; }
-  catch { return { host: '127.0.0.1', port: 3180, autoConnect: true, takeoutMiss: true }; }
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { }
+  s = { host: '127.0.0.1', port: 3180, autoConnect: true, takeoutMiss: true, mode: 'local', ...s };
+  if (!s.code) { s.code = Math.random().toString(36).slice(2, 8).toUpperCase(); localStorage.setItem(KEY, JSON.stringify(s)); }
+  return s;
 }
 export function saveBoardSettings(s) { localStorage.setItem(KEY, JSON.stringify(s)); }
 
@@ -52,6 +55,7 @@ export class AutodartsBoard {
   get url() { const s = getBoardSettings(); return `ws://${this.host || s.host}:${this.port || s.port}/api/events`; }
 
   connect() {
+    if (!this.host && getBoardSettings().mode === 'cloud') return this.connectCloud();
     this.closedByUser = false;
     try { this.ws = new WebSocket(this.url); }
     catch (e) { this.onStatus('error', this.explain(e)); return; }
@@ -94,5 +98,21 @@ export class AutodartsBoard {
   }
   takeout() { this.seen = 0; this.onTakeout && this.onTakeout(); }
 
-  disconnect() { this.closedByUser = true; clearTimeout(this.t); if (this.ws) this.ws.close(); this.ws = null; this.onStatus('off', 'nicht verbunden'); }
+  // Cloud-Brücke: Ein Browser-Skript auf play.autodarts.io schickt die Board-Daten über Supabase Realtime
+  async connectCloud() {
+    const { getSupabase, isOnline } = await import('./store.js');
+    if (!isOnline) { this.onStatus('error', 'Die Cloud-Brücke braucht die Online-Version (Supabase).'); return; }
+    const code = getBoardSettings().code;
+    this.onStatus('connecting', 'Verbinde mit der Cloud-Brücke …');
+    this.cloud = getSupabase().channel(`ad-${code}`, { config: { broadcast: { self: false } } })
+      .on('broadcast', { event: 'state' }, ({ payload }) => {
+        if (!this.gotCloud) { this.gotCloud = true; this.onStatus('connected', 'Autodarts (Cloud) verbunden'); }
+        this.handle(payload);
+      })
+      .subscribe(st => { if (st === 'SUBSCRIBED' && !this.gotCloud) this.onStatus('connected', `Cloud-Brücke bereit (Code ${code}) – warte auf den Autodarts-Tab`); });
+  }
+
+  disconnect() {
+    if (this.cloud) { import('./store.js').then(({ getSupabase }) => getSupabase()?.removeChannel(this.cloud)); this.cloud = null; this.gotCloud = false; }
+    this.closedByUser = true; clearTimeout(this.t); if (this.ws) this.ws.close(); this.ws = null; this.onStatus('off', 'nicht verbunden'); }
 }

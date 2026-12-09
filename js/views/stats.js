@@ -1,5 +1,7 @@
 import { db, auth, pname, players } from '../store.js';
-import { esc, $, $$, num, fmtDate, matchCard, autoRefresh, fail } from '../ui.js';
+import { esc, $, $$, num, fmtDate, matchCard, autoRefresh, fail, toast } from '../ui.js';
+import { loadAchievementData, earned, badgesHtml, newlyEarned } from '../achievements.js';
+import { weeklyWinners } from '../weekly.js';
 import { loadFriends, ratingSummary, ratingBadge, stars } from '../social.js';
 import { aggregate } from '../statsagg.js';
 import { replay, dartLabel } from '../x01.js';
@@ -18,7 +20,12 @@ export async function render(main, pid) {
     if (pid) {
       const [ratings, fr] = await Promise.all([db.list('ratings').catch(() => []), loadFriends()]);
       const tr = (await db.list('training_results', { player_id: pid }).catch(() => [])).filter(r => Array.isArray(r.opts?.darts));
-      return drawPlayer(main, pid, rows, done, ratings, fr, matches, tr);
+      const D = await loadAchievementData();
+      const ach = earned(pid, D, weeklyWinners(D.training));
+      if (pid === auth.user?.id) newlyEarned(pid, ach).forEach((a, i) => setTimeout(() => toast(`${a.icon} Neues Abzeichen: ${a.name}`), 400 + i * 2500));
+      drawPlayer(main, pid, rows, done, ratings, fr, matches, tr);
+      main.querySelector('#achcard').innerHTML = `<h2>Abzeichen</h2>${badgesHtml(ach)}`;
+      return;
     }
 
     const agg = aggregate(rows).map(a => ({ ...a, name: pname(a.id), wins: done.filter(m => m.winner === a.id).length }));
@@ -29,7 +36,7 @@ export async function render(main, pid) {
       return asc ? x - y : y - x;
     });
     const fmt = (k, a) => ['avg', 'f9avg'].includes(k) ? num(a[k]) : k === 'co_pct' ? (a.co_att ? num(a[k], 1) + ' %' : '–') : k === 'best_leg' ? (a[k] || '–') : a[k];
-    main.innerHTML = `<div class="pagehead"><h1>Statistik</h1>${auth.user ? `<a class="btn" href="#/statistik/${auth.user.id}">Meine Statistik</a>` : ''}</div>
+    main.innerHTML = `<div class="pagehead"><h1>Statistik</h1><div class="row"><a class="btn primary" href="#/ehrenhalle">🏛️ Ehrenhalle</a>${auth.user ? `<a class="btn" href="#/statistik/${auth.user.id}">Meine Statistik</a>` : ''}</div></div>
       <div class="card tablewrap"><h2>Rangliste aller Spieler</h2>
       ${agg.length ? `<table><thead><tr><th>#</th>${COLS.map(([k, l, n]) => `<th class="${n ? 'num' : ''}" style="cursor:pointer" data-sort="${k}">${l}${sortKey === k ? (asc ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead>
         <tbody>${agg.map((a, i) => `<tr class="${a.id === auth.user?.id ? 'me' : ''}"><td>${i + 1}</td><td><a href="#/statistik/${a.id}">${esc(a.name)}</a></td>
@@ -63,6 +70,7 @@ function drawPlayer(main, pid, rows, done, ratings, fr, allMatches, trainingDart
       ${kpi(`${wins} / ${myMatches.length}`, 'Siege / Spiele')}${kpi(a.high_finish || '–', 'Höchstes Finish')}${kpi(a.n180, '180er')}${kpi(a.n140, '140+')}${kpi(a.best_leg || '–', 'Bestes Leg (Darts)')}
     </div>
     <div class="card" style="margin-top:16px"><h2>Average-Verlauf</h2>${chart(series)}</div>`}
+    <div class="card" id="achcard"></div>
     ${heatCard(pid, allMatches, trainingDarts)}
     <div class="card"><h2>Letzte Spiele</h2>${myMatches.slice(0, 15).map(m => matchCard(m)).join('') || '<div class="empty">Keine Spiele.</div>'}</div>`;
   const fb = main.querySelector('[data-friend]');

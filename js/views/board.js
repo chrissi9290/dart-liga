@@ -4,6 +4,9 @@ import { getBoardSettings, saveBoardSettings, AutodartsBoard } from '../autodart
 import { dartLabel, dartValue } from '../x01.js';
 import { getCaller, saveCaller, voices, say, words, SOUND_SLOTS, saveSound, hasSound } from '../caller.js';
 import { boardSvg } from '../boardsvg.js';
+import { bridgeUserscript } from '../bridgescript.js';
+import { CONFIG } from '../config.js';
+import { isOnline } from '../store.js';
 
 export async function render(main) {
   const s = getBoardSettings();
@@ -15,7 +18,11 @@ export async function render(main) {
   <div class="grid c2">
     <div class="card"><h2>Verbindung</h2>
       <form id="fa">
-        <div class="fields"><div><label>IP-Adresse des Board Managers</label><input name="host" value="${esc(s.host)}" placeholder="127.0.0.1 oder 192.168.x.x"></div>
+        <div class="field"><label>Verbindungsart</label><select name="mode">
+          <option value="local" ${s.mode !== 'cloud' ? 'selected' : ''}>Lokal – Board Manager im Heimnetz</option>
+          <option value="cloud" ${s.mode === 'cloud' ? 'selected' : ''}>Cloud-Brücke – über play.autodarts.io</option></select></div>
+        <div id="cloudbox" class="${s.mode === 'cloud' ? '' : 'hidden'}"></div>
+        <div class="fields ${s.mode === 'cloud' ? 'hidden' : ''}" id="localfields"><div><label>IP-Adresse des Board Managers</label><input name="host" value="${esc(s.host)}" placeholder="127.0.0.1 oder 192.168.x.x"></div>
           <div><label>Port</label><input name="port" type="number" value="${s.port}"></div></div>
         <label class="row" style="color:var(--text);margin-top:10px"><input type="checkbox" name="autoConnect" ${s.autoConnect ? 'checked' : ''}> Beim Spielstart automatisch verbinden</label>
         <label class="row" style="color:var(--text)"><input type="checkbox" name="takeoutMiss" ${s.takeoutMiss ? 'checked' : ''}> Beim Herausziehen fehlende Darts als Miss werten</label>
@@ -61,7 +68,28 @@ export async function render(main) {
     });
     board.connect();
   };
-  const readForm = () => { const f = $('#fa'); return { host: f.host.value.trim() || '127.0.0.1', port: +f.port.value || 3180, autoConnect: f.autoConnect.checked, takeoutMiss: f.takeoutMiss.checked }; };
+  const readForm = () => { const f = $('#fa'); return { ...getBoardSettings(), mode: f.mode.value, host: f.host.value.trim() || '127.0.0.1', port: +f.port.value || 3180, autoConnect: f.autoConnect.checked, takeoutMiss: f.takeoutMiss.checked }; };
+  const drawCloud = () => {
+    const cs = getBoardSettings();
+    const script = bridgeUserscript({ url: CONFIG.supabaseUrl, key: CONFIG.supabaseAnonKey, code: cs.code });
+    $('#cloudbox').innerHTML = !isOnline ? '<p class="muted">Die Cloud-Brücke funktioniert nur mit der Online-Version (Supabase).</p>' : `
+      <p class="muted" style="margin-top:0">Für Autodarts-Versionen ohne lokale Schnittstelle. Du spielst ganz normal auf <b>play.autodarts.io</b> (dort angemeldet, Board gestartet). Ein kleines Browser-Skript liest die erkannten Darts mit und schickt sie hierher. Dein Autodarts-Passwort bleibt bei Autodarts.</p>
+      <div class="kpi" style="margin-bottom:10px"><div class="v">${esc(cs.code)}</div><div class="l">dein Brücken-Code</div></div>
+      <ol style="padding-left:20px;margin:0 0 10px">
+        <li>Im Browser, in dem du play.autodarts.io öffnest, die Erweiterung <b>Tampermonkey</b> installieren.</li>
+        <li><button type="button" class="btn small" id="copyscript">Skript kopieren</button> → Tampermonkey-Symbol → <i>Neues Skript erstellen</i> → alles ersetzen → speichern.</li>
+        <li>play.autodarts.io öffnen (neu laden) und das Board starten. Diese Seite kann in einem anderen Tab oder auf einem anderen Gerät offen sein.</li>
+      </ol>
+      <button type="button" class="btn small ghost" id="newcode">Neuen Code erzeugen</button>`;
+    const cp = $('#copyscript'); if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(script); toast('Skript kopiert'); } catch { toast('Kopieren nicht möglich', true); } };
+    const nc = $('#newcode'); if (nc) nc.onclick = () => { const x = getBoardSettings(); x.code = Math.random().toString(36).slice(2, 8).toUpperCase(); saveBoardSettings(x); drawCloud(); toast('Neuer Code – Skript neu kopieren und in Tampermonkey ersetzen'); };
+  };
+  $('#fa').mode.onchange = () => {
+    const cloud = $('#fa').mode.value === 'cloud';
+    $('#cloudbox').classList.toggle('hidden', !cloud); $('#localfields').classList.toggle('hidden', cloud);
+    saveBoardSettings(readForm()); drawCloud();
+  };
+  drawCloud();
   drawCaller();
   $('#fa').onsubmit = e => { e.preventDefault(); saveBoardSettings(readForm()); toast('Gespeichert'); connect(); };
   $('#fa').onchange = e => { if (e.target.type === 'checkbox') saveBoardSettings(readForm()); };

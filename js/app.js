@@ -17,6 +17,8 @@ import * as local from './views/local.js';
 import * as friendsView from './views/friends.js';
 import * as onsite from './views/onsite.js';
 import * as inbox from './views/inbox.js';
+import * as hof from './views/halloffame.js';
+import * as ticker from './views/ticker.js';
 import { registerSW, startNotifications, onNotifyChange, unreadCount } from './notify.js';
 
 const routes = [
@@ -39,11 +41,15 @@ const routes = [
   [/^\/board$/, boardview.render, 'board'],
   [/^\/freunde$/, friendsView.render, 'freunde'],
   [/^\/nachrichten$/, inbox.render, ''],
+  [/^\/ehrenhalle$/, hof.render, 'statistik'],
+  [/^\/ticker$/, ticker.render, 'ticker'],
+  [/^\/ticker\/([\w-]+)$/, ticker.render, 'ticker'],
   [/^\/vorort\/([\w-]+)$/, onsite.renderControl, 'admin'],
   [/^\/vorort\/([\w-]+)\/(\d+)$/, onsite.renderBoard, 'admin'],
   [/^\/training$/, training.renderHome, 'training'],
   [/^\/training\/spiel\/(\w+)(?:\/(.*))?$/, training.renderSolo, 'training'],
   [/^\/training\/tag$/, training.renderDaily, 'training'],
+  [/^\/training\/plan$/, training.renderCoachPlan, 'training'],
   [/^\/training\/duell\/([\w-]+)$/, training.renderDuel, 'training'],
 ];
 

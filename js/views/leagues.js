@@ -108,7 +108,7 @@ export async function renderDetail(main, id) {
       ${league.description ? `<p>${esc(league.description)}</p>` : ''}
       ${matches.length ? `<div class="card"><div class="row between"><span>Fortschritt: ${done} von ${matches.length} Spielen</span><small class="muted">${Math.round(done / matches.length * 100)} %</small></div>
         <div style="height:8px;background:var(--bg2);border-radius:9px;margin-top:6px"><div style="height:100%;width:${done / matches.length * 100}%;background:var(--green);border-radius:9px"></div></div></div>` : ''}
-      <div class="tabs">${[['tabelle', 'Tabelle'], ['plan', 'Spielplan'], ['spieler', `Teilnehmer (${ids.length})`], ['stats', 'Statistik']].map(([k, t]) => `<button data-tab="${k}" class="${tab === k ? 'active' : ''}">${t}</button>`).join('')}</div>
+      <div class="tabs">${[['tabelle', 'Tabelle'], ['plan', 'Spielplan'], ['berichte', 'Spieltag-Berichte'], ['spieler', `Teilnehmer (${ids.length})`], ['stats', 'Statistik']].map(([k, t]) => `<button data-tab="${k}" class="${tab === k ? 'active' : ''}">${t}</button>`).join('')}</div>
       <div id="tabc"></div>`;
 
     const tc = $('#tabc');
@@ -116,6 +116,16 @@ export async function renderDetail(main, id) {
     if (tab === 'plan') tc.innerHTML = planHtml(matches, me, league.double_round);
     if (tab === 'spieler') tc.innerHTML = `<div class="card"><ul class="list">${ids.map(pid => `<li><a href="#/statistik/${pid}">${esc(pname(pid))}</a></li>`).join('')}</ul></div>`;
     if (tab === 'stats') tc.innerHTML = leagueStatsHtml(aggregate(statRows));
+    if (tab === 'berichte') {
+      const reps = matchdayReports(league, matches, ids, statRows);
+      tc.innerHTML = reps.length ? reps.map((r, i) => `<div class="card"><div class="row between"><h3 class="mb0">${r.day}. Spieltag</h3>
+          <div class="row"><button class="btn small" data-share="${i}">Teilen</button><a class="btn small" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(r.text)}">WhatsApp</a></div></div>
+          <pre class="report">${esc(r.text)}</pre></div>`).join('') : '<div class="empty">Sobald Spiele eines Spieltags gespielt sind, erscheint hier der Bericht.</div>';
+      $$('[data-share]', tc).forEach(b => b.onclick = async () => {
+        const t = reps[+b.dataset.share].text;
+        try { if (navigator.share) await navigator.share({ text: t }); else { await navigator.clipboard.writeText(t); toast('Bericht kopiert – jetzt z. B. in WhatsApp einfügen'); } } catch { }
+      });
+    }
 
     $$('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; draw(); });
     const on = (sel, fn) => { const el = $(sel); if (el) el.onclick = () => fn().catch(fail); };
@@ -123,6 +133,31 @@ export async function renderDetail(main, id) {
   };
   await draw();
   return autoRefresh(['leagues', 'league_members', 'matches', 'player_stats'], draw);
+}
+
+// Spieltag-Bericht als Text zum Teilen
+function matchdayReports(league, matches, ids, statRows) {
+  const days = [...new Set(matches.filter(m => m.status === 'done').map(m => m.matchday))].sort((a, b) => b - a);
+  const avgOf = r => r.darts ? r.points / r.darts * 3 : +r.avg || 0;
+  return days.map(d => {
+    const ms = matches.filter(m => m.matchday === d);
+    const done = ms.filter(m => m.status === 'done');
+    const st = statRows.filter(r => done.some(m => m.id === r.match_id));
+    const bestAvg = st.filter(r => (r.darts || 0) >= 9 || r.avg).sort((a, b) => avgOf(b) - avgOf(a))[0];
+    const n180 = new Map(); st.forEach(r => { if (+r.n180) n180.set(r.player_id, (n180.get(r.player_id) || 0) + +r.n180); });
+    const hf = st.filter(r => +r.high_finish).sort((a, b) => b.high_finish - a.high_finish)[0];
+    const bl = st.filter(r => +r.best_leg).sort((a, b) => a.best_leg - b.best_leg)[0];
+    const table = standings(matches.filter(m => m.matchday <= d), ids);
+    const lines = [`🎯 ${league.name} – ${d}. Spieltag`, '', 'Ergebnisse:',
+      ...done.map(m => `${pname(m.p1)} ${m.legs1}:${m.legs2} ${pname(m.p2)}`),
+      ...(ms.length > done.length ? [`(noch offen: ${ms.length - done.length})`] : []), ''];
+    if (bestAvg) lines.push(`⭐ Bester Average: ${pname(bestAvg.player_id)} Ø ${num(avgOf(bestAvg))}`);
+    if (n180.size) lines.push(`💯 180er: ${[...n180.entries()].map(([p, n]) => `${pname(p)}${n > 1 ? ` (${n})` : ''}`).join(', ')}`);
+    if (hf) lines.push(`💥 Höchstes Finish: ${pname(hf.player_id)} ${hf.high_finish}`);
+    if (bl) lines.push(`⚡ Kürzestes Leg: ${pname(bl.player_id)} mit ${bl.best_leg} Darts`);
+    if (table[0]?.sp) lines.push('', 'Tabelle:', ...table.slice(0, 3).map((r, i) => `${['🥇', '🥈', '🥉'][i]} ${pname(r.id)} – ${r.pts} Pkt (${r.lf}:${r.la})`));
+    return { day: d, text: lines.join('\n') };
+  });
 }
 
 export function tableHtml(rows, agg, me, advance = 0) {

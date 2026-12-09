@@ -183,6 +183,35 @@ export const MODES = {
   },
 };
 
+MODES.doubles = {
+  name: 'Doppel-Fokus', icon: '🎯', better: 'high', unit: '% Treffer',
+  desc: 'Gezielt Doppel üben: Pro Aufnahme ist ein Doppel dran, danach das nächste. Gewertet wird deine Trefferquote.',
+  options: [
+    { key: 'targets', label: 'Doppel', choices: [['20,16,8', 'D20 · D16 · D8'], ['10,5,18', 'D10 · D5 · D18'], ['12,6,3', 'D12 · D6 · D3'], ['all', 'alle Doppel + Bull']] },
+    { key: 'darts', label: 'Darts', choices: [[30, '30 Darts'], [60, '60 Darts'], [90, '90 Darts']] },
+  ],
+  defaults: { targets: '20,16,8', darts: 30 },
+  init(o) {
+    const list = o.targets === 'all' ? [...Array.from({ length: 20 }, (_, i) => i + 1), 25] : String(o.targets).split(',').map(Number).filter(n => n >= 1 && (n <= 20 || n === 25));
+    return { list: list.length ? list : [20, 16, 8], vis: 0, darts: 0, hits: 0, per: {}, visit: [], visitPos: 0 };
+  },
+  dart(st, d, o) {
+    const t = st.list[st.vis % st.list.length];
+    pushDart(st, d); st.darts++;
+    const p = st.per[t] || (st.per[t] = { a: 0, h: 0 }); p.a++;
+    if (d.s === t && d.m === 2) { st.hits++; p.h++; }
+    if (st.visitPos === 0) st.vis++;
+    if (st.darts >= +o.darts) { st.done = true; closeVisit(st); }
+  },
+  view(st, o) {
+    const t = st.list[st.vis % st.list.length];
+    const pct = st.darts ? st.hits / st.darts * 100 : 0;
+    const worst = Object.entries(st.per).filter(([, v]) => v.a >= 3).sort((a, b) => a[1].h / a[1].a - b[1].h / b[1].a)[0];
+    return { main: st.done ? '✔' : tLabel(t, 2), sub: `Dart ${Math.min(st.darts + 1, o.darts)} von ${o.darts}`, progress: st.darts / o.darts,
+      score: +pct.toFixed(1), scoreText: `${pct.toFixed(1).replace('.', ',')} % Treffer`, extra: `${st.hits} Treffer${worst ? ` · schwächstes: ${tLabel(+worst[0], 2)}` : ''}` };
+  },
+};
+
 export function newTraining(mode, opts = {}, seed = newSeed()) {
   const M = MODES[mode];
   return { mode, opts: { ...M.defaults, ...opts }, seed, log: [] };
@@ -200,7 +229,12 @@ export function replay(game) {
   return { st, view: M.view(st, game.opts) };
 }
 
-export const optsText = (mode, opts) => (MODES[mode].options || []).map(o => (o.choices.find(c => String(c[0]) === String(opts[o.key])) || [, opts[o.key]])[1]).join(' · ');
+export const optsText = (mode, opts) => (MODES[mode].options || []).map(o => {
+  const c = o.choices.find(c => String(c[0]) === String(opts[o.key]));
+  if (c) return c[1];
+  if (mode === 'doubles' && o.key === 'targets') return String(opts.targets).split(',').map(n => n === '25' ? 'Bull' : 'D' + n).join(' · ');
+  return opts[o.key];
+}).join(' · ') + (opts.week ? ` · Wochen-Challenge ${opts.week.split('-W')[1]}. KW` : '');
 
 // Vergleich zweier Ergebnisse (für Rekorde und Duelle): >0 wenn a besser ist
 export const compare = (mode, a, b) => MODES[mode].better === 'low' ? b - a : a - b;

@@ -50,7 +50,7 @@ export async function renderControl(main, tid) {
 
     main.innerHTML = `<div class="pagehead"><div><a href="#/turnier/${tid}" class="muted">← ${esc(t.name)}</a><h1 style="margin-top:4px">Vor-Ort-Leitstand</h1>
       <div class="muted">${boards.length} Board${boards.length > 1 ? 's' : ''} · ${done} von ${matches.filter(m => !m.bye).length} Spielen beendet</div></div>
-      <div class="row">${t.status === 'running' ? '<button class="btn primary" id="autofill">Freie Boards belegen</button>' : ''}</div></div>
+      <div class="row"><a class="btn" href="#/ticker/${tid}?tv=1" target="_blank" rel="noopener">📺 Live-Ticker für den Fernseher</a>${t.status === 'running' ? '<button class="btn primary" id="autofill">Freie Boards belegen</button>' : ''}</div></div>
     ${t.status === 'signup' ? '<div class="fix-banner">Das Turnier ist noch in der Anmeldung. Starte es auf der Turnierseite, dann erscheinen hier die Spiele.</div>' : ''}
     ${t.status === 'done' ? `<div class="hero" style="text-align:center"><h1>🏆 ${esc(pname(t.winner))}</h1><p class="muted">Turnier beendet</p></div>` : ''}
 

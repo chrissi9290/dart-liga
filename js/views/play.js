@@ -112,6 +112,10 @@ export async function renderGame(main, id, opts = {}) {
 
   async function act(a) {
     const st = replay(game);
+    if (a.t === 'next') { // Darts gezogen → Gegner ist dran (darf jeder Spieler auslösen)
+      if (!st.pendingNext || finished || !(isPlayer || isOrga)) return;
+      a.by = me; game.log.push(a); draw(); persist(replay(game)); return;
+    }
     if (!canInput(st)) return toast(game.mode === 'online' ? 'Du bist gerade nicht am Wurf' : 'Keine Berechtigung', true);
     const err = validateAction(st, a); if (err) return toast(err, true);
     if (a.t === 'v' && a.total === st.rest[st.current]) {
@@ -251,7 +255,9 @@ export async function renderGame(main, id, opts = {}) {
       <span class="spacer"></span>${iMustConfirm ? '<button class="btn primary small" id="fixok">Bestätigen</button><button class="btn small" id="fixno">Ablehnen</button>' : '<span class="muted">wartet auf Bestätigung …</span>'}</div>` : ''}
     ${sideBySide(st, names(), { caption: `${st.cfg.start} · First to ${st.cfg.legsToWin} · Leg ${st.legNo + 1}${game.mode === 'online' ? ' · online' : ''}` })}
     ${!done ? `<div class="visit big">${[0, 1, 2].map(i => `<div class="d ${cr.darts[i] ? 'filled' : ''}">${cr.darts[i] ? dartLabel(cr.darts[i]) : ''}</div>`).join('')}<div class="sum">${cr.darts.reduce((a, d) => a + dartValue(d), 0) || ''}</div></div>
-      <p style="text-align:center;margin:0 0 8px">${allowed ? `<b>${esc(pname(activeId))}</b> ist am Wurf${board ? ' – Autodarts zählt mit' : ''}` : `<b>${esc(pname(activeId))}</b> ist am Wurf …`}</p>
+      ${cr.pending ? `<div class="pull-banner"><span><b>${esc(pname(activeId))}</b>: Darts ziehen – vorher kannst du noch korrigieren. Danach ist ${esc(pname(game.players[1 - cr.p].id))} dran.</span>
+          ${(isPlayer || isOrga) ? '<button class="btn primary" id="weiter">Weiter ➜</button>' : ''}</div>`
+        : `<p style="text-align:center;margin:0 0 8px">${allowed ? `<b>${esc(pname(activeId))}</b> ist am Wurf${board ? ' – Autodarts zählt mit' : ''}` : `<b>${esc(pname(activeId))}</b> ist am Wurf …`}</p>`}
       ${(isPlayer || isOrga) ? `<div class="actionbar">
         <button class="btn" id="corr" ${f ? 'disabled' : ''}>✎ Korrigieren</button>
         <button class="btn" id="undo" ${!game.log.length || f ? 'disabled' : ''}>↶ Rückgängig</button>
@@ -268,6 +274,7 @@ export async function renderGame(main, id, opts = {}) {
       onSkip: () => currentRest(replay(game)).darts.length && act({ t: 'skip' }), redraw: draw });
     const on = (sel, fn) => { const el = $(sel, main); if (el) el.onclick = fn; };
     on('#undo', undo); on('#corr', correct); on('#forfeit', forfeit); on('#bcon', connectBoard);
+    on('#weiter', () => act({ t: 'next' }));
     on('#man', () => { manual = !manual; draw(); });
     on('#bdis', () => { board.disconnect(); board = null; draw(); });
     on('#fixok', () => answerFix(true)); on('#fixno', () => answerFix(false));
@@ -286,6 +293,7 @@ export async function renderGame(main, id, opts = {}) {
       onDart: d => { const st = replay(game); if (canInput(st)) act({ t: 'd', d }); },
       onTakeout: () => {
         const st = replay(game);
+        if (st.pendingNext && canInput(st)) return act({ t: 'next' }); // Darts gezogen → Gegner ist dran
         if (getBoardSettings().takeoutMiss && canInput(st) && currentRest(st).darts.length) act({ t: 'skip' });
       },
       onStatus: (s, text) => { boardState = [s, text]; draw(); },

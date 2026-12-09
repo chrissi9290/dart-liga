@@ -333,3 +333,8 @@ body.tvmode .tk-rest{font-size:3.4rem}
 body.tvmode .tk-row{grid-template-columns:1fr auto 60px 140px}
 
 .report{white-space:pre-wrap;font-family:var(--font);font-size:.95rem;background:var(--stage);border:1px solid var(--line);border-radius:4px;padding:12px;margin:10px 0 0}
+
+.pull-banner{display:flex;align-items:center;justify-content:center;gap:16px;flex-wrap:wrap;background:#3b2f0a;border:1px solid var(--gold);border-radius:6px;padding:10px 16px;margin:0 0 12px;font-size:1.05rem}
+.pull{color:var(--gold);animation:pullBlink 1.4s ease-in-out infinite}
+@keyframes pullBlink{50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.pull{animation:none}}

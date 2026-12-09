@@ -36,6 +36,7 @@ export async function render(main, optStr) {
 
   const act = a => {
     const st = replay(game);
+    if (a.t === 'next') { if (st.pendingNext && forfeit == null) { game.log.push(a); step(); } return; }
     if (!canInput(st)) return;
     const err = validateAction(st, a); if (err) return toast(err, true);
     game.log.push(a);
@@ -53,6 +54,7 @@ export async function render(main, optStr) {
         if (stopped) return;
         const s2 = replay(game); if (!isBotTurn(s2) || forfeit != null) return;
         const cr = currentRest(s2);
+        if (cr.pending) { game.log.push({ t: 'next' }); return step(); } // Bot zieht seine Darts
         game.log.push({ t: 'd', d: botDartSigma(cr.rest, cr.dartsLeft, botSigma, game.cfg.out) });
         const after = replay(game);
         announceFlash(s2, after); callVisit(s2, after, names);
@@ -130,7 +132,8 @@ export async function render(main, optStr) {
       <div class="row" style="justify-content:center"><button class="btn primary" id="again">Revanche</button><a class="btn" href="#/spielen">Zurück</a></div></div>` : ''}
     ${sideBySide(st, names, { caption: `${game.cfg.start} · First to ${game.cfg.legsToWin} · Leg ${st.legNo + 1}` })}
     ${!done ? `<div class="visit big">${[0, 1, 2].map(i => `<div class="d ${cr.darts[i] ? 'filled' : ''}">${cr.darts[i] ? dartLabel(cr.darts[i]) : ''}</div>`).join('')}<div class="sum">${cr.darts.reduce((a, d) => a + dartValue(d), 0) || ''}</div></div>
-      <p style="text-align:center;margin:0 0 8px">${isBotTurn(st) ? '🤖 Der Computer wirft …' : `<b>${esc(names[cr.p])}</b> ist am Wurf`}</p>
+      ${cr.pending && !isBotTurn(st) ? `<div class="pull-banner"><span><b>${esc(names[cr.p])}</b>: Darts ziehen – vorher kannst du noch korrigieren.</span><button class="btn primary" id="weiter">Weiter ➜</button></div>`
+        : `<p style="text-align:center;margin:0 0 8px">${isBotTurn(st) ? '🤖 Der Computer wirft …' : `<b>${esc(names[cr.p])}</b> ist am Wurf`}</p>`}
       <div class="actionbar"><button class="btn" id="corr">✎ Korrigieren</button><button class="btn" id="undo">↶ Rückgängig</button>
         ${allowed ? `<button class="btn ${manual ? 'primary' : ''}" id="man">⌨ Manuell eingeben</button>` : ''}<button class="btn danger" id="abort">Spiel abbrechen</button></div>
       ${allowed && manual ? `<div class="card">${padHtml(mod)}</div>` : ''}` : ''}
@@ -139,6 +142,7 @@ export async function render(main, optStr) {
       onSkip: () => { const s = replay(game); if (canInput(s) && currentRest(s).darts.length) act({ t: 'skip' }); }, redraw: () => draw(replay(game)) });
     const on = (sel, fn) => { const el = $(sel, main); if (el) el.onclick = fn; };
     on('#bcon', connect); on('#abort', abort); on('#corr', correct); on('#undo', undo);
+    on('#weiter', () => act({ t: 'next' }));
     on('#man', () => { manual = !manual; draw(replay(game)); });
     on('#again', () => { stop(); render(main, optStr).then(fn => { inner = fn; }); });
     pip.update({ darts: boardDarts(st) });
@@ -147,7 +151,11 @@ export async function render(main, optStr) {
     if (board) return;
     board = new AutodartsBoard({
       onDart: d => { if (canInput(replay(game))) act({ t: 'd', d }); },
-      onTakeout: () => { const s = replay(game); if (getBoardSettings().takeoutMiss && canInput(s) && currentRest(s).darts.length) act({ t: 'skip' }); },
+      onTakeout: () => {
+        const s = replay(game);
+        if (s.pendingNext && canInput(s)) return act({ t: 'next' }); // Darts gezogen → Gegner ist dran
+        if (getBoardSettings().takeoutMiss && canInput(s) && currentRest(s).darts.length) act({ t: 'skip' });
+      },
       onStatus: (s, text) => { bstate = [s, text]; draw(replay(game)); },
     });
     board.connect();

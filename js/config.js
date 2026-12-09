@@ -6,8 +6,8 @@
 //  und hier URL + "anon public" Key eintragen.
 // ============================================================
 export const CONFIG = {
-  supabaseUrl: 'https://tqctedjeeosgosegwwax.supabase.co',          // z. B. 'https://abcdefgh.supabase.co'
-  supabaseAnonKey: 'sb_publishable_MgzR6QKrHGciXlnRBIjlCA_Bwn28ngB',      // der "anon public" Key (darf öffentlich sein)
+  supabaseUrl: 'https://tqctedjeeosgosegwwax.supabase.co'
+  supabaseAnonKey: 'sb_publishable_MgzR6QKrHGciXlnRBIjlCA_Bwn28ngB'
 
   siteName: 'Dart-Liga',
   pointsWin: 2,             // Tabellenpunkte für einen Sieg

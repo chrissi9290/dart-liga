@@ -1,65 +1,83 @@
 import { db, auth, pname, players } from '../store.js';
-import { esc, $, $$, toast, fail, openModal, confirmBox, fmtDate, fmtDateLong, badge, matchCard, isoDate, num, autoRefresh } from '../ui.js';
-import { createLeagueSchedule, standings } from '../competition.js';
+import { esc, $, $$, toast, fail, openModal, confirmBox, fmtDate, fmtDateLong, badge, matchCard, num, autoRefresh } from '../ui.js';
+import { standings, startSeason } from '../competition.js';
 import { aggregate } from '../statsagg.js';
-import { CONFIG } from '../config.js';
 
 export const modeText = gm => `${gm?.start || 501} · ${({ double: 'Double-Out', single: 'Single-Out', master: 'Master-Out' })[gm?.out || 'double']} · First to ${gm?.legs || 3} Legs`;
 
-/* ---------------- Übersicht ---------------- */
+/* ---------------- Übersicht: Saisons mit ihren Ligen ---------------- */
 export async function renderList(main) {
   const draw = async () => {
-    const [leagues, members] = await Promise.all([db.list('leagues'), db.list('league_members')]);
-    leagues.sort((a, b) => (b.start_date || '').localeCompare(a.start_date || ''));
-    main.innerHTML = `<div class="pagehead"><h1>Ligen</h1>${auth.user ? '<button class="btn primary" id="newl">+ Neue Liga</button>' : ''}</div>
-    ${leagues.length ? `<div class="grid c3">${leagues.map(l => {
-      const n = members.filter(m => m.league_id === l.id).length;
-      const joined = auth.user && members.some(m => m.league_id === l.id && m.player_id === auth.user.id);
-      return `<a class="card" href="#/liga/${l.id}" style="color:inherit;text-decoration:none;display:block">
-        <div class="row between"><h2 class="mb0">${esc(l.name)}</h2>${badge(l.status)}</div>
-        <p class="muted">${fmtDate(l.start_date)} – ${fmtDate(l.end_date)}<br>${esc(modeText(l.game_mode))}</p>
-        <div class="row"><span class="badge">${n} Spieler</span>${joined ? '<span class="badge green">dabei</span>' : ''}</div></a>`;
-    }).join('')}</div>` : '<div class="empty">Noch keine Liga angelegt.</div>'}`;
-    const b = $('#newl'); if (b) b.onclick = createLeagueDialog;
+    const [seasons, smem, leagues, lmem] = await Promise.all([db.list('seasons'), db.list('season_members'), db.list('leagues'), db.list('league_members')]);
+    const me = auth.user?.id;
+    seasons.sort((a, b) => (b.start_date || '').localeCompare(a.start_date || ''));
+    const leagueCard = l => {
+      const ids = lmem.filter(m => m.league_id === l.id).map(m => m.player_id);
+      return `<a class="card" href="#/liga/${l.id}" style="color:inherit;text-decoration:none;display:block;margin:0">
+        <div class="row between"><h3 class="mb0">${esc(l.name)}</h3>${badge(l.status)}</div>
+        <p class="muted" style="margin:6px 0">${ids.map(pname).map(esc).join(', ')}</p>
+        <div class="row"><span class="badge">${ids.length} Spieler</span>${me && ids.includes(me) ? '<span class="badge green">meine Liga</span>' : ''}</div></a>`;
+    };
+    const seasonHtml = se => {
+      const ids = smem.filter(m => m.season_id === se.id).map(m => m.player_id);
+      const joined = me && ids.includes(me);
+      const ls = leagues.filter(l => l.season_id === se.id).sort((a, b) => a.name.localeCompare(b.name));
+      const leaguesNeeded = Math.max(1, Math.ceil(ids.length / (se.max_per_league || 8)));
+      return `<div class="card">
+        <div class="pagehead" style="margin-bottom:6px"><div><h2 class="mb0">${esc(se.name)}</h2>
+          <div class="muted">${fmtDate(se.start_date)} – ${fmtDate(se.end_date)} · ${esc(modeText(se.game_mode))} · Hin- und Rückrunde</div></div>
+          <div class="row">${badge(se.status)}
+            ${se.status === 'signup' && !me ? '<a class="btn primary" href="#/login">Zum Anmelden einloggen</a>' : ''}
+            ${se.status === 'signup' && me ? (joined ? `<button class="btn" data-leave="${se.id}">Abmelden</button>` : `<button class="btn primary" data-join="${se.id}">Anmelden</button>`) : ''}
+            ${se.status === 'signup' && auth.isAdmin ? `<button class="btn primary" data-start="${se.id}">Auslosen & starten</button>` : ''}
+            ${auth.isAdmin ? `<button class="btn ghost" data-del="${se.id}" title="Saison löschen">🗑</button>` : ''}</div></div>
+        ${se.description ? `<p>${esc(se.description)}</p>` : ''}
+        ${se.status === 'signup' ? `<p class="muted">Angemeldet: <b style="color:var(--text)">${ids.length}</b> Spieler${ids.length ? ` – ${ids.map(pname).map(esc).join(', ')}` : ''}.<br>
+          Beim Start lost die Seite zufällig ${ids.length >= 2 ? `<b style="color:var(--text)">${leaguesNeeded} Liga${leaguesNeeded > 1 ? 'en' : ''}</b>` : 'Ligen'} mit höchstens ${se.max_per_league || 8} Spielern aus.</p>
+          ${auth.isAdmin ? `<div class="row"><select data-add="${se.id}" style="max-width:260px"><option value="">Spieler nachtragen …</option>${[...players.values()].filter(p => !ids.includes(p.id)).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>` : ''}`
+        : `<div class="grid c3">${ls.map(leagueCard).join('')}</div>`}
+      </div>`;
+    };
+    const loose = leagues.filter(l => !l.season_id);
+    main.innerHTML = `<div class="pagehead"><h1>Ligen</h1>${auth.isAdmin ? '<a class="btn primary" href="#/admin">+ Neue Saison (Admin)</a>' : ''}</div>
+      <p class="muted">Melde dich für eine Saison an. Beim Start werden alle Angemeldeten zufällig auf Ligen mit max. 8 Spielern verteilt – jeder gegen jeden, mit Rückspiel.</p>
+      ${seasons.length ? seasons.map(seasonHtml).join('') : '<div class="empty">Noch keine Saison angelegt.</div>'}
+      ${loose.length ? `<h2>Weitere Ligen</h2><div class="grid c3">${loose.map(leagueCard).join('')}</div>` : ''}`;
+
+    const run = fn => () => fn().catch(fail);
+    $$('[data-join]').forEach(b => b.onclick = run(() => db.insert('season_members', { season_id: b.dataset.join, player_id: me })));
+    $$('[data-leave]').forEach(b => b.onclick = run(() => db.remove('season_members', { season_id: b.dataset.leave, player_id: me })));
+    $$('[data-add]').forEach(sel => sel.onchange = run(async () => { if (sel.value) await db.insert('season_members', { season_id: sel.dataset.add, player_id: sel.value }); }));
+    $$('[data-start]').forEach(b => b.onclick = run(async () => {
+      const se = seasons.find(x => x.id === b.dataset.start);
+      const ids = smem.filter(m => m.season_id === se.id).map(m => m.player_id);
+      if (ids.length < 2) return toast('Mindestens 2 Anmeldungen nötig', true);
+      const n = Math.ceil(ids.length / (se.max_per_league || 8));
+      if (!await confirmBox(`${ids.length} Spieler zufällig auf ${n} Liga${n > 1 ? 'en' : ''} verteilen und Spielpläne (mit Rückspielen) erstellen?`)) return;
+      await startSeason(se, ids); toast('Ligen ausgelost – viel Erfolg!');
+    }));
+    $$('[data-del]').forEach(b => b.onclick = run(async () => {
+      if (!await confirmBox('Saison mit allen Ligen und Spielen löschen?')) return;
+      const sid = b.dataset.del;
+      for (const l of leagues.filter(x => x.season_id === sid)) {
+        await db.remove('matches', { league_id: l.id }); await db.remove('league_members', { league_id: l.id }); await db.remove('leagues', l.id);
+      }
+      await db.remove('season_members', { season_id: sid }); await db.remove('seasons', sid);
+    }));
   };
   await draw();
-  return autoRefresh(['leagues', 'league_members'], draw);
+  return autoRefresh(['seasons', 'season_members', 'leagues', 'league_members'], draw);
 }
 
-function gameModeFields(gm = {}) {
+export function gameModeFields(gm = {}) {
+  const out = gm.out || 'double';
   return `<div class="fields">
     <div><label>Startpunkte</label><select name="start">${[501, 301, 701].map(v => `<option ${v === (gm.start || 501) ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
     <div><label>Gewonnene Legs zum Sieg</label><select name="legs">${[1, 2, 3, 4, 5, 6, 7].map(v => `<option value="${v}" ${v === (gm.legs || 3) ? 'selected' : ''}>First to ${v} (Best of ${v * 2 - 1})</option>`).join('')}</select></div>
-    <div><label>Check-out</label><select name="out"><option value="double">Double-Out</option><option value="single">Single-Out</option><option value="master">Master-Out</option></select></div>
+    <div><label>Check-out</label><select name="out">${[['double', 'Double-Out'], ['single', 'Single-Out'], ['master', 'Master-Out']].map(([v, t]) => `<option value="${v}" ${v === out ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
   </div>`;
 }
 export const readGameMode = f => ({ start: +f.start.value, legs: +f.legs.value, out: f.out.value });
-export { gameModeFields };
-
-function createLeagueDialog() {
-  const s = new Date(); const e = new Date(); e.setMonth(e.getMonth() + CONFIG.defaultLeagueMonths);
-  openModal(`<h2>Neue Liga</h2><form id="fl">
-    <div class="field"><label>Name</label><input name="name" required maxlength="60" placeholder="z. B. Frühjahrsliga 2027"></div>
-    <div class="field"><label>Beschreibung</label><textarea name="desc" rows="2"></textarea></div>
-    <div class="fields"><div><label>Start</label><input type="date" name="start_date" value="${isoDate(s)}" required></div>
-      <div><label>Ende (Standard: 3 Monate)</label><input type="date" name="end_date" value="${isoDate(e)}" required></div></div>
-    <div class="field" style="margin-top:12px">${gameModeFields()}</div>
-    <label class="row" style="color:var(--text)"><input type="checkbox" name="double_round"> Hin- und Rückrunde</label>
-    <label class="row" style="color:var(--text)"><input type="checkbox" name="join" checked> Ich spiele selbst mit</label>
-    <div class="row" style="margin-top:14px"><button class="btn primary">Liga anlegen</button><button type="button" class="btn ghost" data-close>Abbrechen</button></div></form>`,
-  (box, close) => {
-    $('#fl', box).onsubmit = async ev => {
-      ev.preventDefault(); const f = ev.target;
-      if (f.end_date.value <= f.start_date.value) return toast('Ende muss nach dem Start liegen', true);
-      try {
-        const l = await db.insert('leagues', { name: f.name.value.trim(), description: f.desc.value.trim(), start_date: f.start_date.value, end_date: f.end_date.value,
-          double_round: f.double_round.checked, game_mode: readGameMode(f), owner_id: auth.user.id, status: 'signup' });
-        if (f.join.checked) await db.insert('league_members', { league_id: l.id, player_id: auth.user.id });
-        close(); location.hash = `#/liga/${l.id}`;
-      } catch (e) { fail(e); }
-    };
-  });
-}
 
 /* ---------------- Detail ---------------- */
 export async function renderDetail(main, id) {
@@ -69,7 +87,8 @@ export async function renderDetail(main, id) {
     if (!league) { main.innerHTML = '<div class="card">Liga nicht gefunden.</div>'; return; }
     const [members, matches] = await Promise.all([db.list('league_members', { league_id: id }), db.list('matches', { league_id: id })]);
     const ids = members.map(m => m.player_id);
-    const me = auth.user?.id, isOwner = me && league.owner_id === me, joined = me && ids.includes(me);
+    const me = auth.user?.id;
+    const season = league.season_id ? await db.get('seasons', league.season_id) : null;
     const statRows = (await db.list('player_stats')).filter(r => matches.some(m => m.id === r.match_id));
     const agg = new Map(aggregate(statRows).map(a => [a.id, a]));
     const done = matches.filter(m => m.status === 'done').length;
@@ -77,11 +96,9 @@ export async function renderDetail(main, id) {
     main.innerHTML = `<div class="pagehead"><div><h1>${esc(league.name)}</h1>
         <div class="muted">${fmtDateLong(league.start_date)} – ${fmtDateLong(league.end_date)} · ${esc(modeText(league.game_mode))}${league.double_round ? ' · Hin- & Rückrunde' : ''}</div></div>
       <div class="row">${badge(league.status)}
-        ${league.status === 'signup' && me ? (joined ? '<button class="btn" id="leave">Abmelden</button>' : '<button class="btn primary" id="join">Mitspielen</button>') : ''}
-        ${isOwner && league.status === 'signup' ? '<button class="btn primary" id="startl">Liga starten</button>' : ''}
-        ${isOwner && league.status === 'running' ? '<button class="btn" id="endl">Liga abschließen</button>' : ''}
-        ${isOwner ? '<button class="btn ghost" id="dell" title="Liga löschen">🗑</button>' : ''}
+        ${auth.isAdmin && league.status === 'running' ? '<button class="btn" id="endl">Liga abschließen</button>' : ''}
       </div></div>
+      ${league.season_id ? `<p><a href="#/ligen">← Saison: ${esc(season?.name || '')}</a></p>` : ''}
       ${league.description ? `<p>${esc(league.description)}</p>` : ''}
       ${matches.length ? `<div class="card"><div class="row between"><span>Fortschritt: ${done} von ${matches.length} Spielen</span><small class="muted">${Math.round(done / matches.length * 100)} %</small></div>
         <div style="height:8px;background:var(--bg2);border-radius:9px;margin-top:6px"><div style="height:100%;width:${done / matches.length * 100}%;background:var(--green);border-radius:9px"></div></div></div>` : ''}
@@ -90,31 +107,13 @@ export async function renderDetail(main, id) {
 
     const tc = $('#tabc');
     if (tab === 'tabelle') tc.innerHTML = tableHtml(standings(matches, ids), agg, me);
-    if (tab === 'plan') tc.innerHTML = planHtml(matches, me);
-    if (tab === 'spieler') {
-      tc.innerHTML = `<div class="card"><ul class="list">${ids.map(pid => `<li><a href="#/statistik/${pid}">${esc(pname(pid))}</a><span class="spacer"></span>
-        ${isOwner && league.status === 'signup' ? `<button class="btn small ghost" data-rm="${pid}">entfernen</button>` : ''}</li>`).join('') || '<li class="muted">Noch niemand angemeldet.</li>'}</ul>
-        ${isOwner && league.status === 'signup' ? `<div class="row" style="margin-top:10px"><select id="addp" style="max-width:260px"><option value="">Spieler hinzufügen …</option>${[...players.values()].filter(p => !ids.includes(p.id)).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>` : ''}</div>`;
-      $$('[data-rm]', tc).forEach(b => b.onclick = async () => { await db.remove('league_members', { league_id: id, player_id: b.dataset.rm }); });
-      const sel = $('#addp'); if (sel) sel.onchange = async () => { if (sel.value) await db.insert('league_members', { league_id: id, player_id: sel.value }); };
-    }
+    if (tab === 'plan') tc.innerHTML = planHtml(matches, me, league.double_round);
+    if (tab === 'spieler') tc.innerHTML = `<div class="card"><ul class="list">${ids.map(pid => `<li><a href="#/statistik/${pid}">${esc(pname(pid))}</a></li>`).join('')}</ul></div>`;
     if (tab === 'stats') tc.innerHTML = leagueStatsHtml(aggregate(statRows));
 
     $$('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; draw(); });
     const on = (sel, fn) => { const el = $(sel); if (el) el.onclick = () => fn().catch(fail); };
-    on('#join', () => db.insert('league_members', { league_id: id, player_id: me }));
-    on('#leave', () => db.remove('league_members', { league_id: id, player_id: me }));
-    on('#startl', async () => {
-      if (ids.length < 2) return toast('Mindestens 2 Spieler nötig', true);
-      if (!await confirmBox(`Liga mit ${ids.length} Spielern starten? Der Spielplan wird über den Zeitraum verteilt erstellt.`)) return;
-      await createLeagueSchedule(league, ids); tab = 'plan'; toast('Spielplan erstellt');
-    });
     on('#endl', async () => { if (await confirmBox('Liga abschließen? Danach werden keine Ergebnisse mehr erwartet.')) await db.update('leagues', id, { status: 'done' }); });
-    on('#dell', async () => {
-      if (!await confirmBox('Liga mit allen Spielen wirklich löschen?')) return;
-      await db.remove('matches', { league_id: id }); await db.remove('league_members', { league_id: id }); await db.remove('leagues', id);
-      location.hash = '#/ligen';
-    });
   };
   await draw();
   return autoRefresh(['leagues', 'league_members', 'matches', 'player_stats'], draw);
@@ -129,11 +128,12 @@ export function tableHtml(rows, agg, me, advance = 0) {
   </tbody></table></div>`;
 }
 
-function planHtml(matches, me) {
+function planHtml(matches, me, doubleRound) {
+  const total = Math.max(0, ...matches.map(m => m.matchday || 0));
   if (!matches.length) return '<div class="empty">Der Spielplan wird erstellt, sobald die Liga gestartet ist.</div>';
   const days = new Map();
   matches.forEach(m => { if (!days.has(m.matchday)) days.set(m.matchday, []); days.get(m.matchday).push(m); });
-  return [...days.entries()].sort((a, b) => a[0] - b[0]).map(([d, ms]) => `<div class="card"><div class="row between"><h3 class="mb0">${d}. Spieltag</h3>
+  return [...days.entries()].sort((a, b) => a[0] - b[0]).map(([d, ms]) => `<div class="card"><div class="row between"><h3 class="mb0">${d}. Spieltag ${doubleRound ? `<span class="badge">${d > total / 2 ? 'Rückrunde' : 'Hinrunde'}</span>` : ''}</h3>
     <small class="muted">spielen bis ${fmtDateLong(ms[0].deadline)}</small></div><div style="margin-top:10px">
     ${ms.sort((a, b) => ((b.p1 === me || b.p2 === me) - (a.p1 === me || a.p2 === me))).map(m => matchCard(m)).join('')}</div></div>`).join('');
 }

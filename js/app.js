@@ -10,6 +10,8 @@ import * as match from './views/match.js';
 import * as play from './views/play.js';
 import * as stats from './views/stats.js';
 import * as settings from './views/settings.js';
+import * as admin from './views/admin.js';
+import * as boardview from './views/board.js';
 
 const routes = [
   [/^\/?$/, home.render, 'home'],
@@ -25,6 +27,8 @@ const routes = [
   [/^\/statistik$/, stats.render, 'statistik'],
   [/^\/statistik\/([\w-]+)$/, stats.render, 'statistik'],
   [/^\/einstellungen$/, settings.render, ''],
+  [/^\/admin$/, admin.render, 'admin'],
+  [/^\/board$/, boardview.render, 'board'],
 ];
 
 let cleanup = null;
@@ -49,8 +53,9 @@ async function route() {
 
 function renderUserbox() {
   const box = $('#userbox');
+  $('#navadmin').classList.toggle('hidden', !auth.isAdmin);
   if (auth.user) {
-    box.innerHTML = `<a href="#/einstellungen" title="Einstellungen">👤 ${esc(auth.user.name)}</a>`;
+    box.innerHTML = `<a href="#/einstellungen" title="Einstellungen">👤 ${esc(auth.user.name)}</a>${auth.isAdmin ? ' <span class="badge gold">Admin</span>' : ''}`;
   } else {
     box.innerHTML = `<a class="btn small primary" href="#/login">Anmelden</a>`;
   }

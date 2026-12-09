@@ -1,28 +1,36 @@
 // Beispieldaten für den Demo-Modus
 import { db, refreshPlayers } from './store.js';
-import { createLeagueSchedule, recordResult } from './competition.js';
+import { startSeason, recordResult } from './competition.js';
 import { isoDate } from './ui.js';
 
-const NAMES = ['Christoph', 'Mike', 'Sandra', 'Jens', 'Kevin', 'Anja', 'Tobi', 'Ralf'];
+const NAMES = ['Christoph', 'Mike', 'Sandra', 'Jens', 'Kevin', 'Anja', 'Tobi', 'Ralf', 'Lena', 'Marco', 'Steffi', 'Dennis'];
 
 export async function loadDemo() {
   const existing = await db.list('profiles');
   const ps = [];
   for (const n of NAMES) ps.push(existing.find(p => p.name === n) || await db.insert('profiles', { name: n }));
-  await refreshPlayers();
   const ids = ps.map(p => p.id);
+  await db.update('profiles', ids[0], { is_admin: true });
+  await refreshPlayers();
 
   const start = new Date(); start.setDate(start.getDate() - 35);
   const end = new Date(start); end.setMonth(end.getMonth() + 3);
-  const league = await db.insert('leagues', {
-    name: 'Winterliga 2026/27', description: 'Jeder gegen jeden, 501 Double-Out, Best of 5',
-    start_date: isoDate(start), end_date: isoDate(end), double_round: false,
+  const season = await db.insert('seasons', {
+    name: 'Winter 2026/27', description: 'Jeder gegen jeden mit Rückspiel, 501 Double-Out, Best of 5',
+    start_date: isoDate(start), end_date: isoDate(end), max_per_league: 8,
     game_mode: { start: 501, legs: 3, out: 'double' }, owner_id: ids[0], status: 'signup',
   });
-  await db.insert('league_members', ids.map(player_id => ({ league_id: league.id, player_id })));
-  await createLeagueSchedule(league, ids);
+  await db.insert('season_members', ids.map(player_id => ({ season_id: season.id, player_id })));
+  await startSeason(season, ids);
+  const leagueIds = (await db.list('leagues', { season_id: season.id })).map(l => l.id);
 
-  const ms = (await db.list('matches', { league_id: league.id })).sort((a, b) => a.matchday - b.matchday);
+  // nächste Saison mit offener Anmeldung
+  const ns = new Date(end); ns.setDate(ns.getDate() + 7); const ne = new Date(ns); ne.setMonth(ne.getMonth() + 3);
+  const next = await db.insert('seasons', { name: 'Frühjahr 2027', start_date: isoDate(ns), end_date: isoDate(ne), max_per_league: 8,
+    game_mode: { start: 501, legs: 3, out: 'double' }, owner_id: ids[0], status: 'signup', description: 'Anmeldung offen!' });
+  await db.insert('season_members', ids.slice(1, 6).map(player_id => ({ season_id: next.id, player_id })));
+
+  const ms = (await db.list('matches')).filter(m => leagueIds.includes(m.league_id)).sort((a, b) => a.matchday - b.matchday);
   const now = Date.now();
   for (const m of ms) {
     if (new Date(m.deadline).getTime() < now) {

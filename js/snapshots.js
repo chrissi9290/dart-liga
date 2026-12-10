@@ -2,6 +2,7 @@
 import { db } from './store.js';
 import { camUrls } from './camera.js';
 import { getBoardSettings } from './autodarts.js';
+import { ownStreams } from './ownscore.js';
 
 export const snapsEnabled = () => getBoardSettings().snapshots !== false;
 
@@ -9,6 +10,7 @@ export const snapsEnabled = () => getBoardSettings().snapshots !== false;
 export async function captureSnap({ stream = null, cam = 0, width = 360 } = {}) {
   const canvas = document.createElement('canvas');
   let src, w, h;
+  if (!stream && getBoardSettings().mode === 'own') stream = ownStreams()[0] || null; // eigenes Zählsystem: erste Kamera
   if (stream && stream.getVideoTracks().length) {
     const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.srcObject = stream;
     await v.play(); await new Promise(r => setTimeout(r, 120));

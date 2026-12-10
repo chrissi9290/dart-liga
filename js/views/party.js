@@ -109,7 +109,7 @@ export async function renderPlay(main) {
   const draw = () => {
     const st = replayMulti(game);
     main.innerHTML = `<div class="pagehead"><h1>${esc(multiLabel(game.cfg))}</h1><a class="btn ghost" href="#/party">Einstellungen</a></div>
-      <div class="row muted" style="margin-bottom:10px"><span class="dot ${bstate[0]}"></span> Autodarts: ${esc(bstate[1])} ${board ? '<button class="btn small ghost" id="bdis">Trennen</button>' : '<button class="btn small" id="bcon">Verbinden</button>'}</div>
+      <div class="row muted" style="margin-bottom:10px"><span class="dot ${bstate[0]}"></span> Zählsystem: ${esc(bstate[1])} ${board ? '<button class="btn small ghost" id="bdis">Trennen</button>' : '<button class="btn small" id="bcon">Verbinden</button>'}</div>
       ${st.winner != null ? finishHtml(st, names, '<div class="row"><button class="btn primary" id="again">Nochmal</button><a class="btn" href="#/party">Neues Spiel</a></div>') : `
       ${boardHtml(st, names)}
       <p class="center"><b>${esc(names[st.current])}</b> ist am Wurf${s.type === 'shanghai' ? ` – Ziel: ${Math.min(st.round, SHANGHAI_MAX_ROUNDS)}` : ''}</p>
@@ -178,7 +178,7 @@ export async function renderOnline(main, m, gm, { me, mySide, isPlayer, isOrga, 
     const st = replayMulti(game);
     main.innerHTML = `<p><a href="#/spiel/${id}">← Zum Spiel</a></p>
       <div class="pagehead"><h1>${esc(names()[0])} gegen ${esc(names()[1])}</h1></div>
-      <div class="row muted" style="margin-bottom:10px"><span class="badge">${esc(multiLabel(game.cfg))}</span>${isPlayer ? `<span class="dot ${bstate[0]}"></span> Autodarts: ${esc(bstate[1])}` : ''}</div>
+      <div class="row muted" style="margin-bottom:10px"><span class="badge">${esc(multiLabel(game.cfg))}</span>${isPlayer ? `<span class="dot ${bstate[0]}"></span> Zählsystem: ${esc(bstate[1])}` : ''}</div>
       ${st.winner != null ? finishHtml(st, names(), `<a class="btn" href="#/spiel/${id}">Zum Spiel</a>`) : `${boardHtml(st, names())}
       <p class="center"><b>${esc(names()[st.current])}</b> ist am Wurf${canInput(st) ? ' – du bist dran' : ''}</p>
       ${canInput(st) ? `<div class="card">${padHtml(mod)}${st.pendingNext ? '<button class="btn primary" id="nextp" style="margin-top:10px;width:100%">Darts gezogen</button>' : ''}</div>` : ''}`}`;

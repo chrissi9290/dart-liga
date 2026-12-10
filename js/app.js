@@ -26,6 +26,7 @@ const routes = [
   [/^\/einstellungen$/, lazy('settings', 'render'), ''],
   [/^\/admin$/, lazy('admin', 'render'), 'admin'],
   [/^\/board$/, lazy('board', 'render'), 'board'],
+  [/^\/board\/eigen$/, lazy('ownboard', 'render'), 'board'],
   [/^\/freunde$/, lazy('friends', 'render'), 'freunde'],
   [/^\/teams$/, lazy('teams', 'render'), 'teams'],
   [/^\/party$/, lazy('party', 'renderSetup'), 'spielen'],

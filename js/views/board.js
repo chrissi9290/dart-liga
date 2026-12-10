@@ -24,7 +24,8 @@ export async function render(main) {
         <div class="field"><label>Verbindungsart</label><select name="mode">
           <option value="local" ${s.mode !== 'cloud' ? 'selected' : ''}>Lokal – Board Manager im Heimnetz</option>
           <option value="cloud" ${s.mode === 'cloud' ? 'selected' : ''}>Cloud-Brücke – über play.autodarts.io</option>
-          <option value="scolia" ${s.mode === 'scolia' ? 'selected' : ''}>Scolia-Brücke – über die Scolia-Web-App (Test)</option></select></div>
+          <option value="scolia" ${s.mode === 'scolia' ? 'selected' : ''}>Scolia-Brücke – über die Scolia-Web-App (Test)</option>
+          <option value="own" ${s.mode === 'own' ? 'selected' : ''}>Eigene Kameras – eigenes Zählsystem (Beta)</option></select></div>
         <div id="cloudbox" class="${s.mode === 'local' ? 'hidden' : ''}"></div>
         <div class="fields ${s.mode === 'local' ? '' : 'hidden'}" id="localfields"><div><label>IP-Adresse des Board Managers</label><input name="host" value="${esc(s.host)}" placeholder="127.0.0.1 oder 192.168.x.x"></div>
           <div><label>Port</label><input name="port" type="number" value="${s.port}"></div></div>
@@ -78,6 +79,10 @@ export async function render(main) {
   const readForm = () => { const f = $('#fa'); return { ...getBoardSettings(), mode: f.mode.value, host: f.host.value.trim() || '127.0.0.1', port: +f.port.value || 3180, autoConnect: f.autoConnect.checked, takeoutMiss: f.takeoutMiss.checked, snapshots: f.snapshots.checked }; };
   const drawCloud = () => {
     const cs = getBoardSettings();
+    if (cs.mode === 'own') {
+      $('#cloudbox').innerHTML = `<p class="muted" style="margin-top:0">Bis zu drei Webcams zählen direkt im Browser – ohne Autodarts und ohne Scolia.</p><a class="btn primary" href="#/board/eigen">Kameras einrichten und testen</a>`;
+      return;
+    }
     const scolia = cs.mode === 'scolia';
     const script = (scolia ? scoliaUserscript : bridgeUserscript)({ url: CONFIG.supabaseUrl, key: CONFIG.supabaseAnonKey, code: cs.code });
     $('#cloudbox').innerHTML = !isOnline ? '<p class="muted">Die Brücke funktioniert nur mit der Online-Version (Supabase).</p>' : (scolia ? `

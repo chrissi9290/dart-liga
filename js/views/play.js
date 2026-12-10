@@ -9,6 +9,7 @@ import { aiCheck, aiAvailable } from '../aicheck.js';
 import { CamLink } from '../camera.js';
 import { padHtml, bindPad } from '../pad.js';
 import { newGame, replay, validateAction, currentRest, computeStats, dartLabel, dartValue, fixVisit, matchTarget, modeLabel, progressLabel, throwerOf } from '../x01.js';
+import { visitFinal } from '../traindata.js';
 import { AutodartsBoard, getBoardSettings } from '../autodarts.js';
 import { recordResult, legsToWinFor, sideOfUser, matchTeams } from '../competition.js';
 import { checkinInfo } from '../fairplay.js';
@@ -351,6 +352,7 @@ export async function renderGame(main, id, opts = {}) {
       onDart: d => { const st = replay(game); if (canInput(st)) act({ t: 'd', d }); },
       onTakeout: () => {
         const st = replay(game);
+        visitFinal(currentRest(st).darts);
         if (st.pendingNext && canInput(st)) return act({ t: 'next' }); // Darts gezogen → Gegner ist dran
         if (getBoardSettings().takeoutMiss && canInput(st) && currentRest(st).darts.length) act({ t: 'skip' });
       },

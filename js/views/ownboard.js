@@ -1,5 +1,5 @@
 // Einrichtung des eigenen Zählsystems: Webcams wählen, kalibrieren, live testen
-import { esc, $, $$, toast, fail } from '../ui.js';
+import { esc, $, $$, toast, fail, confirmBox } from '../ui.js';
 import { getBoardSettings, saveBoardSettings } from '../autodarts.js';
 import { getOwn, saveOwn, listCameras, openCamera, OwnScorer } from '../ownscore.js';
 import { camModel } from '../vision.js';
@@ -7,6 +7,7 @@ import { CAL_TARGETS } from '../topview.js';
 import { boardSvg } from '../boardsvg.js';
 import { dartLabel } from '../x01.js';
 import { autoCalibrate, rotateCalibration } from '../autocal.js';
+import * as train from '../traindata.js';
 
 const RINGS = [6.35, 16, 99, 107, 162, 170];
 
@@ -48,6 +49,18 @@ export async function render(main) {
         <label class="muted">Helligkeits-Schwelle: <b id="tv">${cfg.T}</b></label><input type="range" min="12" max="60" value="${cfg.T}" id="sensT">
         <label class="muted">Mindestgröße eines Darts (Pixel): <b id="av">${cfg.minArea}</b></label><input type="range" min="8" max="120" value="${cfg.minArea}" id="sensA">
         <p class="muted"><small>Werden Darts übersehen: Schwelle und Mindestgröße senken. Erkennt es Würfe, die keine sind (Licht, Schatten): beide erhöhen.</small></p></div>
+    </div>
+    <div class="grid c2">
+      <div class="card"><h2>Selbstkontrolle</h2>
+        <label class="row" style="color:var(--text)"><input type="checkbox" id="selfchk" ${cfg.selfCheck !== false ? 'checked' : ''}> Kameras selbst überwachen</label>
+        <p class="muted"><small>Beim Start und alle 2 Minuten bei leerem Board sucht DartPulse das Board neu. Ist eine Kamera angestoßen oder verdreht worden (mehr als 3 Pixel), wird sie still neu kalibriert und du bekommst einen Hinweis.</small></p>
+        ${scorer ? '<button class="btn small" id="chknow">Jetzt prüfen</button>' : '<p class="muted"><small>„Jetzt prüfen“ geht während des Live-Tests.</small></p>'}
+        <ul class="list" id="chkres">${scorer ? scorer.cams.filter(c => c.lastCheck).map(c => `<li>Kamera ${c.cfg.slot + 1}<span class="spacer"></span><small class="muted">Abweichung ${c.lastCheck.dev.toFixed(1)} px · Genauigkeit ${c.lastCheck.error.toFixed(1)} mm</small></li>`).join('') : ''}</ul></div>
+      <div class="card"><h2>Trainingsdaten für die KI</h2>
+        <label class="row" style="color:var(--text)"><input type="checkbox" id="collect" ${cfg.collect ? 'checked' : ''}> Beim Spielen Trainingsdaten sammeln</label>
+        <p class="muted"><small>Zu jedem erkannten Dart werden die Kamerabilder vorher/nachher und das endgültige Ergebnis (mit deinen Korrekturen) gespeichert – nur hier im Browser, höchstens 5000 Darts. Daraus kann später eine eigene KI-Erkennung trainiert werden.</small></p>
+        <p id="tstats" class="muted">Zähle …</p>
+        <div class="row"><button class="btn small" id="texport">Als ZIP exportieren</button><button class="btn small ghost" id="tclear">Alle löschen</button></div></div>
     </div>`;
     bind();
     attachPreviews();
@@ -121,6 +134,27 @@ export async function render(main) {
     $$('[data-uncal]', main).forEach(b => b.onclick = () => { const cams = [...getOwn().cams]; delete cams[+b.dataset.uncal].pts; saveOwn({ cams }); draw(); });
     const cc = $('[data-calcancel]'); if (cc) cc.onclick = e => { e.stopPropagation(); calib = null; draw(); };
     const uo = $('#useown'); if (uo) uo.onclick = () => { saveBoardSettings({ ...getBoardSettings(), mode: 'own' }); toast('Eigene Kameras sind jetzt dein Zählsystem'); draw(); };
+    $('#selfchk').onchange = e => saveOwn({ selfCheck: e.target.checked });
+    $('#collect').onchange = e => { saveOwn({ collect: e.target.checked }); toast(e.target.checked ? 'Trainingsdaten werden gesammelt' : 'Sammeln aus'); };
+    const cn = $('#chknow'); if (cn) cn.onclick = () => {
+      if (scorer.inBoard > 0) return toast('Erst die Darts ziehen – die Prüfung braucht ein leeres Board', true);
+      const fixed = scorer.selfCheck('manual');
+      toast(fixed.length ? `Kamera ${fixed.map(f => f.slot + 1).join(', ')} neu kalibriert` : 'Alles in Ordnung – keine Kamera verrutscht'); draw();
+    };
+    train.stats().then(st => {
+      const el = $('#tstats'); if (!el) return;
+      el.innerHTML = st.total ? `<b>${st.total}</b> Darts gespeichert (${(st.bytes / 1048576).toFixed(1)} MB): ${st.ok} bestätigt, ${st.fixed} korrigiert${st.unclear ? `, ${st.unclear} unklar` : ''}${st.open ? `, ${st.open} ohne Ergebnis` : ''}` : 'Noch keine Daten.';
+    });
+    $('#texport').onclick = async e => {
+      const b = e.target; b.disabled = true; b.textContent = 'Packe …';
+      try {
+        const { blob, n } = await train.exportZip();
+        if (!n) { toast('Noch keine Trainingsdaten', true); return; }
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `dartpulse-trainingsdaten-${new Date().toISOString().slice(0, 10)}.zip`; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      } catch (err) { fail(err); } finally { b.disabled = false; b.textContent = 'Als ZIP exportieren'; }
+    };
+    $('#tclear').onclick = async () => { if (!(await confirmBox('Alle gespeicherten Trainingsdaten löschen?'))) return; await train.clearAll(); toast('Gelöscht'); draw(); };
     $('#sensT').oninput = e => { saveOwn({ T: +e.target.value }); $('#tv').textContent = e.target.value; };
     $('#sensA').oninput = e => { saveOwn({ minArea: +e.target.value }); $('#av').textContent = e.target.value; };
     const st = $('#starttest'); if (st) st.onclick = async () => {

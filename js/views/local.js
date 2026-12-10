@@ -3,6 +3,7 @@
 import { db, auth, refreshPlayers } from '../store.js';
 import { esc, $, $$, toast, fail, confirmBox, num, needLogin } from '../ui.js';
 import { newGame, replay, validateAction, currentRest, computeStats, dartLabel, dartValue, fixVisit, matchTarget, modeLabel, progressLabel } from '../x01.js';
+import { visitFinal } from '../traindata.js';
 import { AutodartsBoard, getBoardSettings } from '../autodarts.js';
 import { LEVELS, PLACEMENT, botDartSigma } from '../bot.js';
 import { padHtml, bindPad } from '../pad.js';
@@ -159,6 +160,7 @@ export async function render(main, optStr) {
       onDart: d => { if (canInput(replay(game))) act({ t: 'd', d }); },
       onTakeout: () => {
         const s = replay(game);
+        visitFinal(currentRest(s).darts);
         if (s.pendingNext && canInput(s)) return act({ t: 'next' }); // Darts gezogen → Gegner ist dran
         if (getBoardSettings().takeoutMiss && canInput(s) && currentRest(s).darts.length) act({ t: 'skip' });
       },

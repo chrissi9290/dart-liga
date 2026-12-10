@@ -5,7 +5,7 @@
 // Benötigte Secrets (Dashboard → Edge Functions → Secrets):
 //   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY   (im Admin-Bereich der Seite erzeugen)
 //   VAPID_SUBJECT                         z. B. mailto:deine@email.de
-//   RESEND_API_KEY, MAIL_FROM             nur für E-Mails (resend.com), z. B. "Steel Circuit <info@deine-domain.de>"
+//   RESEND_API_KEY, MAIL_FROM             nur für E-Mails (resend.com), z. B. "DartPulse <info@deine-domain.de>"
 //   SITE_URL                              z. B. https://chrissi9290.github.io/dart-liga/
 // SUPABASE_URL und SUPABASE_SERVICE_ROLE_KEY stellt Supabase automatisch bereit.
 import webpush from 'npm:web-push@3.6.7';
@@ -54,7 +54,7 @@ Deno.serve(async req => {
         const r = await fetch('https://api.resend.com/emails', {
           method: 'POST', headers: { Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            from: Deno.env.get('MAIL_FROM') || 'Steel Circuit <onboarding@resend.dev>', to: [email], subject: n.title,
+            from: Deno.env.get('MAIL_FROM') || 'DartPulse <onboarding@resend.dev>', to: [email], subject: n.title,
             html: `<div style="font-family:Arial,sans-serif;font-size:15px"><p>Hallo ${esc(prof.name)},</p><p>${esc(n.body || n.title)}</p>
               ${link ? `<p><a href="${esc(link)}" style="background:#d6001c;color:#fff;padding:10px 16px;text-decoration:none;border-radius:4px">Öffnen</a></p>` : ''}
               <p style="color:#888;font-size:12px">Du bekommst diese E-Mail, weil du E-Mail-Benachrichtigungen eingeschaltet hast. Abschalten: Einstellungen → Benachrichtigungen.</p></div>`,

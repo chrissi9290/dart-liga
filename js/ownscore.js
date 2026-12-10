@@ -2,12 +2,16 @@
 // (onDart, onTakeout, onStatus), damit alle Spielansichten es ohne Änderung nutzen können.
 import { getBoardSettings, saveBoardSettings } from './autodarts.js';
 import { camModel, toGray, changedCount, detectDart } from './vision.js';
+import { autoCalibrate, rotateCalibration } from './autocal.js';
+import * as train from './traindata.js';
 
 const PROC_W = 640;                 // Verarbeitungsbreite (Bilder werden verkleinert)
 const TICK_MS = 90;                 // ~11 Bilder/s
 const STILL_TICKS = 3;              // so viele ruhige Bilder hintereinander = „Darts stecken“
+const CHECK_EVERY = 120000;         // Selbstkontrolle der Kameras alle 2 Minuten (nur bei leerem Board)
+const MOVED_PX = 3;                 // ab so viel Pixel Abweichung gilt eine Kamera als verrutscht
 
-export const ownDefaults = { cams: [], T: 28, minArea: 25, hand: 0.05, empty: 0.004 };
+export const ownDefaults = { cams: [], T: 28, minArea: 25, hand: 0.05, empty: 0.004, selfCheck: true, collect: false };
 export function getOwn() { return { ...ownDefaults, ...(getBoardSettings().own || {}) }; }
 export function saveOwn(patch) { const s = getBoardSettings(); s.own = { ...getOwn(), ...patch }; saveBoardSettings(s); }
 
@@ -45,7 +49,7 @@ export class OwnScorer {
 
   async start() {
     const cfg = getOwn();
-    const list = cfg.cams.filter(c => c.pts?.length === 4);
+    const list = cfg.cams.map((c, slot) => ({ ...c, slot })).filter(c => c.pts?.length === 4);
     if (!list.length) { this.onStatus('error', 'Eigene Kameras: noch nicht eingerichtet (Board-Check → Eigene Kameras)'); return; }
     this.onStatus('connecting', `Starte ${list.length} Kamera${list.length > 1 ? 's' : ''} …`);
     for (const c of list) {
@@ -62,6 +66,37 @@ export class OwnScorer {
     this.cams.forEach(c => { c.ref = c.cur.slice(); c.empty = c.cur.slice(); c.prev = c.cur.slice(); });
     this.onStatus('connected', `Eigene Kameras verbunden (${this.cams.length})`);
     this.timer = setInterval(() => this.tick(), TICK_MS);
+    this.lastCheck = Date.now();
+    // Kurz warten (Belichtung regelt sich ein), dann prüfen, ob eine Kamera verrutscht ist
+    if (cfg.selfCheck !== false) this.checkTimer = setTimeout(() => this.selfCheck('start'), 1500);
+  }
+
+  // Selbstkontrolle: Board neu erkennen und mit der gespeicherten Kalibrierung vergleichen.
+  // Weicht eine Kamera deutlich ab (angestoßen, verdreht), wird sie still neu kalibriert.
+  selfCheck(reason = 'timer') {
+    this.lastCheck = Date.now();
+    if (!this.cams.length || this.inBoard > 0 || this.state === 'moving' || this.paused) return [];
+    const fixed = [], cams = [...getOwn().cams];
+    for (const c of this.cams) {
+      const { width: w, height: h } = c.canvas;
+      c.ctx.drawImage(c.video, 0, 0, w, h);
+      let res; try { res = autoCalibrate(c.ctx.getImageData(0, 0, w, h).data, w, h); } catch { continue; }
+      if (!(res.error < 2.5)) continue;                       // Erkennung nicht sicher genug → nichts anfassen
+      const pts = matchRotation(res.pts, c.cfg.pts);          // eine von Hand gedrehte Zahlenlage beibehalten
+      const dev = Math.max(...pts.map((p, i) => Math.hypot((p[0] - c.cfg.pts[i][0]) * w, (p[1] - c.cfg.pts[i][1]) * h)));
+      c.lastCheck = { dev, error: res.error, at: Date.now() };
+      if (dev < MOVED_PX) continue;
+      c.cfg.pts = pts; c.model = camModel(pts, w, h);
+      if (cams[c.cfg.slot]) cams[c.cfg.slot] = { ...cams[c.cfg.slot], pts, auto: { points: res.points, error: res.error, recal: new Date().toISOString() } };
+      fixed.push({ slot: c.cfg.slot, dev });
+    }
+    if (fixed.length) {
+      saveOwn({ cams });
+      this.grabAll(); this.cams.forEach(c => { c.ref = c.cur.slice(); c.empty = c.cur.slice(); c.prev = c.cur.slice(); });
+      this.onStatus('connected', `Kamera ${fixed.map(f => f.slot + 1).join(' und ')} war verrutscht – automatisch neu kalibriert`);
+    }
+    this.onDebug({ event: 'selfcheck', reason, fixed });
+    return fixed;
   }
 
   grabAll() {
@@ -85,7 +120,10 @@ export class OwnScorer {
     if (moving) { if (this.state !== 'moving') this.peak = 0; this.state = 'moving'; this.still = 0; this.peak = Math.max(this.peak || 0, ...motion); }
     else if (this.state === 'moving') {
       if (++this.still >= STILL_TICKS) { this.state = 'idle'; this.evaluate(cfg); }
-    } else this.drift();
+    } else {
+      this.drift();
+      if (cfg.selfCheck !== false && this.inBoard === 0 && Date.now() - (this.lastCheck || 0) > CHECK_EVERY) this.selfCheck('timer');
+    }
     this.onDebug({ motion, state: this.state, inBoard: this.inBoard });
   }
 
@@ -107,15 +145,21 @@ export class OwnScorer {
     // Darts wurden gezogen
     if (this.inBoard > 0 && isEmpty) {
       this.cams.forEach(c => { c.ref = c.cur.slice(); c.empty = c.cur.slice(); });
-      this.inBoard = 0; this.onTakeout(); this.onDebug({ event: 'takeout' }); return;
+      this.inBoard = 0; this.onTakeout(); train.dropPending(); this.onDebug({ event: 'takeout' }); return;
     }
     if (big) { // Hand im Bild, Kamera bewegt o. Ä.: neu synchronisieren, nichts werten
       this.cams.forEach(c => { c.ref = c.cur.slice(); });
+      // ohne Darts im Board kann eine große Änderung auch eine angestoßene Kamera sein → bald nachprüfen
+      if (this.inBoard === 0 && cfg.selfCheck !== false) this.lastCheck = Date.now() - CHECK_EVERY + 1500;
       this.onDebug({ event: 'resync', frac }); return;
     }
     if (frac.every(f => f * this.cams[0].model.area < cfg.minArea)) return; // nur Rauschen
     if (this.inBoard >= 3) { this.cams.forEach(c => { c.ref = c.cur.slice(); }); return; } // mehr als 3 Darts? ignorieren
-    const { dart, debug } = detectDart(this.cams.map(c => c.cur), this.cams.map(c => c.ref), this.cams.map(c => c.model), { T: cfg.T, minArea: cfg.minArea });
+    const frames = this.cams.map(c => c.cur), refs = this.cams.map(c => c.ref), models = this.cams.map(c => c.model);
+    let { dart, debug } = detectDart(frames, refs, models, { T: cfg.T, minArea: cfg.minArea });
+    const model = train.getModel();                     // später: eigenes KI-Modell verfeinert die Erkennung
+    if (model?.refine) try { dart = model.refine({ frames, refs, models, dart }) || dart; } catch (e) { console.warn('KI-Modell', e); }
+    if (dart && cfg.collect) train.addSample(this.cams.map((c, k) => ({ canvas: c.canvas, ref: refs[k], pts: c.cfg.pts, w: c.canvas.width, h: c.canvas.height, slot: c.cfg.slot })), dart);
     this.cams.forEach(c => { c.ref = c.cur.slice(); });
     this.onDebug({ event: 'dart', dart, debug });
     if (!dart) return;
@@ -124,9 +168,21 @@ export class OwnScorer {
   }
 
   stop() {
-    clearInterval(this.timer); this.timer = null;
+    clearInterval(this.timer); this.timer = null; clearTimeout(this.checkTimer);
     this.cams.forEach(c => c.stream.getTracks().forEach(t => t.stop()));
     this.cams = [];
     if (active === this) active = null;
   }
+}
+
+// Die automatische Erkennung legt die 20 immer nach oben. Wurde die Kamera von Hand gedreht,
+// die Drehung wählen, die am besten zur gespeicherten Kalibrierung passt.
+function matchRotation(pts, old) {
+  let best = pts, bd = Infinity;
+  for (let st = -10; st < 10; st++) {
+    const p = st ? rotateCalibration(pts, st) : pts;
+    const d = p.reduce((a, q, i) => a + Math.hypot(q[0] - old[i][0], q[1] - old[i][1]), 0);
+    if (d < bd) { bd = d; best = p; }
+  }
+  return best;
 }

@@ -5,7 +5,7 @@ export const isOnline = !!(CONFIG.supabaseUrl && CONFIG.supabaseAnonKey);
 let sb = null;
 export const getSupabase = () => sb;
 
-const TABLES = ['visit_snaps', 'sanctions', 'profiles', 'seasons', 'season_members', 'leagues', 'league_members', 'tournaments', 'tournament_members',
+const TABLES = ['bug_reports', 'visit_snaps', 'sanctions', 'profiles', 'seasons', 'season_members', 'leagues', 'league_members', 'tournaments', 'tournament_members',
   'matches', 'proposals', 'messages', 'player_stats', 'training_results', 'training_duels', 'friendships', 'ratings', 'notifications', 'push_subscriptions'];
 
 /* ---------------- lokales Backend ---------------- */

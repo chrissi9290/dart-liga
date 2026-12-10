@@ -319,3 +319,13 @@ details > summary::-webkit-details-marker{display:none}
 .bugtext { margin: 4px 0; white-space: pre-wrap; }
 .ub-bug { color: #ff8a8f; font-weight: 600; font-size: .85rem; border: 1px solid rgba(230,40,55,.45); }
 @media (max-width: 1440px) { .ub-bugtxt { display: none; } .ub-bug { border: 0; font-size: 1.05rem; } }
+
+/* Turnier-Regeln */
+.rulebox { border: 1px solid var(--line, rgba(255,255,255,.12)); border-radius: 12px; padding: 12px 14px 6px; margin: 14px 0 0; }
+.rulebox legend { padding: 0 6px; font-weight: 700; }
+.rulebox h4 { margin: 14px 0 6px; }
+.roundtab td { padding: 4px 6px; }
+.roundtab td:first-child { white-space: nowrap; color: var(--muted); }
+.roundtab select { min-width: 0; }
+.bracket .b3 { font-size: .75rem; color: var(--gold); margin: 14px 0 4px; font-weight: 700; }
+.rules-sum summary { cursor: pointer; }

@@ -2,7 +2,7 @@
 import { db, auth, pname } from '../store.js';
 import { esc, $, $$, toast, fail, autoRefresh, confirmBox } from '../ui.js';
 import { replay } from '../x01.js';
-import { roundName } from '../competition.js';
+import { roundName, stageLabel } from '../competition.js';
 import { AutodartsBoard } from '../autodarts.js';
 import { renderGame } from './play.js';
 
@@ -18,12 +18,11 @@ const defaultBoards = () => [{ nr: 1, name: 'Board 1', host: '127.0.0.1', port: 
 function queue(matches) {
   const busy = new Set(matches.filter(m => m.board && m.status !== 'done').flatMap(m => [m.p1, m.p2]));
   return matches.filter(m => m.p1 && m.p2 && m.status !== 'done' && !m.board && !m.bye)
-    .sort((a, b) => (a.stage === 'ko') - (b.stage === 'ko') || (a.round || 0) - (b.round || 0) || (a.group_no || 0) - (b.group_no || 0) || (a.slot || 0) - (b.slot || 0))
+    .sort((a, b) => (a.stage !== 'group') - (b.stage !== 'group') || (a.stage === 'ko3') - (b.stage === 'ko3') || (a.round || 0) - (b.round || 0) || (a.group_no || 0) - (b.group_no || 0) || (a.slot || 0) - (b.slot || 0))
     .map(m => ({ ...m, blocked: busy.has(m.p1) || busy.has(m.p2) }));
 }
 function matchLabel(m, matches) {
-  if (m.stage === 'ko') { const R = Math.max(...matches.filter(x => x.stage === 'ko').map(x => x.round)); return roundName(m.round, R); }
-  return m.group_no ? `Gruppe ${'ABCDEFGHIJKLMNOP'[m.group_no - 1]}` : '';
+  return stageLabel(m, matches);
 }
 function liveScore(m) {
   if (!m.live_state) return '<span class="badge blue">aufgerufen – wartet auf Start</span>';

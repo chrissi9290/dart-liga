@@ -1,6 +1,6 @@
 import { db, auth, pname, players } from '../store.js';
 import { esc, $, $$, toast, fail, openModal, fmtDT, fmtDateLong, badge, toLocalInput, num, autoRefresh, confirmBox } from '../ui.js';
-import { recordResult, legsToWinFor, roundName, sideOfUser } from '../competition.js';
+import { recordResult, legsToWinFor, roundName, sideOfUser, stageLabel } from '../competition.js';
 import { modeText } from './leagues.js';
 import { overlayLink } from './overlay.js';
 import { listSnaps, snapsHtml } from '../snapshots.js';
@@ -24,16 +24,14 @@ export async function render(main, id) {
     const isPlayer = !!me && mySide >= 0;
     const isTeamMatch = m.kind === 'teammatch';
     const canEdit = isPlayer || auth.isAdmin || (me && m.created_by === me);
-    const gm = legsToWinFor(parent || m);
+    const gm = legsToWinFor(m.game_mode ? m : (parent || m));
     const ready = m.p1 && m.p2;
     let ctx = 'Freundschaftsspiel';
     if (m.league_id) ctx = `<a href="#/liga/${m.league_id}">${esc(parent?.name || 'Liga')}</a> · ${m.matchday}. Spieltag${isTeamMatch ? ' · Mannschaftsbegegnung' : ''}`;
     if (tm) ctx = `<a href="#/spiel/${tm.id}">${esc(pname(tm.p1))} – ${esc(pname(tm.p2))}</a> · Spiel ${m.rubber} (${m.rtype === 'double' ? 'Doppel' : 'Einzel'})`;
     if (m.tournament_id) {
-      const ko = m.stage === 'ko';
-      let rn = '';
-      if (ko) { const all = await db.list('matches', { tournament_id: m.tournament_id }); rn = roundName(m.round, Math.max(...all.filter(x => x.stage === 'ko').map(x => x.round))); }
-      ctx = `<a href="#/turnier/${m.tournament_id}">${esc(parent?.name || 'Turnier')}</a> · ${ko ? rn : `Gruppe ${'ABCDEFGHIJKLMNOP'[m.group_no - 1]}`}`;
+      const all = m.stage === 'group' ? [] : await db.list('matches', { tournament_id: m.tournament_id });
+      ctx = `<a href="#/turnier/${m.tournament_id}">${esc(parent?.name || 'Turnier')}</a> · ${esc(stageLabel(m, all))}`;
     }
     proposals.sort((a, b) => new Date(a.proposed_at) - new Date(b.proposed_at));
     messages.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));

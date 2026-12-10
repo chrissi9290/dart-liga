@@ -3,7 +3,7 @@
 import { db, pname } from '../store.js';
 import { esc, query, num } from '../ui.js';
 import { replay, currentRest, checkout, computeStats, throwerOf, modeLabel, progressLabel } from '../x01.js';
-import { roundName } from '../competition.js';
+import { roundName, stageLabel } from '../competition.js';
 import { replayMulti, multiLabel, CRICKET_NUMS } from '../multigame.js';
 
 export async function render(main, id) {
@@ -19,8 +19,8 @@ export async function render(main, id) {
   const parent = m.league_id ? await db.get('leagues', m.league_id) : m.tournament_id ? await db.get('tournaments', m.tournament_id) : null;
   if (parent && m.league_id) ctx = `${parent.name} · ${m.matchday}. Spieltag`;
   if (parent && m.tournament_id) {
-    if (m.stage === 'ko') { const all = await db.list('matches', { tournament_id: m.tournament_id }); ctx = `${parent.name} · ${roundName(m.round, Math.max(...all.filter(x => x.stage === 'ko').map(x => x.round)))}`; }
-    else ctx = `${parent.name} · Gruppe ${'ABCDEFGHIJKLMNOP'[m.group_no - 1] || ''}`;
+    const all = m.stage === 'group' ? [] : await db.list('matches', { tournament_id: m.tournament_id });
+    ctx = `${parent.name} · ${stageLabel(m, all)}`;
   }
   if (!ctx) ctx = m.kind === 'friendly' ? 'Freundschaftsspiel' : 'DartPulse';
 

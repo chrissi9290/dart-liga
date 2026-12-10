@@ -258,7 +258,9 @@ export async function recordResult(match, legs1, legs2, statRows = [], extra = {
 export function legsToWinFor(entity) {
   const gm = entity?.game_mode || {};
   const setsToWin = +gm.sets || 0;
-  return { start: gm.start || 501, legsToWin: gm.legs || 3, setsToWin, out: gm.out || 'double', target: setsToWin || gm.legs || 3, unit: setsToWin ? 'Sets' : 'Legs' };
+  const type = gm.type || 'x01';
+  if (type !== 'x01') return { type, start: 501, legsToWin: gm.legs || 3, setsToWin: 0, out: 'double', target: gm.legs || 3, unit: 'Legs' };
+  return { type, start: gm.start || 501, legsToWin: gm.legs || 3, setsToWin, out: gm.out || 'double', in: gm.in || 'single', target: setsToWin || gm.legs || 3, unit: setsToWin ? 'Sets' : 'Legs' };
 }
 
 /* ---------------- Teams / Doppel ---------------- */

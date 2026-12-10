@@ -28,6 +28,7 @@ function matchLabel(m, matches) {
 function liveScore(m) {
   if (!m.live_state) return '<span class="badge blue">aufgerufen – wartet auf Start</span>';
   try {
+    if (m.live_state.kind === 'multi') return `<span class="muted">läuft (${esc(m.live_state.cfg.type)})</span>`;
     const st = replay(m.live_state);
     return `<span class="badge red">LIVE</span> ${st.cfg.setsToWin ? 'Sets' : 'Legs'} <b>${st.score[0]} : ${st.score[1]}</b> · Rest ${st.rest[0]} / ${st.rest[1]}`;
   } catch { return ''; }

@@ -13,6 +13,10 @@ import { AutodartsBoard, getBoardSettings } from '../autodarts.js';
 import { recordResult, legsToWinFor, sideOfUser, matchTeams } from '../competition.js';
 import { checkinInfo } from '../fairplay.js';
 import { banGuard } from '../sanctions.js';
+import { FaceChat } from '../facechat.js';
+import { captureSnap, saveSnap, listSnaps, snapsEnabled } from '../snapshots.js';
+import { isMulti as isMultiGame } from '../multigame.js';
+import { renderOnline as renderMultiOnline } from './party.js';
 import { gameModeFields, readGameMode } from './leagues.js';
 import { boardStatusWidget } from './board.js';
 import { encOpts } from './local.js';
@@ -36,6 +40,7 @@ export async function renderLobby(main) {
         ${ms.length ? ms.map(m => matchCard(m, `<a class="btn small primary" href="#/live/${m.id}">${m.status === 'live' ? 'weiterspielen' : 'starten'}</a>`)).join('') : '<div class="empty">Keine offenen Liga- oder Turnierspiele.</div>'}
       </div>
       <div class="card"><h2>Zu Hause mit Gästen</h2>
+        <p class="muted" style="margin-top:0">Mehr als zwei Spieler oder Lust auf Cricket? <a href="#/party">Zum Partymodus (bis 8 Spieler)</a></p>
         <p class="muted">Für Mitspieler ohne Konto: Namen eintippen und am selben Board loslegen. Das Ergebnis zählt nicht für Ligen.</p>
         <form id="fl">
           <div class="fields"><div><label>Spieler 1</label><input name="p1" value="${esc(auth.user.name)}" maxlength="24" required list="plist"></div>
@@ -86,6 +91,12 @@ export async function renderGame(main, id, opts = {}) {
     if (isPlayer && ci?.phase === 'open' && !m[f]) m = await db.update('matches', id, { [f]: new Date().toISOString() }).catch(() => m); }
   const isOrga = auth.isAdmin || (me && m.created_by === me);
   let game = m.live_state || null;
+  // Cricket & Co.: eigene Spielansicht
+  { const gm0 = legsToWinFor(parent || m);
+    if (isMultiGame(game) || (!game && gm0.type !== 'x01')) {
+      if (!game) { if (m.status === 'done') { location.hash = `#/spiel/${id}`; return; } try { banGuard(); } catch (e) { fail(e); location.hash = `#/spiel/${id}`; return; } }
+      return renderMultiOnline(main, m, gm0, { me, mySide, isPlayer, isOrga });
+    } }
   let mod = 1, manual = false;
   let board = null, boardState = ['off', 'nicht verbunden'];
   let saving = Promise.resolve();
@@ -139,6 +150,28 @@ export async function renderGame(main, id, opts = {}) {
     announceFlash(st, after); callVisit(st, after, names(), a);
     draw();
     persist(after);
+    snapIfDone(st, after);
+  }
+
+  // ---- Aufnahme-Bild: kurz nach dem letzten Dart einer Aufnahme vom eigenen Board ----
+  const snapped = new Set(), snapsByVisit = new Map();
+  let snapWarned = false;
+  function snapIfDone(before, after) {
+    if (!snapsEnabled() || finished && after.winner == null) return;
+    const vi = after.visits.length - 1, v = after.visits[vi];
+    if (!v || !v.done || snapped.has(vi) || (before.visits[vi]?.done)) return;
+    const owner = game.players[v.p].id;
+    if (game.mode === 'online' && !(owner === me || sideOfUser(m, me) === v.p)) return;
+    snapped.add(vi);
+    setTimeout(async () => {
+      try {
+        const data = await captureSnap({ stream: cam?.local || null, cam: 0 });
+        const row = await saveSnap({ matchId: id, playerId: v.by || owner, leg: v.leg, visitNo: vi, data });
+        snapsByVisit.set(vi, row.data); draw();
+      } catch (e) {
+        if (!snapWarned) { snapWarned = true; console.info('Aufnahme-Bild nicht möglich:', e.message); }
+      }
+    }, 650);
   }
 
   function persist(st) {
@@ -264,7 +297,7 @@ export async function renderGame(main, id, opts = {}) {
     const f = game.pendingFix;
     const iMustConfirm = f && f.by !== me && (isPlayer || isOrga);
     const activeId = st.winner == null ? game.players[cr.p].id : null;
-    const history = st.visits.slice(-30).reverse().map(v => `<div><span>${esc(pname(game.players[v.p].id))} · Leg ${v.leg + 1}</span><span>${v.darts ? v.darts.map(dartLabel).join(' ') : ''}</span><b>${v.bust ? 'Bust' : v.total}${v.finish ? ' ✔' : ''}</b></div>`).join('');
+    const history = st.visits.map((v, vi) => ({ v, vi })).slice(-30).reverse().map(({ v, vi }) => `<div><span>${esc(pname(game.players[v.p].id))} · Leg ${v.leg + 1}${snapsByVisit.has(vi) ? ` <a href="${snapsByVisit.get(vi)}" target="_blank" rel="noopener" class="snapicon" aria-label="Board-Foto dieser Aufnahme">Foto</a>` : ''}</span><span>${v.darts ? v.darts.map(dartLabel).join(' ') : ''}</span><b>${v.bust ? 'Bust' : v.total}${v.finish ? ' ✔' : ''}</b></div>`).join('');
 
     main.innerHTML = `<div class="pagehead"><div>${opts.title ? `<div class="muted">${esc(opts.title)}</div>` : `<a href="#/spiel/${id}" class="muted">← Zum Spiel</a>`}
         <h1 style="margin-top:4px">${esc(names()[0])} gegen ${esc(names()[1])}</h1></div>
@@ -272,7 +305,7 @@ export async function renderGame(main, id, opts = {}) {
         ${board ? '<button class="btn small" id="bdis">Trennen</button>' : (isPlayer || isOrga) && !done ? '<button class="btn small primary" id="bcon">Autodarts verbinden</button>' : ''}</div></div>
     ${done ? `<div class="hero" style="text-align:center"><h1>🏆 ${esc(winnerName)} gewinnt ${forfeitBy ? `${matchTarget(game.cfg)} : 0` : `${st.score[0]} : ${st.score[1]}`}</h1>
       ${forfeitBy ? `<p class="muted">${esc(pname(forfeitBy))} hat das Spiel abgebrochen.</p>` : ''}<a class="btn primary" href="#/spiel/${id}">Statistik ansehen</a></div>` : ''}
-    ${f ? `<div class="fix-banner"><b>${esc(pname(f.by))}</b> möchte eine Aufnahme korrigieren: <span>${esc(f.from.map(dartLabel).join(' '))}</span> → <b style="color:var(--gold)">${esc(f.to.map(dartLabel).join(' ') || 'keine Darts')}</b>
+    ${f ? `<div class="fix-banner">${snapsByVisit.has(f.visit) ? `<img class="fix-snap" src="${snapsByVisit.get(f.visit)}" alt="Board-Foto der Aufnahme">` : ''}<b>${esc(pname(f.by))}</b> möchte eine Aufnahme korrigieren: <span>${esc(f.from.map(dartLabel).join(' '))}</span> → <b style="color:var(--gold)">${esc(f.to.map(dartLabel).join(' ') || 'keine Darts')}</b>
       <span class="spacer"></span>${iMustConfirm ? '<button class="btn primary small" id="fixok">Bestätigen</button><button class="btn small" id="fixno">Ablehnen</button>' : '<span class="muted">wartet auf Bestätigung …</span>'}</div>` : ''}
     ${sideBySide(st, names(), { caption: `${st.cfg.start} · ${modeLabel(st.cfg)} · ${progressLabel(st)}${game.mode === 'online' ? ' · online' : ''}` })}
     ${!done ? `<div class="visit big">${[0, 1, 2].map(i => `<div class="d ${cr.darts[i] ? 'filled' : ''}">${cr.darts[i] ? dartLabel(cr.darts[i]) : ''}</div>`).join('')}<div class="sum">${cr.darts.reduce((a, d) => a + dartValue(d), 0) || ''}</div></div>
@@ -333,6 +366,11 @@ export async function renderGame(main, id, opts = {}) {
   draw();
   if ((isPlayer || isOrga) && !finished && (opts.board || getBoardSettings().autoConnect)) connectBoard();
   startCamLink();
+  listSnaps(id).then(list => { list.forEach(s => snapsByVisit.set(s.visit_no, s.data)); if (list.length) draw(); });
+  const snapTimer = setInterval(() => { if (game.pendingFix && !snapsByVisit.has(game.pendingFix.visit)) listSnaps(id).then(list => { list.forEach(s => snapsByVisit.set(s.visit_no, s.data)); draw(); }); }, 4000);
+  // Video- und Sprachchat mit dem Gegner (nur online und nur für die Spieler)
+  const face = game.mode === 'online' && isPlayer && !finished ? new FaceChat({ room: id, playerId: me, opponentId: opp }) : null;
+  face?.watch();
 
   const unsub = db.subscribe('matches', p => {
     const row = p.new; if (!row || row.id !== id) return;
@@ -346,7 +384,7 @@ export async function renderGame(main, id, opts = {}) {
       draw();
     } else if (row.status === 'done') draw();
   });
-  return () => { unsub(); document.removeEventListener('keydown', onKey); if (board) board.disconnect(); if (cam) cam.close(); pip.destroy(); main.classList.remove('has-pip'); };
+  return () => { unsub(); document.removeEventListener('keydown', onKey); if (board) board.disconnect(); if (cam) cam.close(); face?.destroy(); clearInterval(snapTimer); pip.destroy(); main.classList.remove('has-pip'); };
 }
 
 /* ---------------- Handy als Board-Kamera ---------------- */

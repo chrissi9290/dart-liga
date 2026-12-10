@@ -1,29 +1,37 @@
 // Ehrenhalle: Meister, Turniersieger, Rekorde und die ewige Tabelle
-import { pname } from '../store.js';
-import { esc, $$, num, fmtDate, autoRefresh } from '../ui.js';
+import { pname, auth } from '../store.js';
+import { esc, $$, num, fmtDate, autoRefresh, query } from '../ui.js';
+import { loadMerit, meritPeriods, TOURNAMENT_POINTS, LEAGUE_POINTS, LEAGUE_WIN } from '../merit.js';
 import { loadAchievementData, leagueChampions } from '../achievements.js';
 import { weeklyWinners } from '../weekly.js';
 import { MODES, compare } from '../training.js';
 
 export async function render(main) {
-  let tab = 'ewig';
+  let tab = query().get('tab') || 'merit', period = '12m';
   const draw = async () => {
     const D = await loadAchievementData();
     const champs = leagueChampions(D).sort((a, b) => (b.season?.start_date || b.league.start_date).localeCompare(a.season?.start_date || a.league.start_date));
     const cups = D.tournaments.filter(t => t.status === 'done' && t.winner).sort((a, b) => b.date.localeCompare(a.date));
     const weeks = weeklyWinners(D.training);
 
-    main.innerHTML = `<div class="pagehead"><div><a href="#/statistik" class="muted">← Statistik</a><h1 style="margin-top:4px">🏛️ Ehrenhalle</h1></div></div>
-      <div class="tabs">${[['ewig', 'Ewige Tabelle'], ['titel', 'Titel'], ['rekorde', 'Rekorde']].map(([k, t]) => `<button data-tab="${k}" class="${tab === k ? 'active' : ''}">${t}</button>`).join('')}</div>
+    main.innerHTML = `<div class="pagehead"><div><a href="#/statistik" class="muted">← Statistik</a><h1 style="margin-top:4px">Ehrenhalle</h1></div></div>
+      <div class="tabs">${[['merit', 'Order of Merit'], ['ewig', 'Ewige Tabelle'], ['titel', 'Titel'], ['rekorde', 'Rekorde']].map(([k, t]) => `<button data-tab="${k}" class="${tab === k ? 'active' : ''}">${t}</button>`).join('')}</div>
       <div id="hof"></div>`;
     const el = main.querySelector('#hof');
+    if (tab === 'merit') {
+      const per = meritPeriods().find(x => x.key === period) || meritPeriods()[0];
+      const rows = await loadMerit(per);
+      el.innerHTML = meritHtml(rows, per);
+      const sel = el.querySelector('#meritper'); if (sel) sel.onchange = () => { period = sel.value; draw(); };
+      el.querySelectorAll('[data-mx]').forEach(b => b.onclick = () => b.closest('tr').nextElementSibling.classList.toggle('hidden'));
+    }
     if (tab === 'ewig') el.innerHTML = eternal(D);
     if (tab === 'titel') el.innerHTML = titles(champs, cups, weeks);
     if (tab === 'rekorde') el.innerHTML = records(D);
     $$('[data-tab]', main).forEach(b => b.onclick = () => { tab = b.dataset.tab; draw(); });
   };
   await draw();
-  return autoRefresh(['matches', 'player_stats', 'tournaments', 'seasons', 'training_results'], draw, 800);
+  return autoRefresh(['matches', 'player_stats', 'tournaments', 'seasons', 'training_results', 'leagues'], draw, 800);
 }
 
 function eternal(D) {
@@ -78,4 +86,20 @@ function records(D) {
     ${card('Bester First-9-Average', top(stats.filter(r => r.f9darts), r => r.f9points / r.f9darts * 3, v => num(v)))}
     ${card('Trainingsrekorde', trainingRecords ? `<ul style="margin:0;padding-left:18px">${trainingRecords}</ul>` : '<span class="muted">–</span>')}
   </div>`;
+}
+
+function meritHtml(rows, per) {
+  const me = auth.user?.id;
+  return `<div class="card"><div class="row between"><h2 class="mb0">Order of Merit</h2>
+    <select id="meritper" style="width:auto">${meritPeriods().map(x => `<option value="${x.key}" ${x.key === per.key ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select></div>
+    <p class="muted">Ranglistenpunkte aus Turnieren und Ligen im Einzel. Klick auf einen Spieler zeigt, woher seine Punkte kommen.</p>
+    ${rows.length ? `<div class="tablewrap"><table class="merit"><thead><tr><th>#</th><th>Spieler</th><th class="num">Punkte</th><th></th></tr></thead><tbody>
+      ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''} ${i < 3 ? `top top${i + 1}` : ''}"><td>${i + 1}</td><td><a href="#/statistik/${r.id}">${esc(pname(r.id))}</a></td><td class="num"><b>${r.pts}</b></td>
+        <td class="num"><button class="btn small ghost" data-mx aria-label="Punkte von ${esc(pname(r.id))} anzeigen">Details</button></td></tr>
+        <tr class="hidden"><td></td><td colspan="3"><ul class="list">${r.items.sort((a, b) => b.pts - a.pts).map(x => `<li><span>${esc(x.what)}</span><span class="spacer"></span><b>${x.pts}</b></li>`).join('')}</ul></td></tr>`).join('')}
+    </tbody></table></div>` : '<div class="empty">In diesem Zeitraum wurden noch keine Punkte vergeben.</div>'}</div>
+    <div class="card"><h2>So gibt es Punkte</h2><div class="grid c2">
+      <div><h3>Turniere</h3><ul class="list">${TOURNAMENT_POINTS.map(([l, p]) => `<li>${l}<span class="spacer"></span><b>${p}</b></li>`).join('')}</ul></div>
+      <div><h3>Ligen</h3><ul class="list"><li>Jedes gewonnene Ligaspiel<span class="spacer"></span><b>${LEAGUE_WIN}</b></li>${LEAGUE_POINTS.map((p, i) => `<li>${i + 1}. Platz am Saisonende<span class="spacer"></span><b>${p}</b></li>`).join('')}</ul>
+      <p class="muted"><small>Liga A zählt das 1,5-fache, Liga B normal, tiefere Ligen das 0,75-fache.</small></p></div></div></div>`;
 }

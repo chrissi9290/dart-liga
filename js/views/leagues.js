@@ -4,7 +4,8 @@ import { standings, startSeason, fitsFormat, FORMAT_LABEL, myTeamsFor } from '..
 import { aggregate } from '../statsagg.js';
 import { banGuard } from '../sanctions.js';
 
-export const modeText = gm => `${gm?.start || 501} · ${({ double: 'Double-Out', single: 'Single-Out', master: 'Master-Out' })[gm?.out || 'double']} · ${+gm?.sets ? `First to ${gm.sets} Sets (je ${gm?.legs || 3} Legs)` : `First to ${gm?.legs || 3} Legs`}`;
+export const modeText = gm => gm?.type && gm.type !== 'x01' ? `${({ cricket: 'Cricket', cutthroat: 'Cricket Cut-Throat' })[gm.type] || gm.type} · First to ${gm.legs || 3} Legs`
+  : `${gm?.start || 501}${gm?.in === 'double' ? ' · Double-In' : ''} · ${({ double: 'Double-Out', single: 'Single-Out', master: 'Master-Out' })[gm?.out || 'double']} · ${+gm?.sets ? `First to ${gm.sets} Sets (je ${gm?.legs || 3} Legs)` : `First to ${gm?.legs || 3} Legs`}`;
 
 /* ---------------- Übersicht: Saisons mit ihren Ligen ---------------- */
 export async function renderList(main) {
@@ -94,13 +95,19 @@ export async function renderList(main) {
 export function gameModeFields(gm = {}) {
   const out = gm.out || 'double';
   return `<div class="fields">
-    <div><label>Startpunkte</label><select name="start">${[501, 301, 701].map(v => `<option ${v === (gm.start || 501) ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-    <div><label>Format</label><select name="sets">${[0, 2, 3, 4, 5, 6, 7].map(v => `<option value="${v}" ${v === (+gm.sets || 0) ? 'selected' : ''}>${v ? `Sets: First to ${v} (Best of ${v * 2 - 1})` : 'nur Legs'}</option>`).join('')}</select></div>
+    <div><label>Spiel</label><select name="type" onchange="this.form.querySelectorAll('.x01f').forEach(x=>x.classList.toggle('hidden',this.value!=='x01'))">${[['x01', 'X01'], ['cricket', 'Cricket'], ['cutthroat', 'Cricket Cut-Throat']].map(([v, t]) => `<option value="${v}" ${v === (gm.type || 'x01') ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+    <div class="x01f ${gm.type && gm.type !== 'x01' ? 'hidden' : ''}"><label>Einstieg</label><select name="in"><option value="single">Single-In</option><option value="double" ${gm.in === 'double' ? 'selected' : ''}>Double-In</option></select></div>
+    <div class="x01f ${gm.type && gm.type !== 'x01' ? 'hidden' : ''}"><label>Startpunkte</label><select name="start">${[501, 301, 701].map(v => `<option ${v === (gm.start || 501) ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+    <div class="x01f ${gm.type && gm.type !== 'x01' ? 'hidden' : ''}"><label>Format</label><select name="sets">${[0, 2, 3, 4, 5, 6, 7].map(v => `<option value="${v}" ${v === (+gm.sets || 0) ? 'selected' : ''}>${v ? `Sets: First to ${v} (Best of ${v * 2 - 1})` : 'nur Legs'}</option>`).join('')}</select></div>
     <div><label>Legs zum Sieg (bei Sets: je Satz)</label><select name="legs">${[1, 2, 3, 4, 5, 6, 7].map(v => `<option value="${v}" ${v === (gm.legs || 3) ? 'selected' : ''}>First to ${v} (Best of ${v * 2 - 1})</option>`).join('')}</select></div>
-    <div><label>Check-out</label><select name="out">${[['double', 'Double-Out'], ['single', 'Single-Out'], ['master', 'Master-Out']].map(([v, t]) => `<option value="${v}" ${v === out ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+    <div class="x01f ${gm.type && gm.type !== 'x01' ? 'hidden' : ''}"><label>Check-out</label><select name="out">${[['double', 'Double-Out'], ['single', 'Single-Out'], ['master', 'Master-Out']].map(([v, t]) => `<option value="${v}" ${v === out ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
   </div>`;
 }
-export const readGameMode = f => ({ start: +f.start.value, legs: +f.legs.value, out: f.out.value, ...(f.sets && +f.sets.value ? { sets: +f.sets.value } : {}) });
+export const readGameMode = f => {
+  const type = f.type?.value || 'x01';
+  if (type !== 'x01') return { type, legs: +f.legs.value };
+  return { start: +f.start.value, legs: +f.legs.value, out: f.out.value, ...(f.in?.value === 'double' ? { in: 'double' } : {}), ...(f.sets && +f.sets.value ? { sets: +f.sets.value } : {}) };
+};
 
 /* ---------------- Detail ---------------- */
 export async function renderDetail(main, id) {

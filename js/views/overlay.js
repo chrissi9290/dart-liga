@@ -22,7 +22,7 @@ export async function render(main, id) {
     if (m.stage === 'ko') { const all = await db.list('matches', { tournament_id: m.tournament_id }); ctx = `${parent.name} · ${roundName(m.round, Math.max(...all.filter(x => x.stage === 'ko').map(x => x.round)))}`; }
     else ctx = `${parent.name} · Gruppe ${'ABCDEFGHIJKLMNOP'[m.group_no - 1] || ''}`;
   }
-  if (!ctx) ctx = m.kind === 'friendly' ? 'Freundschaftsspiel' : 'Steel Circuit';
+  if (!ctx) ctx = m.kind === 'friendly' ? 'Freundschaftsspiel' : 'DartPulse';
 
   const flash = (text, cls) => {
     const el = document.getElementById('ovflash'); if (!el) return;

@@ -1,5 +1,5 @@
 /* ==========================================================
-   Steel Circuit – Bühnen-Look
+   DartPulse – Bühnen-Look
    Die Farben kommen direkt vom Dartboard: Doppel-Rot, Doppel-Grün, Sisal, Messing der Spinne.
    Das wiederkehrende Motiv ist der Doppelring als Leiste (Rot/Grün mit Draht-Lücken).
    ========================================================== */
@@ -306,3 +306,16 @@ details > summary::-webkit-details-marker{display:none}
 .ocv-overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .calhint{background:rgba(217,170,60,.12);border:1px solid var(--brass);padding:8px 10px;border-radius:3px;font-size:.9rem}
 .calhint ~ *{cursor:crosshair}
+.feeset{border:1px solid var(--line2);border-radius:3px;padding:10px 14px;margin:12px 0}
+.feeset legend{padding:0 6px;color:var(--muted)}
+.feebox{margin:10px 0;padding:10px 14px;border:1px solid var(--brass);background:rgba(217,170,60,.08);border-radius:3px}
+
+/* Fehler melden */
+.ub-bug { background: none; border: 0; color: var(--muted); font-size: 1.05rem; cursor: pointer; padding: 4px 6px; border-radius: 8px; }
+.ub-bug:hover, .ub-bug:focus-visible { color: var(--text); background: rgba(255,255,255,.06); }
+.techpre { max-height: 220px; overflow: auto; font-size: .72rem; background: rgba(0,0,0,.35); padding: 8px; border-radius: 8px; white-space: pre-wrap; word-break: break-all; }
+.buglist li { align-items: flex-start; }
+.buglist li.done { opacity: .55; }
+.bugtext { margin: 4px 0; white-space: pre-wrap; }
+.ub-bug { color: #ff8a8f; font-weight: 600; font-size: .85rem; border: 1px solid rgba(230,40,55,.45); }
+@media (max-width: 1440px) { .ub-bugtxt { display: none; } .ub-bug { border: 0; font-size: 1.05rem; } }

@@ -1,6 +1,6 @@
 import { db, auth, rpc, refreshPlayers } from '../store.js';
 import { generateVapidKeys } from '../notify.js';
-import { esc, $, $$, toast, fail, isoDate, fmtDate, fmtDateLong, badge, autoRefresh, confirmBox, openModal } from '../ui.js';
+import { esc, $, $$, toast, fail, isoDate, fmtDate, fmtDateLong, fmtDT, badge, autoRefresh, confirmBox, openModal } from '../ui.js';
 import { gameModeFields, readGameMode } from './leagues.js';
 import { createDialog as createTournamentDialog } from './tournaments.js';
 import { CONFIG } from '../config.js';
@@ -23,6 +23,8 @@ export async function render(main) {
     const plist = (await db.list('profiles')).filter(p => !p.is_team).sort((a, b) => a.name.localeCompare(b.name));
     const allMatches = await db.list('matches');
     const sanctions = await db.list('sanctions').catch(() => []);
+    const bugs = (await db.list('bug_reports').catch(() => [])).sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+    const openBugs = bugs.filter(b => b.status !== 'done');
     const ns = noShowCounts(allMatches);
     const queue = reviewQueue(allMatches);
     // Auffällige Spieler: mind. 2 kampflose Niederlagen in 90 Tagen und nicht gesperrt
@@ -37,6 +39,15 @@ export async function render(main) {
         : `<li><span class="badge ${QK[q.kind][1]}">${QK[q.kind][0]}</span><div><b>${esc(pname(q.pid))}</b><br><small class="muted">${esc(q.text)}</small></div>
         <span class="spacer"></span><button class="btn small" data-sanc="${q.pid}">Maßnahme</button></li>`).join('')}</ul>`
         : '<div class="empty">Nichts offen. Einsprüche, strittige oder unbestätigte Ergebnisse und verpasste Termine erscheinen hier.</div>'}</div>
+    <div class="card"><h2>Fehlermeldungen ${openBugs.length ? `<span class="badge red">${openBugs.length}</span>` : ''}</h2>
+      ${bugs.length ? `<ul class="list buglist">${bugs.slice(0, 30).map(b => `<li class="${b.status === 'done' ? 'done' : ''}">
+        <div style="min-width:0;flex:1"><b>${esc(pname(b.user_id))}</b> <small class="muted">${fmtDT(b.created_at)} · ${esc(b.page || '')}</small>
+          <div class="bugtext">${esc(b.text)}</div>
+          ${b.info && Object.keys(b.info).length ? `<details><summary class="muted"><small>Technische Angaben${b.info.errors?.length ? ` (${b.info.errors.length} Fehler)` : ''}</small></summary><pre class="techpre">${esc(JSON.stringify(b.info, null, 2))}</pre></details>` : ''}
+          ${b.note ? `<small class="muted">Antwort: ${esc(b.note)}</small>` : ''}</div>
+        ${b.status === 'done' ? '<span class="badge green">erledigt</span>' : `<button class="btn small" data-bugdone="${b.id}">Erledigt</button>`}
+        <button class="btn small ghost" data-bugdel="${b.id}" title="Löschen">✕</button></li>`).join('')}</ul>`
+        : '<div class="empty">Keine Meldungen. Spieler melden Fehler über das ⚑ oben rechts.</div>'}</div>
     <div class="grid c2">
       <div class="card"><h2>Neue Liga-Saison</h2>
         <p class="muted">Spieler melden sich selbst an. Beim Start verteilt die Seite alle zufällig auf Ligen mit höchstens <b>8 Spielern</b> – jeder gegen jeden mit Hin- und Rückspiel.</p>
@@ -54,6 +65,11 @@ export async function render(main) {
             <div class="tfmt hidden"><label>Einzel je Begegnung</label><select name="tsingles">${[2, 3, 4, 5, 6, 8].map(v => `<option ${v === 4 ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
             <div class="tfmt hidden"><label>Doppel je Begegnung</label><select name="tdoubles">${[0, 1, 2, 3].map(v => `<option ${v === 2 ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div>
           <div class="field" style="margin-top:12px">${gameModeFields()}</div>
+          <fieldset class="feeset"><legend>Teilnahmegebühr (optional)</legend>
+            <div class="fields"><div><label>Gebühr pro Spieler (€)</label><input name="fee" type="number" min="0" step="0.5" value="0"></div>
+              <div><label>Dein PayPal.me-Name</label><input name="paypal" placeholder="z. B. chrissi9290"></div></div>
+            <label class="row" style="color:var(--text)"><input type="checkbox" name="feeActive"> Gebühr ab sofort verlangen</label>
+            <p class="muted" style="margin:4px 0 0"><small>Ohne Haken wird die Gebühr nur hinterlegt und ist für Spieler noch unsichtbar. Du kannst sie später bei der Saison einschalten.</small></p></fieldset>
           <div class="field"><label>Infos für die Spieler (optional)</label><textarea name="desc" rows="2"></textarea></div>
           <button class="btn primary">Saison anlegen & Anmeldung öffnen</button>
         </form></div>
@@ -61,6 +77,8 @@ export async function render(main) {
       <div class="stack">
         <div class="card"><h2>Saisons</h2>
           ${openS.length ? `<ul class="list">${openS.map(x => `<li><div><a href="#/ligen">${esc(x.name)}</a><br><small class="muted">${fmtDate(x.start_date)} – ${fmtDate(x.end_date)}</small></div><span class="spacer"></span>
+            ${+x.entry_fee > 0 ? `<span class="badge ${x.fee_active ? 'gold' : ''}">${x.fee_active ? 'Gebühr' : 'Gebühr geplant'} ${(+x.entry_fee).toLocaleString('de-DE')} €</span>` : ''}
+            <button class="btn small ghost" data-fee="${x.id}">Gebühr</button>
             <span class="badge">${smem.filter(m => m.season_id === x.id).length} angemeldet</span>${badge(x.status)}</li>`).join('')}</ul>` : '<div class="empty">Keine offene Saison.</div>'}
           <p class="muted"><small>Starten (Auslosen) und Löschen geht auf der Seite <a href="#/ligen">Ligen</a>.</small></p></div>
         <div class="card"><h2>Turniere</h2>
@@ -93,6 +111,25 @@ export async function render(main) {
       </tbody></table></div></div>`;
 
     $('#newt').onclick = createTournamentDialog;
+    $$('[data-bugdone]').forEach(b => b.onclick = () => {
+      const close = openModal(`<h2>Als erledigt markieren</h2><form id="fbd"><div class="field"><label>Kurze Antwort an den Melder (optional)</label><input name="note" maxlength="200" placeholder="z. B. Behoben – bitte Seite neu laden"></div>
+        <div class="row"><button class="btn primary">Erledigt</button><button type="button" class="btn ghost" data-close>Abbrechen</button></div></form>`);
+      document.getElementById('fbd').onsubmit = async e => { e.preventDefault(); try { await db.update('bug_reports', b.dataset.bugdone, { status: 'done', note: e.target.note.value.trim() || null }); close(); draw(); } catch (err) { fail(err); } };
+    });
+    $$('[data-bugdel]').forEach(b => b.onclick = async () => { if (await confirmBox('Meldung löschen?')) { try { await db.remove('bug_reports', b.dataset.bugdel); draw(); } catch (e) { fail(e); } } });
+    $$('[data-fee]').forEach(b => b.onclick = () => {
+      const se = openS.find(x => x.id === b.dataset.fee);
+      const close = openModal(`<h2>Teilnahmegebühr: ${esc(se.name)}</h2><form id="ffee">
+        <div class="fields"><div><label>Gebühr pro Spieler (€)</label><input name="fee" type="number" min="0" step="0.5" value="${+se.entry_fee || 0}"></div>
+          <div><label>PayPal.me-Name</label><input name="paypal" value="${esc(se.paypal || '')}"></div></div>
+        <label class="row" style="color:var(--text)"><input type="checkbox" name="active" ${se.fee_active ? 'checked' : ''}> Gebühr verlangen (für Spieler sichtbar, Anmeldung gilt erst nach Zahlung)</label>
+        <div class="row" style="margin-top:12px"><button class="btn primary">Speichern</button><button type="button" class="btn ghost" data-close>Abbrechen</button></div></form>`);
+      $('#ffee').onsubmit = async e => {
+        e.preventDefault(); const f = e.target;
+        if (f.active.checked && +f.fee.value > 0 && !f.paypal.value.trim()) return toast('Bitte deinen PayPal.me-Namen eintragen', true);
+        try { await db.update('seasons', se.id, { entry_fee: +f.fee.value || 0, paypal: f.paypal.value.trim().replace(/^.*paypal\.me\//i, '') || null, fee_active: f.active.checked && +f.fee.value > 0 }); toast('Gebühr gespeichert'); close(); draw(); } catch (err) { fail(err); }
+      };
+    });
     $$('[data-sanc]').forEach(b => b.onclick = () => sanctionDialog(b.dataset.sanc, sanctions.filter(s => s.player_id === b.dataset.sanc), draw));
     $('#sformat').onchange = e => $$('.tfmt').forEach(x => x.classList.toggle('hidden', e.target.value !== 'team'));
     $('#bkdown').onclick = async e => {
@@ -129,6 +166,7 @@ export async function render(main) {
         await db.insert('seasons', { name: f.name.value.trim(), description: f.desc.value.trim(), start_date: f.start_date.value, end_date: f.end_date.value,
           max_per_league: +f.max.value, game_mode: readGameMode(f), owner_id: auth.user.id, status: 'signup',
           ranked: f.ranked.value === '1', prev_season_id: f.prev.value || null, promote: +f.promote.value,
+          ...(+f.fee.value > 0 ? { entry_fee: +f.fee.value, paypal: f.paypal.value.trim().replace(/^.*paypal\.me\//i, '') || null, fee_active: f.feeActive.checked } : {}),
           ...(f.format.value !== 'single' ? { format: f.format.value } : {}),
           ...(f.format.value === 'team' ? { team_format: { singles: +f.tsingles.value, doubles: +f.tdoubles.value } } : {}) });
         toast('Saison angelegt – Spieler können sich jetzt anmelden'); location.hash = '#/ligen';
@@ -156,7 +194,7 @@ export async function render(main) {
     });
   };
   await draw();
-  return autoRefresh(['seasons', 'season_members', 'tournaments', 'tournament_members', 'profiles', 'matches', 'sanctions'], draw);
+  return autoRefresh(['seasons', 'season_members', 'tournaments', 'tournament_members', 'profiles', 'matches', 'sanctions', 'bug_reports'], draw);
 }
 
 // Verwarnen, sperren, Sperre aufheben

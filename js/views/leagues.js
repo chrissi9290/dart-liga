@@ -42,6 +42,7 @@ export async function renderList(main) {
             ${se.status === 'signup' && auth.isAdmin ? `<button class="btn primary" data-start="${se.id}">Auslosen & starten</button>` : ''}
             ${auth.isAdmin ? `<button class="btn ghost" data-del="${se.id}" title="Saison löschen">🗑</button>` : ''}</div></div>
         ${se.description ? `<p>${esc(se.description)}</p>` : ''}
+        ${feeBlock(se, smem, myEntries)}
         ${se.status === 'signup' ? `<p class="muted">Angemeldet: <b style="color:var(--text)">${ids.length}</b> ${teamFmt ? 'Teams' : 'Spieler'}${ids.length ? ` – ${ids.map(pname).map(esc).join(', ')}` : ''}.<br>
           ${se.ranked !== false
             ? `Beim Start teilt die Seite ${ids.length >= 2 ? `<b style="color:var(--text)">${leaguesNeeded} Liga${leaguesNeeded > 1 ? 'en' : ''}</b>` : 'die Ligen'} nach Stärke ein (höchstens ${se.max_per_league || 8} Spieler je Liga)${se.prev_season_id ? `, mit ${se.promote ?? 2} Auf- und Absteigern aus der Vorsaison` : ''}. Neue Spieler brauchen vorher ein Einstufungsspiel (Best of 5 gegen einen Bot mit Ø 65).`
@@ -70,9 +71,15 @@ export async function renderList(main) {
       if (tid) { await db.insert('season_members', { season_id: se.id, player_id: tid }); toast(`${pname(tid)} angemeldet`); }
     }));
     $$('[data-add]').forEach(sel => sel.onchange = run(async () => { if (sel.value) await db.insert('season_members', { season_id: sel.dataset.add, player_id: sel.value }); }));
+    $$('[data-paid]').forEach(b => b.onclick = run(async () => { const row = smem.find(x => x.id === b.dataset.paid); await db.update('season_members', row.id, { paid: !row.paid, paid_at: row.paid ? null : new Date().toISOString() }); }));
     $$('[data-start]').forEach(b => b.onclick = run(async () => {
       const se = seasons.find(x => x.id === b.dataset.start);
-      const ids = smem.filter(m => m.season_id === se.id).map(m => m.player_id);
+      let ids = smem.filter(m => m.season_id === se.id).map(m => m.player_id);
+      if (feeOn(se)) {
+        const unpaid = smem.filter(m => m.season_id === se.id && !m.paid);
+        if (unpaid.length && !await confirmBox(`${unpaid.length} Anmeldung(en) ohne bezahlte Gebühr werden nicht ausgelost: ${unpaid.map(m => pname(m.player_id)).join(', ')}. Weiter?`)) return;
+        ids = smem.filter(m => m.season_id === se.id && m.paid).map(m => m.player_id);
+      }
       if (ids.length < 2) return toast('Mindestens 2 Anmeldungen nötig', true);
       const n = Math.ceil(ids.length / (se.max_per_league || 8));
       if (!await confirmBox(`${ids.length} Spieler ${se.ranked !== false ? 'nach Stärke' : 'zufällig'} auf ${n} Liga${n > 1 ? 'en' : ''} verteilen und Spielpläne (mit Rückspielen) erstellen?`)) return;
@@ -213,4 +220,19 @@ function leagueStatsHtml(list) {
   };
   return `<div class="grid c3">${top('avg', 'Bester Average', v => num(v))}${top('f9avg', 'Bester First-9', v => num(v))}${top('co_pct', 'Checkout-Quote', v => num(v, 1) + ' %', a => a.co_att >= 5)}
     ${top('n180', 'Meiste 180er')}${top('high_finish', 'Höchstes Finish')}${top('n140', 'Meiste 140+')}</div>`;
+}
+
+/* ---------------- Teilnahmegebühr (Liga) ---------------- */
+const feeOn = se => !!se.fee_active && +se.entry_fee > 0;
+const euro = v => `${(+v).toLocaleString('de-DE', { minimumFractionDigits: (+v % 1) ? 2 : 0, maximumFractionDigits: 2 })} €`;
+function feeBlock(se, smem, myEntries) {
+  if (!(+se.entry_fee > 0)) return '';
+  if (!feeOn(se)) return auth.isAdmin ? `<p class="muted"><small>Teilnahmegebühr hinterlegt: ${euro(se.entry_fee)} – noch nicht aktiv, Spieler sehen sie nicht (Admin → Saisons → Gebühr).</small></p>` : '';
+  const rows = smem.filter(m => m.season_id === se.id);
+  const mine = rows.filter(m => myEntries.includes(m.player_id));
+  const link = se.paypal ? `https://www.paypal.com/paypalme/${encodeURIComponent(se.paypal)}/${(+se.entry_fee).toFixed(2)}EUR` : null;
+  return `<div class="feebox"><b>Teilnahmegebühr ${euro(se.entry_fee)}</b> · ${rows.filter(r => r.paid).length} von ${rows.length} bezahlt
+    ${mine.map(m => m.paid ? '<span class="badge green">bezahlt</span>' : `<span class="badge gold">noch offen</span>${link && se.status === 'signup' ? ` <a class="btn small primary" href="${link}" target="_blank" rel="noopener">Mit PayPal bezahlen</a>` : ''}`).join(' ')}
+    ${mine.some(m => !m.paid) ? '<br><small class="muted">Deine Anmeldung zählt erst, wenn die Gebühr bezahlt ist. Schreib bei PayPal deinen Spielernamen dazu.</small>' : ''}
+    ${auth.isAdmin && se.status === 'signup' && rows.length ? `<ul class="list" style="margin-top:8px">${rows.map(r => `<li>${esc(pname(r.player_id))}<span class="spacer"></span><button class="btn small ${r.paid ? 'ghost' : ''}" data-paid="${r.id}">${r.paid ? 'bezahlt ✓' : 'als bezahlt markieren'}</button></li>`).join('')}</ul>` : ''}</div>`;
 }

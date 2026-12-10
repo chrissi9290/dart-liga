@@ -15,7 +15,7 @@ export const CONFIG = {
   // KI-Bildprüfung mit Claude einschalten (braucht die Edge Function "referee" + ANTHROPIC_API_KEY, siehe README)
   aiReferee: false,
 
-  siteName: 'Steel Circuit',   // Name der Seite (oben links und im Browser-Tab)
+  siteName: 'DartPulse',   // Name der Seite (oben links und im Browser-Tab)
   pointsWin: 2,             // Tabellenpunkte für einen Sieg
   pointsLoss: 0,
   defaultLeagueMonths: 3,   // Liga-Laufzeit

@@ -3,6 +3,7 @@ import { initStore, auth, isOnline } from './store.js';
 import { $, $$, esc, fail } from './ui.js';
 import { registerSW, startNotifications, onNotifyChange, unreadCount } from './notify.js';
 import { sweepNoShows } from './fairplay.js';
+import { bugDialog } from './bugreport.js';
 import { loadMyBan, banBanner } from './sanctions.js';
 import { db, refreshPlayers } from './store.js';
 
@@ -77,10 +78,11 @@ function renderUserbox() {
   const box = $('#userbox');
   $('#navadmin').classList.toggle('hidden', !auth.isAdmin);
   if (auth.user) {
-    box.innerHTML = `<a href="#/board" class="ub-icon" title="Board-Check">🎯</a><a href="#/nachrichten" class="bell" title="Benachrichtigungen">🔔<span id="bellc" class="bellc hidden"></span></a><a href="#/einstellungen" title="Einstellungen">👤 <span class="ub-name">${esc(auth.user.name)}</span></a>${auth.isAdmin ? ' <span class="badge gold ub-admin">Admin</span>' : ''}`;
+    box.innerHTML = `<button class="ub-icon ub-bug" id="bugbtn" title="Fehler melden" aria-label="Fehler melden">⚑<span class="ub-bugtxt"> Fehler?</span></button><a href="#/board" class="ub-icon" title="Board-Check">🎯</a><a href="#/nachrichten" class="bell" title="Benachrichtigungen">🔔<span id="bellc" class="bellc hidden"></span></a><a href="#/einstellungen" title="Einstellungen">👤 <span class="ub-name">${esc(auth.user.name)}</span></a>${auth.isAdmin ? ' <span class="badge gold ub-admin">Admin</span>' : ''}`;
   } else {
     box.innerHTML = `<a class="btn small primary" href="#/login">Anmelden</a>`;
   }
+  const bb = document.getElementById('bugbtn'); if (bb) bb.onclick = bugDialog;
 }
 
 import { CONFIG } from './config.js';

@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         Steel Circuit – Scolia-Brücke (DEINCODE)
+// @name         DartPulse – Scolia-Brücke (DEINCODE)
 // @namespace    oche-arena
 // @version      1.0
-// @description  Schickt die von Scolia erkannten Darts an Steel Circuit (nur lesen, Code DEINCODE)
+// @description  Schickt die von Scolia erkannten Darts an DartPulse (nur lesen, Code DEINCODE)
 // @match        https://*.scoliadarts.com/*
 // @match        https://scoliadarts.com/*
 // @run-at       document-start
@@ -30,7 +30,7 @@
     });
   }
 
-  // "s20" | "d16" | "t19" | "25" | "50" | "Bull" | "None" -> Segmentname für Steel Circuit
+  // "s20" | "d16" | "t19" | "25" | "50" | "Bull" | "None" -> Segmentname für DartPulse
   function sectorName(v) {
     const s = String(v == null ? '' : v).trim().toUpperCase();
     if (!s || s === 'NONE' || s === 'NULL' || s.includes('MISS') || s.includes('OUT')) return 'Miss';
@@ -78,12 +78,12 @@
     if (id != null) { if (seenIds.has(String(id))) return; seenIds.add(String(id)); if (seenIds.size > 200) seenIds.clear(); }
     if (visit.length >= 3) visit.length = 0; // Sicherheitsnetz, falls ein Takeout verpasst wurde
     visit.push(t); hits++;
-    console.log('[Steel Circuit] Scolia-Wurf erkannt:', t.segment.name);
+    console.log('[DartPulse] Scolia-Wurf erkannt:', t.segment.name);
     send('throw');
   }
   function takeout() {
     visit.length = 0;
-    console.log('[Steel Circuit] Takeout beendet');
+    console.log('[DartPulse] Takeout beendet');
     send('Takeout finished');
   }
 
@@ -108,11 +108,11 @@
   ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'].forEach(k => { Patched[k] = W[k]; });
   unsafeWindow.WebSocket = Patched;
 
-  GM_registerMenuCommand('Mitschnitt kopieren (für Steel Circuit)', () => {
-    GM_setClipboard('Steel Circuit Scolia-Mitschnitt – erkannte Würfe: ' + hits + '\n' + recording.join('\n'));
+  GM_registerMenuCommand('Mitschnitt kopieren (für DartPulse)', () => {
+    GM_setClipboard('DartPulse Scolia-Mitschnitt – erkannte Würfe: ' + hits + '\n' + recording.join('\n'));
     alert('Mitschnitt kopiert (' + recording.length + ' Nachrichten, ' + hits + ' Würfe erkannt).');
   });
   setTimeout(() => send('hello'), 1500);
   setInterval(() => send('hello'), 30000);
-  console.log('[Steel Circuit] Scolia-Brücke aktiv, Code DEINCODE');
+  console.log('[DartPulse] Scolia-Brücke aktiv, Code DEINCODE');
 })();

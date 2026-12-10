@@ -1,10 +1,10 @@
 // Erzeugt das Tampermonkey-Skript für die Autodarts-Cloud-Brücke (mit deinen Werten ausgefüllt)
 export function bridgeUserscript({ url, key, code }) {
   return `// ==UserScript==
-// @name         Steel Circuit – Autodarts-Brücke (${code})
+// @name         DartPulse – Autodarts-Brücke (${code})
 // @namespace    oche-arena
 // @version      1.0
-// @description  Schickt die von Autodarts erkannten Darts an Steel Circuit (nur lesen, Code ${code})
+// @description  Schickt die von Autodarts erkannten Darts an DartPulse (nur lesen, Code ${code})
 // @match        https://play.autodarts.io/*
 // @match        https://play.autodarts.com/*
 // @run-at       document-start
@@ -53,7 +53,7 @@ export function bridgeUserscript({ url, key, code }) {
   Patched.prototype = W.prototype;
   ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'].forEach(k => { Patched[k] = W[k]; });
   unsafeWindow.WebSocket = Patched;
-  console.log('[Steel Circuit] Autodarts-Brücke aktiv, Code ${code}');
+  console.log('[DartPulse] Autodarts-Brücke aktiv, Code ${code}');
 })();
 `;
 }
@@ -64,10 +64,10 @@ export function bridgeUserscript({ url, key, code }) {
 // Zusätzlich gibt es einen Mitschnitt, mit dem man unbekannte Formate nachreichen kann.
 export function scoliaUserscript({ url, key, code }) {
   return `// ==UserScript==
-// @name         Steel Circuit – Scolia-Brücke (${code})
+// @name         DartPulse – Scolia-Brücke (${code})
 // @namespace    oche-arena
 // @version      1.0
-// @description  Schickt die von Scolia erkannten Darts an Steel Circuit (nur lesen, Code ${code})
+// @description  Schickt die von Scolia erkannten Darts an DartPulse (nur lesen, Code ${code})
 // @match        https://*.scoliadarts.com/*
 // @match        https://scoliadarts.com/*
 // @run-at       document-start
@@ -95,7 +95,7 @@ export function scoliaUserscript({ url, key, code }) {
     });
   }
 
-  // "s20" | "d16" | "t19" | "25" | "50" | "Bull" | "None" -> Segmentname für Steel Circuit
+  // "s20" | "d16" | "t19" | "25" | "50" | "Bull" | "None" -> Segmentname für DartPulse
   function sectorName(v) {
     const s = String(v == null ? '' : v).trim().toUpperCase();
     if (!s || s === 'NONE' || s === 'NULL' || s.includes('MISS') || s.includes('OUT')) return 'Miss';
@@ -143,12 +143,12 @@ export function scoliaUserscript({ url, key, code }) {
     if (id != null) { if (seenIds.has(String(id))) return; seenIds.add(String(id)); if (seenIds.size > 200) seenIds.clear(); }
     if (visit.length >= 3) visit.length = 0; // Sicherheitsnetz, falls ein Takeout verpasst wurde
     visit.push(t); hits++;
-    console.log('[Steel Circuit] Scolia-Wurf erkannt:', t.segment.name);
+    console.log('[DartPulse] Scolia-Wurf erkannt:', t.segment.name);
     send('throw');
   }
   function takeout() {
     visit.length = 0;
-    console.log('[Steel Circuit] Takeout beendet');
+    console.log('[DartPulse] Takeout beendet');
     send('Takeout finished');
   }
 
@@ -173,13 +173,13 @@ export function scoliaUserscript({ url, key, code }) {
   ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'].forEach(k => { Patched[k] = W[k]; });
   unsafeWindow.WebSocket = Patched;
 
-  GM_registerMenuCommand('Mitschnitt kopieren (für Steel Circuit)', () => {
-    GM_setClipboard('Steel Circuit Scolia-Mitschnitt – erkannte Würfe: ' + hits + '\\n' + recording.join('\\n'));
+  GM_registerMenuCommand('Mitschnitt kopieren (für DartPulse)', () => {
+    GM_setClipboard('DartPulse Scolia-Mitschnitt – erkannte Würfe: ' + hits + '\\n' + recording.join('\\n'));
     alert('Mitschnitt kopiert (' + recording.length + ' Nachrichten, ' + hits + ' Würfe erkannt).');
   });
   setTimeout(() => send('hello'), 1500);
   setInterval(() => send('hello'), 30000);
-  console.log('[Steel Circuit] Scolia-Brücke aktiv, Code ${code}');
+  console.log('[DartPulse] Scolia-Brücke aktiv, Code ${code}');
 })();
 `;
 }

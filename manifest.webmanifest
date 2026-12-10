@@ -1,6 +1,6 @@
 {
-  "name": "Steel Circuit",
-  "short_name": "Steel Circuit",
+  "name": "DartPulse",
+  "short_name": "DartPulse",
   "description": "Ligen, Turniere, Training und Online-Spiele mit Autodarts",
   "start_url": "./#/",
   "scope": "./",

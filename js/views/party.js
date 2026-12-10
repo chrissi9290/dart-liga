@@ -2,6 +2,7 @@
 import { db, auth, pname } from '../store.js';
 import { esc, $, $$, toast, fail, confirmBox, choose, num, needLogin } from '../ui.js';
 import { newMultiGame, replayMulti, multiStats, multiLabel, GAME_TYPES, CRICKET_NUMS, currentVisit, cricketMarkSymbol, SHANGHAI_MAX_ROUNDS, isMulti } from '../multigame.js';
+import { visitFinal } from '../traindata.js';
 import { AutodartsBoard, getBoardSettings } from '../autodarts.js';
 import { padHtml, bindPad } from '../pad.js';
 import { say } from '../caller.js';
@@ -125,7 +126,7 @@ export async function renderPlay(main) {
   const connect = () => {
     board = new AutodartsBoard({
       onDart: d => act({ t: 'd', d }),
-      onTakeout: () => { const st = replayMulti(game); if (st.pendingNext) act({ t: 'next' }); else if (getBoardSettings().takeoutMiss && currentVisit(st)?.darts.length) act({ t: 'skip' }); },
+      onTakeout: () => { const st = replayMulti(game); visitFinal(currentVisit(st)?.darts); if (st.pendingNext) act({ t: 'next' }); else if (getBoardSettings().takeoutMiss && currentVisit(st)?.darts.length) act({ t: 'skip' }); },
       onStatus: (x, t) => { bstate = [x, t]; draw(); },
     });
     board.connect();
@@ -191,7 +192,7 @@ export async function renderOnline(main, m, gm, { me, mySide, isPlayer, isOrga, 
   if (isPlayer && !finished) {
     board = new AutodartsBoard({
       onDart: d => act({ t: 'd', d }),
-      onTakeout: () => { const st = replayMulti(game); if (st.pendingNext) act({ t: 'next' }); else if (getBoardSettings().takeoutMiss && currentVisit(st)?.darts.length && canInput(st)) act({ t: 'skip' }); },
+      onTakeout: () => { const st = replayMulti(game); visitFinal(currentVisit(st)?.darts); if (st.pendingNext) act({ t: 'next' }); else if (getBoardSettings().takeoutMiss && currentVisit(st)?.darts.length && canInput(st)) act({ t: 'skip' }); },
       onStatus: (x, t) => { bstate = [x, t]; draw(); },
     });
     board.connect();

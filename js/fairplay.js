@@ -23,7 +23,7 @@ const sideOfEntity = (m, id) => id === m.p1 ? 0 : id === m.p2 ? 1 : sideOfUser(m
 async function legsFor(m) {
   if (m.kind === 'teammatch') { const l = m.league_id && await db.get('leagues', m.league_id); const tf = teamFormatOf(l); return tf.singles + tf.doubles; }
   const parent = m.league_id ? await db.get('leagues', m.league_id) : m.tournament_id ? await db.get('tournaments', m.tournament_id) : null;
-  return legsToWinFor(parent || m).target;
+  return legsToWinFor(m.game_mode ? m : (parent || m)).target;
 }
 
 export async function checkIn(m) {
@@ -114,11 +114,15 @@ export async function resetMatch(m, extra = {}, fromParent = false) {
   if (m.stage === 'ko' && m.winner) {
     const all = await db.list('matches', { tournament_id: m.tournament_id });
     const next = all.find(x => x.stage === 'ko' && x.round === m.round + 1 && x.slot === Math.floor(m.slot / 2));
-    if (next) {
-      if (next.status === 'live' || next.status === 'done') throw new Error('Das nächste KO-Spiel läuft schon oder ist beendet – zuerst dieses zurücksetzen.');
-      await db.update('matches', next.id, m.slot % 2 === 0 ? { p1: null } : { p2: null });
-    } else if (m.tournament_id) await db.update('tournaments', m.tournament_id, { status: 'running', winner: null });
+    const third = all.find(x => x.stage === 'ko3'), maxRound = Math.max(...all.filter(x => x.stage === 'ko').map(x => x.round));
+    const thirdHit = third && m.round === maxRound - 1;
+    if ((next && (next.status === 'live' || next.status === 'done')) || (thirdHit && (third.status === 'live' || third.status === 'done')))
+      throw new Error('Das nächste KO-Spiel läuft schon oder ist beendet – zuerst dieses zurücksetzen.');
+    if (next) await db.update('matches', next.id, m.slot % 2 === 0 ? { p1: null } : { p2: null });
+    else if (m.tournament_id) await db.update('tournaments', m.tournament_id, { status: 'running', winner: null });
+    if (thirdHit) await db.update('matches', third.id, m.slot % 2 === 0 ? { p1: null } : { p2: null });
   }
+  if (m.stage === 'ko3' && m.winner && m.tournament_id) await db.update('tournaments', m.tournament_id, { status: 'running' });
   if (m.kind === 'teammatch') for (const r of await db.list('matches', { parent_id: m.id })) if (r.status === 'done' || r.status === 'live') await resetMatch(r, {}, true);
   await db.remove('player_stats', { match_id: m.id });
   await db.update('matches', m.id, { status: 'open', scheduled_at: null, legs1: 0, legs2: 0, winner: null, live_state: null, finished_at: null,

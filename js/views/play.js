@@ -93,7 +93,7 @@ export async function renderGame(main, id, opts = {}) {
   const isOrga = auth.isAdmin || (me && m.created_by === me);
   let game = m.live_state || null;
   // Cricket & Co.: eigene Spielansicht
-  { const gm0 = legsToWinFor(parent || m);
+  { const gm0 = legsToWinFor(m.game_mode ? m : (parent || m));
     if (isMultiGame(game) || (!game && gm0.type !== 'x01')) {
       if (!game) { if (m.status === 'done') { location.hash = `#/spiel/${id}`; return; } try { banGuard(); } catch (e) { fail(e); location.hash = `#/spiel/${id}`; return; } }
       return renderMultiOnline(main, m, gm0, { me, mySide, isPlayer, isOrga });
@@ -109,7 +109,7 @@ export async function renderGame(main, id, opts = {}) {
     if (!(isPlayer || isOrga)) { main.innerHTML = `<div class="card"><h2>Das Spiel hat noch nicht begonnen</h2><a href="#/spiel/${id}">Zurück zum Spiel</a></div>`; return; }
     if (m.status === 'done') { location.hash = `#/spiel/${id}`; return; }
     try { banGuard(); } catch (e) { fail(e); location.hash = `#/spiel/${id}`; return; }
-    const gm = legsToWinFor(parent || m);
+    const gm = legsToWinFor(m.game_mode ? m : (parent || m));
     const mode = opts.forceMode || await choose('Wie wird gespielt?', [
       { label: 'Online – jeder an seinem Board', value: 'online' },
       { label: 'Beide am selben Board', value: 'local' }]);

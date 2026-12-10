@@ -14,7 +14,7 @@ export async function analyze(pid) {
   // Doppelquote je Doppel aus gespeicherten Spielverläufen (Dart auf ein Finish mit einem Dart)
   const per = {};
   let scoringVisits = 0, scoringPts = 0;
-  for (const m of matches.filter(x => x.live_state && (x.p1 === pid || x.p2 === pid)).slice(-60)) {
+  for (const m of matches.filter(x => x.live_state && x.live_state.kind !== 'multi' && (x.p1 === pid || x.p2 === pid)).slice(-60)) {
     const g = m.live_state; const idx = g.players?.findIndex(p => p.id === pid); if (idx == null || idx < 0) continue;
     let st; try { st = replay(g); } catch { continue; }
     for (const v of st.visits) {

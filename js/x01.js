@@ -9,15 +9,16 @@ const BOGEY_FINISH = new Set([159, 162, 163, 165, 166, 168, 169]);
 // (Takeout von Autodarts oder Knopf „Weiter“). So kann er vorher noch korrigieren.
 // setsToWin > 0: Satz-Modus wie bei der PDC – legsToWin gilt dann pro Satz.
 // teams: [[idA1, idA2], [idB1, idB2]] für Doppel – die Werfer einer Seite wechseln sich ab.
-export function newGame({ start = 501, legsToWin = 3, setsToWin = 0, out = 'double', players, firstStarter = 0, waitTakeout = true, teams = null }) {
+export function newGame({ start = 501, legsToWin = 3, setsToWin = 0, out = 'double', in: inMode = 'single', players, firstStarter = 0, waitTakeout = true, teams = null }) {
   const cfg = { start, legsToWin, out, firstStarter, waitTakeout };
+  if (inMode === 'double') cfg.in = 'double';
   if (setsToWin) cfg.setsToWin = setsToWin;
   if (teams) cfg.teams = teams;
   return { cfg, players, log: [] };
 }
 // Ziel und Beschriftung des Spiels
 export const matchTarget = cfg => cfg.setsToWin || cfg.legsToWin;
-export const modeLabel = cfg => cfg.setsToWin ? `First to ${cfg.setsToWin} Sets · ${cfg.legsToWin} Legs je Set` : `First to ${cfg.legsToWin}`;
+export const modeLabel = cfg => (cfg.in === 'double' ? 'Double-In · ' : '') + (cfg.setsToWin ? `First to ${cfg.setsToWin} Sets · ${cfg.legsToWin} Legs je Set` : `First to ${cfg.legsToWin}`);
 export function progressLabel(st) {
   return st.cfg.setsToWin ? `Set ${st.setNo + 1} · Leg ${st.setLegs[0] + st.setLegs[1] + 1}` : `Leg ${st.legNo + 1}`;
 }
@@ -50,7 +51,7 @@ export function replay(game) {
   const st = {
     cfg, players, legsWon: [0, 0], legNo: 0, starter: cfg.firstStarter || 0,
     current: cfg.firstStarter || 0, rest: [cfg.start, cfg.start], visits: [], legs: [], winner: null,
-    setsWon: [0, 0], setLegs: [0, 0], setNo: 0, setStarter: cfg.firstStarter || 0, sideVisits: [0, 0],
+    setsWon: [0, 0], setLegs: [0, 0], setNo: 0, setStarter: cfg.firstStarter || 0, sideVisits: [0, 0], opened: [false, false],
   };
   Object.defineProperty(st, 'score', { get() { return this.cfg.setsToWin ? this.setsWon : this.legsWon; } });
   game.log.forEach((a, i) => applyAction(st, a, i));
@@ -65,7 +66,7 @@ function openVisit(st) {
 function finishLeg(st, p) {
   st.legsWon[p]++;
   st.legs.push({ no: st.legNo, winner: p, starter: st.starter, set: st.setNo });
-  st.sideVisits = [0, 0];
+  st.sideVisits = [0, 0]; st.opened = [false, false];
   if (st.cfg.setsToWin) {
     st.setLegs[p]++;
     if (st.setLegs[p] >= st.cfg.legsToWin) {
@@ -100,7 +101,12 @@ function applyAction(st, a, idx = -1) {
     let v = openVisit(st);
     if (!v) { v = { leg: st.legNo, set: st.setNo, p, by: throwerOf(st, p), before: st.rest[p], darts: [], total: 0, bust: false, done: false, finish: false, logIdx: [] }; st.visits.push(v); }
     v.darts.push(a.d); v.logIdx.push(idx);
-    const sum = v.darts.reduce((s, d) => s + dartValue(d), 0);
+    // Double-In: Punkte zählen erst ab dem ersten Doppel (oder Bull) der Leg
+    if (st.cfg.in === 'double' && !st.opened[p]) {
+      if (a.d.m === 2 && a.d.s > 0) st.opened[p] = true;
+      else v.darts[v.darts.length - 1] = { ...a.d, dead: true };
+    }
+    const sum = v.darts.reduce((s, d) => s + (d.dead ? 0 : dartValue(d)), 0);
     const remaining = v.before - sum;
     if (remaining < 0 || (st.cfg.out !== 'single' && remaining === 1) || (remaining === 0 && !isFinisher(a.d, st.cfg.out))) {
       v.bust = true; v.total = 0; v.done = true; closeVisit(st, v); endTurn(st, p);
@@ -114,6 +120,7 @@ function applyAction(st, a, idx = -1) {
   } else if (a.t === 'v') { // Aufnahme als Summe (Handeingabe)
     const before = st.rest[p];
     const remaining = before - a.total;
+    if (a.total > 0) st.opened[p] = true;
     const v = { leg: st.legNo, set: st.setNo, p, by: throwerOf(st, p), before, darts: null, n: 3, total: a.total, bust: false, done: true, finish: false, logIdx: [idx] };
     if (remaining < 0 || (st.cfg.out !== 'single' && remaining === 1)) { v.bust = true; v.total = 0; st.visits.push(v); closeVisit(st, v); st.current = 1 - p; }
     else if (remaining === 0) { v.finish = true; v.n = a.n || 3; st.visits.push(v); st.rest[p] = 0; finishLeg(st, p); }

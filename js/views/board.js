@@ -7,6 +7,7 @@ import { dartLabel, dartValue } from '../x01.js';
 import { getCaller, saveCaller, voices, say, words, SOUND_SLOTS, saveSound, hasSound } from '../caller.js';
 import { boardSvg } from '../boardsvg.js';
 import { bridgeUserscript, scoliaUserscript } from '../bridgescript.js';
+import { captureSnap } from '../snapshots.js';
 import { CONFIG } from '../config.js';
 import { isOnline } from '../store.js';
 
@@ -29,6 +30,8 @@ export async function render(main) {
           <div><label>Port</label><input name="port" type="number" value="${s.port}"></div></div>
         <label class="row" style="color:var(--text);margin-top:10px"><input type="checkbox" name="autoConnect" ${s.autoConnect ? 'checked' : ''}> Beim Spielstart automatisch verbinden</label>
         <label class="row" style="color:var(--text)"><input type="checkbox" name="takeoutMiss" ${s.takeoutMiss ? 'checked' : ''}> Beim Herausziehen fehlende Darts als Miss werten</label>
+        <label class="row" style="color:var(--text)"><input type="checkbox" name="snapshots" ${s.snapshots !== false ? 'checked' : ''}> Nach jeder Aufnahme ein Board-Foto speichern (für Korrekturen, 30 Tage)</label>
+        <p class="muted" style="margin:0 0 0 26px"><small>Braucht eine Kamera, deren Bilder der Browser lesen darf: eine geteilte Webcam oder Handy-Kamera klappt immer, die Autodarts-Kamera nur, wenn der Board Manager das erlaubt. <button type="button" class="btn small ghost" id="snaptest">Foto testen</button></small></p><div id="snapout"></div>
         <div class="row" style="margin-top:12px"><button class="btn primary" id="conn">Speichern & verbinden</button><button type="button" class="btn" id="disc">Trennen</button></div>
       </form>
     </div>
@@ -72,7 +75,7 @@ export async function render(main) {
     });
     board.connect();
   };
-  const readForm = () => { const f = $('#fa'); return { ...getBoardSettings(), mode: f.mode.value, host: f.host.value.trim() || '127.0.0.1', port: +f.port.value || 3180, autoConnect: f.autoConnect.checked, takeoutMiss: f.takeoutMiss.checked }; };
+  const readForm = () => { const f = $('#fa'); return { ...getBoardSettings(), mode: f.mode.value, host: f.host.value.trim() || '127.0.0.1', port: +f.port.value || 3180, autoConnect: f.autoConnect.checked, takeoutMiss: f.takeoutMiss.checked, snapshots: f.snapshots.checked }; };
   const drawCloud = () => {
     const cs = getBoardSettings();
     const scolia = cs.mode === 'scolia';
@@ -101,6 +104,12 @@ export async function render(main) {
   drawCloud();
   drawCaller();
   drawTop();
+  $('#snaptest').onclick = async () => {
+    saveBoardSettings(readForm());
+    $('#snapout').innerHTML = '<p class="muted">Foto wird aufgenommen …</p>';
+    try { const d = await captureSnap({ cam: 0 }); $('#snapout').innerHTML = `<p>Klappt mit der Autodarts-Kamera:</p><img src="${d}" alt="Testfoto vom Board" style="max-width:280px;border:1px solid var(--line)">`; }
+    catch (e) { $('#snapout').innerHTML = `<p class="muted">Die Autodarts-Kamera gibt ihre Bilder nicht frei (${esc(e.message)}). Im Spiel wird dann die geteilte Webcam oder Handy-Kamera fotografiert.</p>`; }
+  };
   $('#fa').onsubmit = e => { e.preventDefault(); saveBoardSettings(readForm()); toast('Gespeichert'); connect(); };
   $('#fa').onchange = e => { if (e.target.type === 'checkbox') saveBoardSettings(readForm()); };
   $('#disc').onclick = () => { if (board) board.disconnect(); board = null; };

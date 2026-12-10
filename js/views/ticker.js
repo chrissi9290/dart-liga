@@ -34,6 +34,7 @@ export async function render(main, tid) {
       return 'Freundschaftsspiel';
     };
     const tile = m => {
+      if (m.live_state?.kind === 'multi') return '';
       let st; try { st = replay(m.live_state); } catch { return ''; }
       const cr = currentRest(st); const stats = computeStats(st);
       const names = [pname(m.p1), pname(m.p2)];

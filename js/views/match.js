@@ -3,6 +3,7 @@ import { esc, $, $$, toast, fail, openModal, fmtDT, fmtDateLong, badge, toLocalI
 import { recordResult, legsToWinFor, roundName, sideOfUser } from '../competition.js';
 import { modeText } from './leagues.js';
 import { overlayLink } from './overlay.js';
+import { listSnaps, snapsHtml } from '../snapshots.js';
 import { stars, starInput, bindStarInputs } from '../social.js';
 import { checkinInfo, checkIn, resolveNoShow, proposeResult, canConfirm, confirmResult, disputeResult, withdrawResult, declineMatch, canAppeal, appeal, decideAppeal, resetMatch, GRACE_MIN } from '../fairplay.js';
 
@@ -13,6 +14,7 @@ export async function render(main, id) {
     if (!m) { main.innerHTML = '<div class="card">Spiel nicht gefunden.</div>'; return; }
     const parent = m.league_id ? await db.get('leagues', m.league_id) : m.tournament_id ? await db.get('tournaments', m.tournament_id) : null;
     const tm = m.parent_id ? await db.get('matches', m.parent_id) : null; // Begegnung, zu der dieses Einzel/Doppel gehört
+    const snaps = m.status !== 'open' && m.status !== 'scheduled' ? await listSnaps(id) : [];
     const rubbers = m.kind === 'teammatch' ? (await db.list('matches', { parent_id: id })).sort((a, b) => a.rubber - b.rubber) : [];
     const [proposals, messages, stats, ratings] = await Promise.all([
       db.list('proposals', { match_id: id }), db.list('messages', { match_id: id }), db.list('player_stats', { match_id: id }),
@@ -54,6 +56,8 @@ export async function render(main, id) {
         ${m.status === 'done' && !m.bye && (auth.isAdmin || (m.kind === 'friendly' && isPlayer)) ? '<button class="btn ghost small" id="reset">Ergebnis zurücksetzen</button>' : ''}
       </div></div>
     ${isTeamMatch ? lineupHtml(m, rubbers, mySide) : ''}
+    ${(isPlayer || auth.isAdmin) && snaps.length ? `<div class="card"><details ${m.pending_result?.disputed || m.appeal?.status === 'open' ? 'open' : ''}><summary><h2 style="display:inline">Board-Fotos (${snaps.length})</h2></summary>
+      <p class="muted">Nach jeder Aufnahme automatisch gespeichert. Hilfreich bei Korrekturen und Widersprüchen. Fotos werden nach 30 Tagen gelöscht.</p>${snapsHtml(snaps, x => esc(pname(x)))}</details></div>` : ''}
     ${fairPlayHtml(m, me, isPlayer)}
 
     ${stats.length ? statsCompare(m, stats) : ''}

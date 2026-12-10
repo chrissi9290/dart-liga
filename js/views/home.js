@@ -25,7 +25,7 @@ async function draw_(main) {
   const runningL = leagues.filter(l => l.status !== 'done');
 
   const next = mine[0];
-  const liveNow = live.find(m => m.live_state) || null;
+  const liveNow = live.find(m => m.live_state && m.live_state.kind !== 'multi') || null;
   const nextHtml = next ? (() => {
     const t = next.scheduled_at || next.deadline, side = sideOfUser(next, me), opp = side === 0 ? next.p2 : next.p1;
     const where = next.league_id ? leagues.find(l => l.id === next.league_id)?.name : next.tournament_id ? tournaments.find(x => x.id === next.tournament_id)?.name : 'Freundschaftsspiel';

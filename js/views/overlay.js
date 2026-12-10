@@ -4,6 +4,7 @@ import { db, pname } from '../store.js';
 import { esc, query, num } from '../ui.js';
 import { replay, currentRest, checkout, computeStats, throwerOf, modeLabel, progressLabel } from '../x01.js';
 import { roundName } from '../competition.js';
+import { replayMulti, multiLabel, CRICKET_NUMS } from '../multigame.js';
 
 export async function render(main, id) {
   const q = query();
@@ -36,6 +37,12 @@ export async function render(main, id) {
       box.innerHTML = `<div class="ov-card ov-next"><div class="ov-ctx">${esc(ctx)}</div>
         <div class="ov-vs"><b>${esc(pname(m.p1))}</b><i>gegen</i><b>${esc(pname(m.p2))}</b></div>
         <div class="ov-sub">${m.status === 'done' ? `Endstand ${m.legs1} : ${m.legs2}` : m.scheduled_at ? `Beginn ${new Date(m.scheduled_at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr` : 'Gleich geht es los'}</div></div>`;
+      return;
+    }
+    if (game.kind === 'multi') {
+      const ms = replayMulti(game);
+      box.innerHTML = `<div class="ov-card"><div class="ov-head"><span class="ov-ctx">${esc(ctx)}</span><span>${esc(multiLabel(game.cfg))}</span></div>
+        ${[0, 1].map(i => `<div class="ov-row ${ms.winner == null && ms.current === i ? 'on' : ''} ${ms.winner === i ? 'won' : ''}"><div class="ov-arrow"></div><div class="ov-name"><b>${esc(pname(i ? m.p2 : m.p1))}</b>${game.cfg.type !== 'x01' ? `<small>${CRICKET_NUMS.map(x => `${x === 25 ? 'B' : x}${'·/✕Ⓧ'[Math.min(3, ms.marks[i][x])]}`).join(' ')}</small>` : ''}</div><div class="ov-num ov-legs">${ms.legsWon[i]}</div><div class="ov-score">${ms.winner === i ? '🏆' : game.cfg.type === 'x01' ? ms.rest[i] : ms.points[i]}</div></div>`).join('')}</div>`;
       return;
     }
     const st = replay(game);

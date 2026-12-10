@@ -4,7 +4,7 @@ import { $, $$, esc, fail } from './ui.js';
 import { registerSW, startNotifications, onNotifyChange, unreadCount } from './notify.js';
 import { sweepNoShows } from './fairplay.js';
 import { loadMyBan, banBanner } from './sanctions.js';
-import { db } from './store.js';
+import { db, refreshPlayers } from './store.js';
 
 // Ansichten werden erst geladen, wenn man sie öffnet (schnellerer Start)
 const lazy = (file, fn) => async (...a) => (await import(`./views/${file}.js`))[fn](...a);
@@ -57,6 +57,8 @@ async function route() {
     if (m) {
       $$('#mainnav a').forEach(a => a.classList.toggle('active', a.dataset.nav === nav));
       main.innerHTML = '<p class="muted">Lade …</p>';
+      // Jede Seite zeigt frische Daten: Zwischenspeicher leeren, Spielerliste neu holen
+      try { db.invalidateAll?.(); await refreshPlayers(); } catch { }
       try { cleanup = await fn(main, ...m.slice(1)); } catch (e) { fail(e); main.innerHTML = `<div class="card"><h2>Fehler</h2><p>${esc(e.message)}</p></div>`; }
       window.scrollTo(0, 0);
       return;
@@ -97,6 +99,11 @@ async function start() {
   onNotifyChange(updateBell);
   auth.onChange(() => { renderUserbox(); updateBell(); startNotifications(); banners(); route(); });
   window.addEventListener('hashchange', route);
+// Klick auf einen Link zur Seite, auf der man schon ist: trotzdem neu laden
+document.addEventListener('click', e => {
+  const a = e.target.closest?.('a[href^="#"]');
+  if (a && !e.defaultPrevented && !e.ctrlKey && !e.metaKey && a.getAttribute('href') === location.hash) { e.preventDefault(); route(); }
+});
   route();
 }
 start();

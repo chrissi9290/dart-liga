@@ -6,8 +6,11 @@
 import { getBoardSettings } from './autodarts.js';
 import { isOnline, getSupabase } from './store.js';
 
+// Vor-Ort-Turnier: Kameras des jeweiligen Boards statt der Board-Einstellung dieses Geräts
+let camOverride = null;
+export const setCamHost = (host, port) => { camOverride = host ? { host, port: port || 3180 } : null; };
 export function camUrls(i) {
-  const s = getBoardSettings();
+  const s = camOverride || getBoardSettings();
   const base = `http://${s.host}:${s.port}`;
   return [`${base}/api/streams/cams/${i}`, `${base}/api/streams/live?cam=${i}`];
 }

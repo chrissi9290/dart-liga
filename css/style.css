@@ -7,8 +7,8 @@
   --white:#f4f6fb; --muted:#93a0c4;
   --red:#d6001c; --red2:#a80016; --green:#0e8a4b; --green2:#13a85c; --gold:#f2c230; --blue:#3d7bd9;
   --radius:6px; --skew:-10deg;
-  --font:'Barlow',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
-  --cond:'Barlow Condensed','Arial Narrow',system-ui,sans-serif;
+  --font:'Barlow','Segoe UI',system-ui,-apple-system,Roboto,sans-serif;
+  --cond:'Barlow Condensed','Bahnschrift SemiCondensed','Bahnschrift','Arial Narrow',system-ui,sans-serif;
   --mono:'Barlow Condensed',ui-monospace,monospace;
   /* Aliase für ältere Inline-Stile */
   --text:var(--white); --bg:var(--stage); --bg2:var(--stage); --card:var(--panel); --card2:var(--panel2);

@@ -1,5 +1,5 @@
 // Start, Router und Kopfzeile
-import { initStore, auth, isOnline } from './store.js';
+import { initStore, auth, isOnline, isLan, onLanStatus, lanState } from './store.js';
 import { $, $$, esc, fail } from './ui.js';
 import { registerSW, startNotifications, onNotifyChange, unreadCount } from './notify.js';
 import { sweepNoShows } from './fairplay.js';
@@ -46,6 +46,13 @@ const routes = [
   [/^\/training\/duell\/([\w-]+)$/, lazy('training', 'renderDuel'), 'training'],
 ];
 
+// Offline-Turnier: eigene Startseite, PIN statt Konto, Spielerliste
+if (isLan) routes.unshift(
+  [/^\/?$/, lazy('offline', 'renderHome'), 'home'],
+  [/^\/login$/, lazy('offline', 'renderLogin'), ''],
+  [/^\/spieler$/, lazy('offline', 'renderPlayers'), 'spieler'],
+);
+
 let cleanup = null;
 async function route() {
   const path = (location.hash.replace(/^#/, '') || '/').split('?')[0];
@@ -76,6 +83,10 @@ async function updateBell() {
 
 function renderUserbox() {
   const box = $('#userbox');
+  if (isLan) {
+    box.innerHTML = auth.isAdmin ? '<a href="#/board" class="ub-icon" title="Board-Check">🎯</a> <span class="badge gold">Turnierleitung</span>' : '<a class="btn small primary" href="#/login">PIN eingeben</a>';
+    return;
+  }
   $('#navadmin').classList.toggle('hidden', !auth.isAdmin);
   if (auth.user) {
     box.innerHTML = `<button class="ub-icon ub-bug" id="bugbtn" title="Fehler melden" aria-label="Fehler melden">⚑<span class="ub-bugtxt"> Fehler?</span></button><a href="#/board" class="ub-icon" title="Board-Check">🎯</a><a href="#/nachrichten" class="bell" title="Benachrichtigungen">🔔<span id="bellc" class="bellc hidden"></span></a><a href="#/einstellungen" title="Einstellungen">👤 <span class="ub-name">${esc(auth.user.name)}</span></a>${auth.isAdmin ? ' <span class="badge gold ub-admin">Admin</span>' : ''}`;
@@ -89,10 +100,28 @@ import { CONFIG } from './config.js';
 async function start() {
   document.title = CONFIG.siteName; const bn = document.getElementById('brandname'); if (bn) bn.textContent = CONFIG.siteName;
   $('#navtoggle').onclick = () => $('#mainnav').classList.toggle('open');
-  const demoBanner = isOnline ? '' : `<div class="banner">Demo-Modus: Daten werden nur in diesem Browser gespeichert. Für echte Online-Ligen Supabase einrichten (siehe README).</div>`;
+  if (isLan) {
+    document.body.classList.add('lan');
+    $('#mainnav').innerHTML = `<a href="#/" data-nav="home">Zentrale</a><a href="#/turniere" data-nav="turniere">Turniere</a><a href="#/spieler" data-nav="spieler">Spieler</a>
+      <a href="#/ticker" data-nav="ticker">Live</a><a href="#/board" data-nav="board">Board-Check</a><a href="#/admin" id="navadmin" class="hidden"></a>`;
+  }
+  const demoBanner = isOnline || isLan ? '' : `<div class="banner">Demo-Modus: Daten werden nur in diesem Browser gespeichert. Für echte Online-Ligen Supabase einrichten (siehe README).</div>`;
   const banners = async () => { await loadMyBan().catch(() => {}); $('#modebanner').innerHTML = demoBanner + banBanner(); };
   $('#modebanner').innerHTML = demoBanner;
   try { await initStore(); } catch (e) { fail(e); }
+  if (isLan) {
+    const lanBanner = ok => { $('#modebanner').innerHTML = ok ? '' : '<div class="banner" style="background:#7a1020;color:#fff">Keine Verbindung zum Turnier-PC – es wird automatisch neu verbunden. Läuft das schwarze Server-Fenster noch?</div>'; };
+    onLanStatus(lanBanner); setTimeout(() => lanBanner(lanState.connected), 4000);
+    renderUserbox();
+    auth.onChange(() => { renderUserbox(); route(); });
+    window.addEventListener('hashchange', route);
+    document.addEventListener('click', e => {
+      const a = e.target.closest?.('a[href^="#"]');
+      if (a && !e.defaultPrevented && !e.ctrlKey && !e.metaKey && a.getAttribute('href') === location.hash) { e.preventDefault(); route(); }
+    });
+    route();
+    return;
+  }
   renderUserbox(); updateBell(); startNotifications(); banners();
   db.subscribe('sanctions', () => banners());
   setTimeout(() => sweepNoShows().catch(() => {}), 3000);

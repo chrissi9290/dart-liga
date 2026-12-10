@@ -329,3 +329,7 @@ details > summary::-webkit-details-marker{display:none}
 .roundtab select { min-width: 0; }
 .bracket .b3 { font-size: .75rem; color: var(--gold); margin: 14px 0 4px; font-weight: 700; }
 .rules-sum summary { cursor: pointer; }
+
+/* Offline-Turnier */
+.bigurl { font-family: var(--cond); font-weight: 800; font-size: clamp(1.4rem, 3.4vw, 2.2rem); letter-spacing: .02em; padding: 8px 12px; margin: 6px 0; background: rgba(7,10,20,.6); border-left: 4px solid var(--red); user-select: all; word-break: break-all; }
+.bigpin { font-family: var(--cond); font-size: 1.8rem; letter-spacing: .15em; color: var(--gold); }

@@ -1,4 +1,4 @@
-import { db, auth, pname, players } from '../store.js';
+import { db, auth, pname, players, isLan } from '../store.js';
 import { esc, $, $$, toast, fail, openModal, confirmBox, choose, fmtDateLong, badge, matchCard, isoDate, autoRefresh } from '../ui.js';
 import { startTournament, startKOFromGroups, standings, groupsOf, roundName, fitsFormat, FORMAT_LABEL, myTeamsFor, rulesOf, koModeFor, standingsOpts, qualifiers, TIEBREAK_LABEL, KO_ROUND_KEYS } from '../competition.js';
 import { aggregate } from '../statsagg.js';
@@ -37,7 +37,7 @@ export function createDialog() {
     <div class="fields"><div><label>Datum</label><input type="date" name="date" value="${isoDate(sat)}" required></div>
       <div><label>Beginn</label><input type="time" name="start_time" value="14:00"></div>
       <div><label>Max. Teilnehmer (leer = offen)</label><input type="number" name="max" min="2" max="128"></div></div>
-    <div class="fields" style="margin-top:12px"><div><label>Teilnehmer</label><select name="format"><option value="single">Einzel</option><option value="double">Doppel (2er-Teams)</option></select></div></div>
+    ${isLan ? '<input type="hidden" name="format" value="single">' : `<div class="fields" style="margin-top:12px"><div><label>Teilnehmer</label><select name="format"><option value="single">Einzel</option><option value="double">Doppel (2er-Teams)</option></select></div></div>`}
     ${rulesFields({ mode: 'groups_ko' })}
     <div class="field"><label>Beschreibung / Ort / Regeln</label><textarea name="desc" rows="2"></textarea></div>
     <details style="margin-bottom:12px"><summary>Startgeld & Preisgeld</summary>
@@ -47,7 +47,7 @@ export function createDialog() {
       <div class="fields" style="margin-top:10px">${['1. Platz', '2. Platz', '3. Platz', '4. Platz'].map((l, i) => `<div><label>${l}</label><input type="number" name="prize${i}" min="0" step="0.5" value="${[50, 30, 10, 10][i]}"></div>`).join('')}</div>
       <p class="muted"><small>Bei Prozent: Anteil vom Topf (Startgeld × bezahlte Teilnehmer). Was nicht ausgeschüttet wird, bleibt beim Veranstalter. Platz 3 und 4: aus dem Spiel um Platz 3, sonst die beiden Halbfinal-Verlierer.</small></p>
     </details>
-    <label class="row" style="color:var(--text)"><input type="checkbox" name="join" checked> Ich spiele selbst mit</label>
+    ${isLan ? '' : '<label class="row" style="color:var(--text)"><input type="checkbox" name="join" checked> Ich spiele selbst mit</label>'}
     <div class="row" style="margin-top:14px"><button class="btn primary">Turnier anlegen</button><button type="button" class="btn ghost" data-close>Abbrechen</button></div></form>`,
   (box, close) => {
     bindRules(box);
@@ -60,7 +60,7 @@ export function createDialog() {
           entry_fee: +f.fee.value || 0, paypal: f.paypal.value.trim().replace(/^.*paypal\.me\//i, '') || null, prize_mode: f.prize_mode.value,
           prizes: [0, 1, 2, 3].map(i => +f[`prize${i}`].value || 0) });
         if (+f.fee.value > 0 && !f.paypal.value.trim()) { toast('Bitte deinen PayPal.me-Namen eintragen', true); return; }
-        if (f.join.checked) await db.insert('tournament_members', { tournament_id: t.id, player_id: auth.user.id, paid: +f.fee.value > 0 });
+        if (f.join?.checked) await db.insert('tournament_members', { tournament_id: t.id, player_id: auth.user.id, paid: +f.fee.value > 0 });
         close(); location.hash = `#/turnier/${t.id}`;
       } catch (e) { fail(e); }
     };
@@ -73,7 +73,7 @@ export async function renderDetail(main, id) {
     if (!t) { main.innerHTML = '<div class="card">Turnier nicht gefunden.</div>'; return; }
     const [members, matches] = await Promise.all([db.list('tournament_members', { tournament_id: id }), db.list('matches', { tournament_id: id })]);
     const ids = members.map(m => m.player_id);
-    const me = auth.user?.id, isOwner = auth.isAdmin, teamFmt = (t.format || 'single') !== 'single';
+    const me = isLan ? null : auth.user?.id, isOwner = auth.isAdmin, teamFmt = (t.format || 'single') !== 'single';
     const myEntries = me ? ids.filter(x => x === me || (teamFmt && players.get(x)?.members?.includes(me))) : [];
     const joined = myEntries.length > 0;
     const teamsFree = teamFmt && me ? myTeamsFor(me, t.format).filter(x => !ids.includes(x.id)) : [];
@@ -88,7 +88,7 @@ export async function renderDetail(main, id) {
     main.innerHTML = `<div class="pagehead"><div><h1>${esc(t.name)}</h1>
       <div class="muted">${fmtDateLong(t.date)}${t.start_time ? `, ab ${esc(t.start_time)} Uhr` : ''} · ${teamFmt ? `<b style="color:var(--gold)">${FORMAT_LABEL[t.format]}</b> · ` : ''}${MODE[t.mode]} · ${esc(modeText(t.mode === 'ko' ? rulesOf(t).ko.mode : G.mode))}</div></div>
       <div class="row">${badge(t.status)}
-        ${t.status === 'signup' && !me ? '<a class="btn primary" href="#/login">Zum Anmelden einloggen</a>' : ''}
+        ${t.status === 'signup' && !me && !isLan ? '<a class="btn primary" href="#/login">Zum Anmelden einloggen</a>' : ''}
         ${t.status === 'signup' && me ? (joined ? `<button class="btn" id="leave">${teamFmt ? `${esc(pname(myEntries[0]))} abmelden` : 'Abmelden'}</button>` : full ? '<span class="badge red">voll</span>'
           : teamFmt ? (teamsFree.length ? '<button class="btn primary" id="join">Team anmelden</button>' : '<a class="btn primary" href="#/teams">Doppel gründen</a>') : '<button class="btn primary" id="join">Anmelden</button>') : ''}
         ${isOwner && t.status === 'signup' ? '<button class="btn primary" id="startt">Turnier starten</button>' : ''}
@@ -131,6 +131,16 @@ export async function renderDetail(main, id) {
       location.hash = '#/turniere';
     });
     $$('[data-rm]').forEach(b => b.onclick = () => db.remove('tournament_members', { tournament_id: id, player_id: b.dataset.rm }).catch(fail));
+    const fb = $('#fbulk'); if (fb) fb.onsubmit = async e => {
+      e.preventDefault();
+      try {
+        const { addPlayers } = await import('./offline.js');
+        const list = (await addPlayers(e.target.bulk.value)).filter(p => !ids.includes(p.id) && fitsFormat(p, t.format));
+        const room = t.max_players ? Math.max(0, t.max_players - ids.length) : list.length;
+        if (list.length) await db.insert('tournament_members', list.slice(0, room).map(p => ({ tournament_id: id, player_id: p.id })));
+        toast(list.length > room ? `${room} eingetragen – Turnier ist voll` : `${list.length} Spieler eingetragen`);
+      } catch (err) { fail(err); }
+    };
     const sel = $('#addp'); if (sel) sel.onchange = () => sel.value && db.insert('tournament_members', { tournament_id: id, player_id: sel.value }).catch(fail);
     $$('[data-m]').forEach(el => el.onclick = () => { location.hash = `#/spiel/${el.dataset.m}`; });
     $$('[data-paid]').forEach(b => b.onclick = () => { const mem = members.find(x => x.player_id === b.dataset.paid); db.update('tournament_members', mem.id, { paid: !mem.paid }).catch(fail); });
@@ -182,6 +192,7 @@ function signupHtml(t, ids, isOwner, feeMembers = null) {
     ${ids.length ? `<div class="row">${ids.map(pid => `<span class="badge ${paidOf(pid) === true ? 'green' : ''}">${esc(pname(pid))}${feeMembers ? (paidOf(pid) ? ' ✔' : ' · offen') : ''}
       ${isOwner && feeMembers ? ` <a href="javascript:void 0" data-paid="${pid}" title="bezahlt umschalten">€</a>` : ''}${isOwner ? ` <a href="javascript:void 0" data-rm="${pid}" title="entfernen">✕</a>` : ''}</span>`).join('')}</div>` : '<div class="empty">Noch keine Anmeldungen.</div>'}
     ${isOwner && feeMembers ? '<p class="muted"><small>Tippe auf € bei einem Spieler, um die Zahlung zu bestätigen. Beim Start werden nur bezahlte Spieler ausgelost.</small></p>' : ''}
+    ${isOwner && isLan ? `<form id="fbulk" style="margin-top:12px"><div class="field"><label for="bulk">Spieler eintragen – ein Name pro Zeile (neue werden angelegt, bekannte übernommen)</label><textarea id="bulk" name="bulk" rows="4"></textarea></div><button class="btn primary small">Eintragen</button></form>` : ''}
     ${isOwner ? `<div class="row" style="margin-top:12px"><select id="addp" style="max-width:260px"><option value="">Spieler hinzufügen …</option>${[...players.values()].filter(p => !ids.includes(p.id) && fitsFormat(p, t.format)).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>` : ''}</div>`;
 }
 

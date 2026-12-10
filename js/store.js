@@ -1,7 +1,8 @@
 // Datenschicht: Supabase (online) oder localStorage (Demo-Modus) mit gleicher Schnittstelle.
 import { CONFIG } from './config.js';
 
-export const isOnline = !!(CONFIG.supabaseUrl && CONFIG.supabaseAnonKey);
+export const isLan = !!CONFIG.offline;          // Offline-Turnier: Daten liegen auf dem Turnier-PC im WLAN
+export const isOnline = !isLan && !!(CONFIG.supabaseUrl && CONFIG.supabaseAnonKey);
 let sb = null;
 export const getSupabase = () => sb;
 
@@ -160,6 +161,94 @@ const remote = {
   invalidateAll() { cache.clear(); },
 };
 
+/* ---------------- Offline-Turnier: Turnier-PC im WLAN ---------------- */
+// Alle Tabellen liegen im Speicher und werden per Server-Sent Events aktuell gehalten.
+const LANPIN = 'dartpulse:pin';
+const lanCache = new Map();          // table -> Map(id -> row)
+const lanListeners = new Map();      // table -> Set(cb)
+const lanStatusListeners = new Set();
+let lanReady = null, lanSource = null, lanConnected = false, lanSeenHello = false;
+export const lanState = { connected: false };
+export const onLanStatus = cb => { lanStatusListeners.add(cb); return () => lanStatusListeners.delete(cb); };
+const setLanStatus = ok => { if (lanState.connected === ok) return; lanState.connected = ok; lanStatusListeners.forEach(cb => { try { cb(ok); } catch { } }); };
+
+async function lanFetch(url, opts = {}) {
+  let r;
+  try {
+    r = await fetch(url, { ...opts, cache: 'no-store', headers: { 'Content-Type': 'application/json', 'X-Pin': localStorage.getItem(LANPIN) || '', ...(opts.headers || {}) } });
+  } catch { setLanStatus(false); throw new Error('Keine Verbindung zum Turnier-PC – läuft der Server, und ist dieses Gerät im selben WLAN?'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || `Fehler ${r.status}`);
+  return j;
+}
+const lanTable = t => { if (!lanCache.has(t)) lanCache.set(t, new Map()); return lanCache.get(t); };
+function lanLoad(force = false) {
+  if (force) lanReady = null;
+  return lanReady ||= lanFetch('/api/data').then(d => {
+    lanCache.clear();
+    for (const [t, rows] of Object.entries(d.tables || {})) lanCache.set(t, new Map(rows.map(r => [r.id, r])));
+  }).catch(e => { lanReady = null; throw e; });
+}
+function lanEmit(table, p) { (lanListeners.get(table) || new Set()).forEach(cb => { try { cb(p); } catch (e) { console.error(e); } }); }
+function lanApply(ev) {
+  const c = lanTable(ev.table);
+  if (ev.eventType === 'DELETE') c.delete(ev.old?.id);
+  else if (ev.new?.id) c.set(ev.new.id, ev.new);
+  const p = { eventType: ev.eventType, new: ev.new, old: ev.old };
+  if (ev.table === 'matches' && ev.eventType === 'UPDATE') p.liveOnly = (ev.keys || []).length > 0 && ev.keys.every(k => k === 'live_state' || k === 'updated_at');
+  lanEmit(ev.table, p);
+}
+function lanConnect() {
+  if (lanSource) return;
+  lanSource = new EventSource('/api/events');
+  lanSource.onmessage = async e => {
+    let ev; try { ev = JSON.parse(e.data); } catch { return; }
+    if (ev.reload) { location.reload(); return; }
+    if (ev.hello) {
+      setLanStatus(true);
+      // nach einer Unterbrechung: alles neu holen, Ansichten neu zeichnen
+      if (lanSeenHello) { await lanLoad(true).catch(() => {}); [...lanListeners.keys()].forEach(t => lanEmit(t, { eventType: 'REFRESH' })); }
+      lanSeenHello = true; return;
+    }
+    lanApply(ev);
+  };
+  lanSource.onerror = () => setLanStatus(false);
+}
+const lan = {
+  async list(table, m = {}) { await lanLoad(); return filterRows([...lanTable(table).values()], m); },
+  async fresh(table) { return lanFetch(`/api/t/${table}`); },
+  invalidateAll() { },
+  async get(table, id) { await lanLoad(); return lanTable(table).get(id) || null; },
+  async insert(table, data) {
+    const rows = await lanFetch(`/api/t/${table}`, { method: 'POST', body: JSON.stringify({ rows: Array.isArray(data) ? data : [data] }) });
+    rows.forEach(r => lanTable(table).set(r.id, r));
+    return Array.isArray(data) ? rows : rows[0];
+  },
+  async update(table, id, patch) {
+    const row = await lanFetch(`/api/t/${table}/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) });
+    lanTable(table).set(row.id, row); return row;
+  },
+  async remove(table, m) {
+    const crit = typeof m === 'string' ? { id: m } : m;
+    const gone = await lanFetch(`/api/t/${table}/delete`, { method: 'POST', body: JSON.stringify({ match: crit }) });
+    gone.forEach(r => lanTable(table).delete(r.id));
+  },
+  subscribe(table, cb) {
+    if (!lanListeners.has(table)) lanListeners.set(table, new Set());
+    lanListeners.get(table).add(cb);
+    return () => lanListeners.get(table).delete(cb);
+  },
+};
+export const lanApi = {
+  info: () => lanFetch('/api/info'),
+  async login(pin) { await lanFetch('/api/login', { method: 'POST', body: JSON.stringify({ pin }) }); localStorage.setItem(LANPIN, String(pin)); auth._set(LAN_ADMIN()); },
+  logout() { localStorage.removeItem(LANPIN); auth._set(null); },
+  pin: () => lanFetch('/api/pin').then(r => r.pin),
+  reset: keepPlayers => lanFetch('/api/reset', { method: 'POST', body: JSON.stringify({ keepPlayers }) }),
+  import: data => lanFetch('/api/import', { method: 'POST', body: JSON.stringify(data) }),
+};
+const LAN_ADMIN = () => ({ id: 'leitung', name: 'Turnierleitung', isAdmin: true });
+
 export let db = local;
 
 /* ---------------- Auth ---------------- */
@@ -178,6 +267,7 @@ export const auth = {
     return data;
   },
   async signOut() {
+    if (isLan) return lanApi.logout();
     if (isOnline) await sb.auth.signOut(); else { localStorage.removeItem(LS + 'me'); this._set(null); }
   },
   // Demo-Modus: als vorhandener oder neuer Spieler "einloggen"
@@ -211,7 +301,13 @@ async function loadOnlineProfile(session) {
 }
 
 export async function initStore() {
-  if (isOnline) {
+  if (isLan) {
+    db = lan;
+    await lanLoad();
+    lanConnect();
+    const info = await lanFetch('/api/info').catch(() => ({}));
+    auth.user = info.write ? LAN_ADMIN() : null;
+  } else if (isOnline) {
     const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
     sb = createClient(CONFIG.supabaseUrl, CONFIG.supabaseAnonKey);
     db = remote;
@@ -247,6 +343,6 @@ export function resetLocalData() {
 // Server-Funktionen (Supabase RPC); im Demo-Modus nachgebildet
 export async function rpc(name, args) {
   if (isOnline) { const { data, error } = await sb.rpc(name, args); if (error) throw new Error(error.message); return data; }
-  if (name === 'admin_delete_player') { await local.remove('profiles', args.pid); return null; }
+  if (name === 'admin_delete_player') { await db.remove('profiles', args.pid); return null; }
   throw new Error('Unbekannte Funktion ' + name);
 }

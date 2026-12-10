@@ -1,0 +1,72 @@
+DartPulse Turnier – Offline-Turniere mit Autodarts
+===================================================
+
+Alles läuft auf deinem Turnier-PC. Ein Internetanschluss ist nicht nötig,
+nur ein Router bzw. WLAN, in dem PC, Tablets und Autodarts-Boards sind.
+
+
+EINMALIG VORBEREITEN (zu Hause, mit Internet)
+---------------------------------------------
+1. Node.js installieren: https://nodejs.org  ->  Version "LTS" herunterladen,
+   Installer mit "Weiter" durchklicken.
+2. Diesen Ordner irgendwohin kopieren, z. B. nach C:\DartPulse-Turnier.
+3. "DartPulse Turnier starten.bat" doppelt anklicken.
+   - Ein schwarzes Fenster öffnet sich, danach der Browser mit der Turnier-Zentrale.
+   - Fragt Windows nach der Firewall: "Zugriff zulassen" für PRIVATE Netzwerke.
+4. Unbedingt einmal ohne Internet testen: Internetkabel am Router ziehen
+   und prüfen, ob die Autodarts-Boards weiter Würfe erkennen.
+
+
+AM TURNIERTAG
+-------------
+1. Router einschalten (ohne Internet ist okay). PC, Tablets und Autodarts-Boards
+   ins selbe WLAN bzw. ans selbe Netzwerk.
+2. Am PC "DartPulse Turnier starten.bat" doppelt anklicken.
+   Das schwarze Fenster während des ganzen Turniers offen lassen.
+3. In der Turnier-Zentrale steht die Adresse für die Tablets, z. B.
+   http://192.168.178.20:8080  und die PIN der Turnierleitung.
+4. Spieler: "Spieler" -> Namen eintragen (ein Name pro Zeile).
+   Die Liste bleibt für spätere Turniere erhalten.
+5. Turnier anlegen: "Turniere" -> "+ Neues Turnier". Gruppenphase und KO-Phase
+   lassen sich komplett einstellen (Spielmodus, Wertung, Setzung, Legs je Runde ...).
+   Spieler eintragen: auf der Turnierseite Namen einfügen.
+6. Leitstand öffnen ("📺 Leitstand"): Anzahl Boards (bis 8) und die IP-Adresse
+   jedes Autodarts-Boards eintragen (steht im Autodarts Board Manager), Port 3180.
+7. An jedem Board ein Tablet/Laptop:
+   - Browser öffnen, Adresse aus Schritt 3 eingeben.
+   - "Mit PIN anmelden", PIN eingeben.
+   - Beim Turnier auf das passende Board tippen (z. B. "Board 3").
+   - Optional "Vollbild".
+   Ab jetzt zeigt das Tablet immer das Spiel, das auf diesem Board dran ist.
+8. Turnier starten (Turnierseite). Im Leitstand "Freie Boards belegen" –
+   die nächsten Spiele erscheinen automatisch auf den Tablets.
+   Spieler tippen "Spiel starten", wählen, wer beginnt, und werfen.
+   Autodarts zählt, Korrekturen gehen über "Korrigieren".
+9. Nach der Gruppenphase auf der Turnierseite "KO-Runde starten".
+10. Fernseher/Beamer: "Live-Ticker (Fernseher)" öffnen.
+
+
+TIPPS
+-----
+- Tablets: Bildschirm-Sperre/Ruhezustand ausschalten, sonst wird das Bild dunkel.
+- Android-Tablets und Handys melden "WLAN ohne Internet": trotzdem verbunden bleiben
+  und mobile Daten ausschalten, sonst wechseln sie ins Mobilfunknetz.
+- Am besten Chrome oder Edge verwenden.
+- Tablets erreichen den PC nicht?
+  * Netzwerk in Windows auf "Privat" stellen (Einstellungen -> Netzwerk -> Eigenschaften).
+  * "Firewall freigeben (als Administrator).bat" mit Rechtsklick
+    "Als Administrator ausführen" starten.
+  * Gibt es eine Gäste-WLAN-Funktion, nicht das Gäste-WLAN nutzen
+    (dort können sich Geräte oft gegenseitig nicht sehen).
+- Fällt der PC kurz aus oder wird das Fenster geschlossen: einfach wieder starten.
+  Alles ist gespeichert, die Tablets verbinden sich von selbst neu.
+
+
+DATEN
+-----
+- Alles liegt im Ordner "daten" neben dieser Anleitung.
+- Alle 10 Minuten und beim Beenden wird automatisch eine Sicherung angelegt
+  (Ordner daten\sicherungen, die letzten 40 bleiben).
+- In der Turnier-Zentrale: "Sicherung herunterladen" / "Sicherung einspielen".
+- Die PIN der Turnierleitung steht im schwarzen Fenster und in der Zentrale am PC.
+  Am PC selbst braucht man keine PIN.

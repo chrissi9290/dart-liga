@@ -58,6 +58,9 @@ Webseite für Online-Dart mit **Autodarts**: Ligen über 3 Monate, Tagesturniere
 - **Trainingsdaten für eine eigene KI**: Optional (Board-Check → Eigene Kameras) speichert die Seite zu jedem erkannten Dart die Kamerabilder vorher/nachher, die Kalibrierung und das endgültige Ergebnis nach deinen Korrekturen – nur lokal im Browser, höchstens 5000 Darts. Export als ZIP mit `labels.json` und `labels.csv`. Ein späteres Modell lässt sich über `registerModel()` in `js/traindata.js` einhängen.
 - **Demo-Modus**: Ohne Supabase läuft alles im Browser (localStorage) – gut zum Ausprobieren.
 
+## Offline-Turniere (ohne Internet)
+Im Ordner [`offline/`](offline/) liegt ein kleiner Server für den Turnier-PC (Windows, braucht nur Node.js). Er liefert die Seite an alle Tablets im WLAN, speichert alles in `daten/` (mit automatischen Sicherungen) und verteilt Änderungen sofort. Turnierleitung per PIN, bis zu 8 Boards mit Autodarts, Board-Bildschirm je Tablet, Live-Ticker für den Fernseher. Das fertige Paket baut `sh offline/paket-bauen.sh`; die Bedienung steht in [`offline/ANLEITUNG.txt`](offline/ANLEITUNG.txt).
+
 ## Einrichtung
 
 ### 1. GitHub Pages einschalten

@@ -28,6 +28,7 @@ function matches(row, m) { return Object.entries(m).every(([k, v]) => row[k] ===
 const local = {
   async list(table, m = {}) { return lsRead(table).filter(r => matches(r, m)); },
   async fresh(table) { return lsRead(table); },
+  invalidateAll() { },
   async get(table, id) { return lsRead(table).find(r => r.id === id) || null; },
   async insert(table, data) {
     const rows = lsRead(table);
@@ -155,6 +156,8 @@ const remote = {
   },
   // für Datensicherung und Admin: an der Zwischenablage vorbei frisch laden
   async fresh(table) { return fetchAll(table); },
+  // Beim Seitenwechsel: alles neu laden (die Echtzeit-Verbindungen bleiben bestehen)
+  invalidateAll() { cache.clear(); },
 };
 
 export let db = local;

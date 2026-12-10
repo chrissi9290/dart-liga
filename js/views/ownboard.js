@@ -6,6 +6,7 @@ import { camModel } from '../vision.js';
 import { CAL_TARGETS } from '../topview.js';
 import { boardSvg } from '../boardsvg.js';
 import { dartLabel } from '../x01.js';
+import { autoCalibrate, rotateCalibration } from '../autocal.js';
 
 const RINGS = [6.35, 16, 99, 107, 162, 170];
 
@@ -31,7 +32,9 @@ export async function render(main) {
       <h3 class="mb0">Kamera ${i + 1} ${slot(i).pts?.length === 4 ? '<span class="badge green">kalibriert</span>' : ''}</h3>
       <select data-dev="${i}" aria-label="Kamera ${i + 1} auswählen"><option value="">– keine –</option>${devices.map(d => `<option value="${esc(d.deviceId)}" ${d.deviceId === slot(i).deviceId ? 'selected' : ''}>${esc(d.label || `Kamera ${d.deviceId.slice(0, 6)}`)}</option>`).join('')}</select>
       <div class="ocv" data-view="${i}">${slot(i).deviceId ? `<div class="cam-missing">${scorer ? 'Kamera läuft im Live-Test' : 'Vorschau startet …'}</div>` : '<div class="cam-missing">Kamera auswählen</div>'}</div>
-      ${slot(i).deviceId ? `<div class="row"><button class="btn small" data-cal="${i}">${slot(i).pts?.length === 4 ? 'Neu kalibrieren' : 'Kalibrieren'}</button>${slot(i).pts ? `<button class="btn small ghost" data-uncal="${i}">Kalibrierung löschen</button>` : ''}</div>` : ''}
+      ${slot(i).deviceId ? `<div class="row"><button class="btn small primary" data-auto="${i}">Automatisch kalibrieren</button><button class="btn small" data-cal="${i}">Von Hand</button>
+        ${slot(i).pts?.length === 4 ? `<button class="btn small ghost" data-rot="${i}" data-dir="-1" aria-label="Zahlen eine Position gegen den Uhrzeigersinn drehen">⟲</button><button class="btn small ghost" data-rot="${i}" data-dir="1" aria-label="Zahlen eine Position im Uhrzeigersinn drehen">⟳</button><button class="btn small ghost" data-uncal="${i}">Löschen</button>` : ''}</div>
+        ${slot(i).auto ? `<p class="muted"><small>Automatisch erkannt (${slot(i).auto.points} Punkte, Genauigkeit ca. ${slot(i).auto.error.toFixed(1)} mm). Liegen die grünen Linien neben den Drähten, mit ⟲ ⟳ drehen.</small></p>` : ''}` : ''}
       ${calib?.cam === i ? `<p class="calhint">Klicke im Bild genau auf die <b>Außenkante des Doppelrings ${esc(CAL_TARGETS[calib.pts.length].label)}</b> (${calib.pts.length + 1} von 4). <button class="btn small ghost" data-calcancel>Abbrechen</button></p>` : ''}
     </div>`).join('')}</div>
     <div class="grid c2">
@@ -85,7 +88,7 @@ export async function render(main) {
   const finishCal = () => {
     const cfg = getOwn(), cams = [...cfg.cams];
     try { camModel(calib.pts, 64, 36); } catch (e) { toast('Die Punkte passen nicht zusammen – bitte noch einmal', true); calib = null; draw(); return; }
-    cams[calib.cam] = { ...cams[calib.cam], pts: calib.pts };
+    cams[calib.cam] = { ...cams[calib.cam], pts: calib.pts, auto: null };
     saveOwn({ cams }); calib = null; toast('Kamera kalibriert – die grünen Linien sollten jetzt auf den Drähten liegen'); draw();
   };
 
@@ -97,6 +100,24 @@ export async function render(main) {
       saveOwn({ cams }); draw();
     });
     $$('[data-cal]', main).forEach(b => b.onclick = () => { calib = { cam: +b.dataset.cal, pts: [] }; draw(); });
+    $$('[data-auto]', main).forEach(b => b.onclick = async () => {
+      const i = +b.dataset.auto, pv = previews[i];
+      if (!pv) return toast('Kamera-Vorschau läuft noch nicht', true);
+      b.disabled = true; b.textContent = 'Suche Board …';
+      try {
+        const v = pv.video, w = 640, h = Math.round(640 * v.videoHeight / v.videoWidth) || 360;
+        const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+        const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(v, 0, 0, w, h);
+        const res = autoCalibrate(g.getImageData(0, 0, w, h).data, w, h);
+        if (res.error > 6) throw new Error(`Das Board wurde nur ungenau gefunden (${res.error.toFixed(1)} mm). Licht verbessern oder von Hand kalibrieren.`);
+        const cams = [...getOwn().cams]; cams[i] = { ...cams[i], pts: res.pts, auto: { points: res.points, error: res.error } };
+        saveOwn({ cams }); toast('Board gefunden und kalibriert'); draw();
+      } catch (e) { toast(e.message, true); b.disabled = false; b.textContent = 'Automatisch kalibrieren'; }
+    });
+    $$('[data-rot]', main).forEach(b => b.onclick = () => {
+      const i = +b.dataset.rot, cams = [...getOwn().cams];
+      cams[i] = { ...cams[i], pts: rotateCalibration(cams[i].pts, +b.dataset.dir) }; saveOwn({ cams }); draw();
+    });
     $$('[data-uncal]', main).forEach(b => b.onclick = () => { const cams = [...getOwn().cams]; delete cams[+b.dataset.uncal].pts; saveOwn({ cams }); draw(); });
     const cc = $('[data-calcancel]'); if (cc) cc.onclick = e => { e.stopPropagation(); calib = null; draw(); };
     const uo = $('#useown'); if (uo) uo.onclick = () => { saveBoardSettings({ ...getBoardSettings(), mode: 'own' }); toast('Eigene Kameras sind jetzt dein Zählsystem'); draw(); };

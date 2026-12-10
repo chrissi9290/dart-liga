@@ -15,7 +15,7 @@ export const CONFIG = {
   // KI-Bildprüfung mit Claude einschalten (braucht die Edge Function "referee" + ANTHROPIC_API_KEY, siehe README)
   aiReferee: false,
 
-  siteName: 'Oche Arena',   // Name der Seite (oben links und im Browser-Tab)
+  siteName: 'Steel Circuit',   // Name der Seite (oben links und im Browser-Tab)
   pointsWin: 2,             // Tabellenpunkte für einen Sieg
   pointsLoss: 0,
   defaultLeagueMonths: 3,   // Liga-Laufzeit

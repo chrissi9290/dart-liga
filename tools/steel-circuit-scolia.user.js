@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         Oche Arena – Scolia-Brücke (DEINCODE)
+// @name         Steel Circuit – Scolia-Brücke (DEINCODE)
 // @namespace    oche-arena
 // @version      1.0
-// @description  Schickt die von Scolia erkannten Darts an Oche Arena (nur lesen, Code DEINCODE)
+// @description  Schickt die von Scolia erkannten Darts an Steel Circuit (nur lesen, Code DEINCODE)
 // @match        https://*.scoliadarts.com/*
 // @match        https://scoliadarts.com/*
 // @run-at       document-start
@@ -30,7 +30,7 @@
     });
   }
 
-  // "s20" | "d16" | "t19" | "25" | "50" | "Bull" | "None" -> Segmentname für Oche Arena
+  // "s20" | "d16" | "t19" | "25" | "50" | "Bull" | "None" -> Segmentname für Steel Circuit
   function sectorName(v) {
     const s = String(v == null ? '' : v).trim().toUpperCase();
     if (!s || s === 'NONE' || s === 'NULL' || s.includes('MISS') || s.includes('OUT')) return 'Miss';
@@ -78,12 +78,12 @@
     if (id != null) { if (seenIds.has(String(id))) return; seenIds.add(String(id)); if (seenIds.size > 200) seenIds.clear(); }
     if (visit.length >= 3) visit.length = 0; // Sicherheitsnetz, falls ein Takeout verpasst wurde
     visit.push(t); hits++;
-    console.log('[Oche Arena] Scolia-Wurf erkannt:', t.segment.name);
+    console.log('[Steel Circuit] Scolia-Wurf erkannt:', t.segment.name);
     send('throw');
   }
   function takeout() {
     visit.length = 0;
-    console.log('[Oche Arena] Takeout beendet');
+    console.log('[Steel Circuit] Takeout beendet');
     send('Takeout finished');
   }
 
@@ -108,11 +108,11 @@
   ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'].forEach(k => { Patched[k] = W[k]; });
   unsafeWindow.WebSocket = Patched;
 
-  GM_registerMenuCommand('Mitschnitt kopieren (für Oche Arena)', () => {
-    GM_setClipboard('Oche Arena Scolia-Mitschnitt – erkannte Würfe: ' + hits + '\n' + recording.join('\n'));
+  GM_registerMenuCommand('Mitschnitt kopieren (für Steel Circuit)', () => {
+    GM_setClipboard('Steel Circuit Scolia-Mitschnitt – erkannte Würfe: ' + hits + '\n' + recording.join('\n'));
     alert('Mitschnitt kopiert (' + recording.length + ' Nachrichten, ' + hits + ' Würfe erkannt).');
   });
   setTimeout(() => send('hello'), 1500);
   setInterval(() => send('hello'), 30000);
-  console.log('[Oche Arena] Scolia-Brücke aktiv, Code DEINCODE');
+  console.log('[Steel Circuit] Scolia-Brücke aktiv, Code DEINCODE');
 })();

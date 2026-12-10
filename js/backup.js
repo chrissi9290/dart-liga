@@ -11,7 +11,7 @@ export async function createBackup(onProgress = () => {}) {
     onProgress(t);
     try { tables[t] = await db.fresh(t); } catch { tables[t] = []; } // Tabelle evtl. noch nicht angelegt
   }
-  return { app: 'oche-arena', version: 1, created_at: new Date().toISOString(), online: isOnline, tables };
+  return { app: 'steel-circuit', version: 1, created_at: new Date().toISOString(), online: isOnline, tables };
 }
 
 export function downloadJson(obj, name) {
@@ -22,14 +22,14 @@ export function downloadJson(obj, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
-export const backupName = () => `oche-arena-sicherung-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`;
+export const backupName = () => `steel-circuit-sicherung-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`;
 
 export function summarize(b) {
   return BACKUP_TABLES.filter(t => b.tables?.[t]?.length).map(t => `${t}: ${b.tables[t].length}`).join(', ');
 }
 
 export function validateBackup(b) {
-  if (!b || b.app !== 'oche-arena' || typeof b.tables !== 'object') throw new Error('Das ist keine Oche-Arena-Sicherung');
+  if (!b || !['steel-circuit', 'oche-arena'].includes(b.app) || typeof b.tables !== 'object') throw new Error('Das ist keine Steel-Circuit-Sicherung');
   return b;
 }
 

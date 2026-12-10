@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         Oche Arena – Autodarts-Brücke (Vorlage)
+// @name         Steel Circuit – Autodarts-Brücke (DEINCODE)
 // @namespace    oche-arena
 // @version      1.0
-// @description  Schickt die von Autodarts erkannten Darts an Oche Arena (nur lesen, Code DEINCODE)
+// @description  Schickt die von Autodarts erkannten Darts an Steel Circuit (nur lesen, Code DEINCODE)
 // @match        https://play.autodarts.io/*
 // @match        https://play.autodarts.com/*
 // @run-at       document-start
@@ -51,5 +51,5 @@
   Patched.prototype = W.prototype;
   ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'].forEach(k => { Patched[k] = W[k]; });
   unsafeWindow.WebSocket = Patched;
-  console.log('[Oche Arena] Autodarts-Brücke aktiv, Code DEINCODE');
+  console.log('[Steel Circuit] Autodarts-Brücke aktiv, Code DEINCODE');
 })();

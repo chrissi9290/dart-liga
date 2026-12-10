@@ -55,6 +55,7 @@ export class AutodartsBoard {
   get url() { const s = getBoardSettings(); return `ws://${this.host || s.host}:${this.port || s.port}/api/events`; }
 
   connect() {
+    if (!this.host && getBoardSettings().mode === 'own') return this.connectOwn();
     if (!this.host && ['cloud', 'scolia'].includes(getBoardSettings().mode)) return this.connectCloud();
     this.closedByUser = false;
     try { this.ws = new WebSocket(this.url); }
@@ -113,7 +114,17 @@ export class AutodartsBoard {
       .subscribe(st => { if (st === 'SUBSCRIBED' && !this.gotCloud) this.onStatus('connected', `Cloud-Brücke bereit (Code ${code}) – warte auf den ${src}-Tab`); });
   }
 
+  // Eigenes Zählsystem mit Webcams
+  async connectOwn() {
+    this.closedByUser = false;
+    const { OwnScorer } = await import('./ownscore.js');
+    if (this.closedByUser) return;
+    this.own = new OwnScorer({ onDart: d => this.onDart && this.onDart(d), onTakeout: () => this.onTakeout && this.onTakeout(), onStatus: (s, t) => this.onStatus(s, t) });
+    await this.own.start();
+  }
+
   disconnect() {
+    if (this.own) { this.own.stop(); this.own = null; }
     if (this.cloud) { import('./store.js').then(({ getSupabase }) => getSupabase()?.removeChannel(this.cloud)); this.cloud = null; this.gotCloud = false; }
     this.closedByUser = true; clearTimeout(this.t); if (this.ws) this.ws.close(); this.ws = null; this.onStatus('off', 'nicht verbunden'); }
 }

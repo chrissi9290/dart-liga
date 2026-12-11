@@ -7,8 +7,8 @@ nur ein Router bzw. WLAN, in dem PC, Tablets und Autodarts-Boards sind.
 
 EINMALIG VORBEREITEN (zu Hause, mit Internet)
 ---------------------------------------------
-1. Node.js installieren: https://nodejs.org  ->  Version "LTS" herunterladen,
-   Installer mit "Weiter" durchklicken.
+1. Node.js installieren: https://nodejs.org  ->  Version "LTS" herunterladen
+   (Version 22 oder neuer), Installer mit "Weiter" durchklicken.
 2. Diesen Ordner irgendwohin kopieren, z. B. nach C:\DartPulse-Turnier.
 3. "DartPulse Turnier starten.bat" doppelt anklicken.
    - Ein schwarzes Fenster öffnet sich, danach der Browser mit der Turnier-Zentrale.
@@ -32,15 +32,20 @@ AM TURNIERTAG
    Spieler eintragen: auf der Turnierseite Namen einfügen.
 6. Leitstand öffnen ("📺 Leitstand"): Anzahl Boards (bis 8) und die IP-Adresse
    jedes Autodarts-Boards eintragen (steht im Autodarts Board Manager), Port 3180.
+   Der Turnier-PC verbindet sich selbst mit allen Autodarts-Boards und schickt
+   die Würfe an die Tablets. Im Leitstand steht bei jedem Board "verbunden".
+   Die Tablets brauchen KEINE Verbindung zu Autodarts.
 7. An jedem Board ein Tablet/Laptop:
    - Browser öffnen, Adresse aus Schritt 3 eingeben.
    - "Mit PIN anmelden", PIN eingeben.
    - Beim Turnier auf das passende Board tippen (z. B. "Board 3").
    - Optional "Vollbild".
    Ab jetzt zeigt das Tablet immer das Spiel, das auf diesem Board dran ist.
-8. Turnier starten (Turnierseite). Im Leitstand "Freie Boards belegen" –
-   die nächsten Spiele erscheinen automatisch auf den Tablets.
-   Spieler tippen "Spiel starten", wählen, wer beginnt, und werfen.
+8. Turnier starten (Turnierseite). Freie Boards werden automatisch mit dem
+   nächsten Spiel belegt – auch jedes Mal, wenn ein Spiel fertig ist.
+   (Abschalten im Leitstand: "Freie Boards automatisch belegen".)
+   Am Board nur "Spiel starten" tippen. Dann wird ausgebullt: jeder wirft einen
+   Dart auf das Bull, wer näher an der Mitte ist (in mm), beginnt.
    Autodarts zählt, Korrekturen gehen über "Korrigieren".
 9. Nach der Gruppenphase auf der Turnierseite "KO-Runde starten".
 10. Fernseher/Beamer: "Live-Ticker (Fernseher)" öffnen.

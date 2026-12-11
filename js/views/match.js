@@ -1,4 +1,5 @@
 import { db, auth, pname, players } from '../store.js';
+import { canSee } from '../features.js';
 import { esc, $, $$, toast, fail, openModal, fmtDT, fmtDateLong, badge, toLocalInput, num, autoRefresh, confirmBox } from '../ui.js';
 import { recordResult, legsToWinFor, roundName, sideOfUser, stageLabel } from '../competition.js';
 import { modeText } from './leagues.js';
@@ -50,7 +51,7 @@ export async function render(main, id) {
         ${ready && m.status !== 'done' && canEdit && !isTeamMatch ? `<a class="btn primary" href="#/live/${id}">🎯 Spiel starten (Autodarts)</a>${m.pending_result ? '' : `<button class="btn" id="manual">${auth.isAdmin ? 'Ergebnis eintragen' : 'Ergebnis melden'}</button>`}` : ''}
         ${ready && m.status !== 'done' && m.status !== 'live' && isPlayer && m.kind !== 'friendly' ? '<button class="btn ghost danger" id="decline">Spiel abgeben</button>' : ''}
         ${m.status === 'live' && !canEdit ? `<a class="btn primary" href="#/live/${id}">Live zuschauen</a>` : ''}
-        ${ready && !isTeamMatch && m.status !== 'done' ? '<button class="btn ghost" id="ovl" title="Scoreboard als Einblendung für OBS, YouTube oder Twitch">🎥 Stream-Overlay</button>' : ''}
+        ${ready && !isTeamMatch && m.status !== 'done' && canSee('overlay') ? '<button class="btn ghost" id="ovl" title="Scoreboard als Einblendung für OBS, YouTube oder Twitch">🎥 Stream-Overlay</button>' : ''}
         ${m.status === 'done' && !m.bye && (auth.isAdmin || (m.kind === 'friendly' && isPlayer)) ? '<button class="btn ghost small" id="reset">Ergebnis zurücksetzen</button>' : ''}
       </div></div>
     ${isTeamMatch ? lineupHtml(m, rubbers, mySide) : ''}

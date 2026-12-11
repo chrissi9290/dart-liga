@@ -88,6 +88,92 @@ function broadcast(ev) {
 }
 setInterval(() => { for (const res of clients) { try { res.write(': ping\n\n'); } catch { clients.delete(res); } } }, 15000);
 
+/* ---------------- Autodarts: der PC verbindet sich mit allen Boards ---------------- */
+// Die Tablets verbinden sich nicht selbst mit Autodarts: Der Server hält je Board eine Verbindung
+// zum Board Manager und reicht Würfe und Status per Server-Sent Events weiter.
+const boardConns = new Map(); // "host:port" -> { ws, status, text, last, retry, timer, wanted }
+function wantedBoards() {
+  const out = new Map();
+  for (const t of store.tables.tournaments || []) {
+    if (t.status === 'done' || !Array.isArray(t.boards)) continue;
+    for (const b of t.boards) if (b && b.host) out.set(`${b.host}:${+b.port || 3180}`, { host: b.host, port: +b.port || 3180 });
+  }
+  return out;
+}
+function boardStatus(key, status, text) {
+  const c = boardConns.get(key); if (!c) return;
+  if (c.status === status && c.text === text) return;
+  c.status = status; c.text = text;
+  broadcast({ board: key, status, text });
+}
+function connectBoard(key, { host, port }) {
+  if (typeof WebSocket === 'undefined') { console.error('  ! Diese Node.js-Version kann keine WebSocket-Verbindungen. Bitte Node.js 22 oder neuer installieren.'); return; }
+  const c = boardConns.get(key) || { status: 'connecting', text: 'Verbinde …', last: null, retry: 0, wanted: true };
+  boardConns.set(key, c);
+  let ws;
+  try { ws = new WebSocket(`ws://${host}:${port}/api/events`); } catch (e) { boardStatus(key, 'error', `Autodarts ${host} nicht erreichbar`); return retryBoard(key, host, port); }
+  c.ws = ws;
+  boardStatus(key, 'connecting', `Verbinde mit Autodarts ${host} …`);
+  ws.onopen = () => { c.retry = 0; boardStatus(key, 'connected', 'Autodarts verbunden (über den Turnier-PC)'); console.log(`  Autodarts verbunden: ${key}`); };
+  ws.onmessage = ev => {
+    let msg; try { msg = JSON.parse(typeof ev.data === 'string' ? ev.data : Buffer.from(ev.data).toString('utf8')); } catch { return; }
+    const d = msg && typeof msg.data === 'object' && msg.data ? msg.data : msg;
+    if (!d || (!Array.isArray(d.throws) && !d.event && !d.status)) return;   // nur Würfe und Ereignisse weitergeben
+    if (Array.isArray(d.throws)) c.last = msg;
+    broadcast({ board: key, msg });
+  };
+  ws.onerror = () => {};
+  ws.onclose = () => {
+    if (c.ws !== ws) return;
+    c.ws = null;
+    if (!c.wanted) return;
+    boardStatus(key, 'error', `Keine Verbindung zu Autodarts ${host} – neuer Versuch …`);
+    retryBoard(key, host, port);
+  };
+}
+function retryBoard(key, host, port) {
+  const c = boardConns.get(key); if (!c || !c.wanted) return;
+  clearTimeout(c.timer);
+  c.timer = setTimeout(() => connectBoard(key, { host, port }), Math.min(10000, 1500 * (++c.retry)));
+}
+function syncBoards() {
+  const want = wantedBoards();
+  for (const [key, b] of want) if (!boardConns.has(key)) connectBoard(key, b);
+  for (const [key, c] of boardConns) if (!want.has(key)) {
+    c.wanted = false; clearTimeout(c.timer); try { c.ws?.close(); } catch { } boardConns.delete(key);
+  }
+}
+
+/* ---------------- Boards automatisch belegen ---------------- */
+// Wird ein Board frei, ruft der Server das nächste passende Spiel auf. Vor Ort drückt man nur noch „Spiel starten“.
+let fillTimer = null;
+const scheduleFill = () => { clearTimeout(fillTimer); fillTimer = setTimeout(autoFill, 400); };
+function autoFill() {
+  const matches = store.tables.matches || [], idx = tableOf('matches') && index.get('matches');
+  for (const t of store.tables.tournaments || []) {
+    if (t.status !== 'running' || t.auto_boards === false) continue;
+    const boards = Array.isArray(t.boards) && t.boards.length ? t.boards : [{ nr: 1 }];
+    const ms = matches.filter(m => m.tournament_id === t.id);
+    const busy = new Set(ms.filter(m => m.board && m.status !== 'done').flatMap(m => [m.p1, m.p2]));
+    const queue = ms.filter(m => m.p1 && m.p2 && m.status !== 'done' && !m.board && !m.bye)
+      .sort((a, b) => (a.stage !== 'group') - (b.stage !== 'group') || (a.stage === 'ko3') - (b.stage === 'ko3') || (a.round || 0) - (b.round || 0) || (a.group_no || 0) - (b.group_no || 0) || (a.slot || 0) - (b.slot || 0));
+    for (const b of boards) {
+      if (ms.some(m => m.board === b.nr && m.status !== 'done')) continue;
+      const next = queue.find(m => !m.board && !busy.has(m.p1) && !busy.has(m.p2));
+      if (!next) break;
+      const row = idx.get(next.id), old = { ...row };
+      row.board = b.nr; row.called_at = new Date().toISOString();
+      busy.add(next.p1); busy.add(next.p2);
+      broadcast({ table: 'matches', eventType: 'UPDATE', new: row, old, keys: ['board', 'called_at'] });
+      save();
+    }
+  }
+}
+function afterWrite(table) {
+  if (table === 'tournaments') syncBoards();
+  if (table === 'tournaments' || table === 'matches') scheduleFill();
+}
+
 /* ---------------- HTTP ---------------- */
 function httpError(code, msg) { const e = new Error(msg); e.code = code; return e; }
 const isLocal = req => { const a = req.socket.remoteAddress || ''; return a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1'; };
@@ -149,6 +235,7 @@ async function api(req, res, url) {
     return;
   }
   if (parts[1] === 'data' && method === 'GET') return send(res, 200, { seq, tables: store.tables });
+  if (parts[1] === 'boards' && method === 'GET') return send(res, 200, [...boardConns].map(([key, c]) => ({ key, status: c.status, text: c.text, last: c.last })));
   if (parts[1] === 'export' && method === 'GET') {
     const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': `attachment; filename="dartpulse-turnier-${stamp}.json"` });
@@ -161,7 +248,7 @@ async function api(req, res, url) {
     backup('vor-import');
     store.tables = {}; TABLES.forEach(t => { store.tables[t] = Array.isArray(b.tables[t]) ? b.tables[t] : []; });
     Object.keys(b.tables).forEach(t => { if (/^[a-z_]{2,40}$/.test(t) && Array.isArray(b.tables[t])) store.tables[t] = b.tables[t]; });
-    index.clear(); save(true); broadcast({ reload: true });
+    index.clear(); save(true); broadcast({ reload: true }); syncBoards();
     return send(res, 200, { ok: true });
   }
   if (parts[1] === 'reset' && method === 'POST') {
@@ -181,7 +268,7 @@ async function api(req, res, url) {
       if (!Object.keys(crit).length) throw httpError(400, 'Löschen ohne Bedingung ist nicht erlaubt');
       const gone = rows.filter(r => matchCrit(r, crit));
       store.tables[t] = rows.filter(r => !matchCrit(r, crit)); gone.forEach(r => idx.delete(r.id));
-      save(); gone.forEach(r => broadcast({ table: t, eventType: 'DELETE', old: r }));
+      save(); gone.forEach(r => broadcast({ table: t, eventType: 'DELETE', old: r })); afterWrite(t);
       return send(res, 200, gone);
     }
     if (method === 'POST') {
@@ -193,7 +280,7 @@ async function api(req, res, url) {
         if (idx.has(row.id)) throw httpError(409, 'Eintrag gibt es schon');
         rows.push(row); idx.set(row.id, row); out.push(row);
       }
-      save(); out.forEach(r => broadcast({ table: t, eventType: 'INSERT', new: r }));
+      save(); out.forEach(r => broadcast({ table: t, eventType: 'INSERT', new: r })); afterWrite(t);
       return send(res, 200, out);
     }
     if (method === 'PATCH' && parts[3]) {
@@ -202,6 +289,7 @@ async function api(req, res, url) {
       const patch = await readBody(req), old = { ...row };
       delete patch.id; Object.assign(row, patch);
       save(); broadcast({ table: t, eventType: 'UPDATE', new: row, old, keys: Object.keys(patch) });
+      if (!(t === 'matches' && Object.keys(patch).every(k => k === 'live_state' || k === 'updated_at'))) afterWrite(t);
       return send(res, 200, row);
     }
   }
@@ -255,6 +343,8 @@ function listen() {
 }
 listen();
 save(true);
+syncBoards();
+setTimeout(autoFill, 1500);
 
 function shutdown() { console.log('\n  Speichere und beende …'); save(true); backup('beendet'); process.exit(0); }
 process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown);

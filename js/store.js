@@ -6,7 +6,7 @@ export const isOnline = !isLan && !!(CONFIG.supabaseUrl && CONFIG.supabaseAnonKe
 let sb = null;
 export const getSupabase = () => sb;
 
-const TABLES = ['bug_reports', 'visit_snaps', 'sanctions', 'profiles', 'seasons', 'season_members', 'leagues', 'league_members', 'tournaments', 'tournament_members',
+const TABLES = ['app_settings', 'bug_reports', 'visit_snaps', 'sanctions', 'profiles', 'seasons', 'season_members', 'leagues', 'league_members', 'tournaments', 'tournament_members',
   'matches', 'proposals', 'messages', 'player_stats', 'training_results', 'training_duels', 'friendships', 'ratings', 'notifications', 'push_subscriptions'];
 
 /* ---------------- lokales Backend ---------------- */
@@ -206,6 +206,7 @@ function lanConnect() {
   lanSource.onmessage = async e => {
     let ev; try { ev = JSON.parse(e.data); } catch { return; }
     if (ev.reload) { location.reload(); return; }
+    if (ev.board) { (boardListeners.get(ev.board) || new Set()).forEach(cb => { try { cb(ev); } catch (err) { console.error(err); } }); return; }
     if (ev.hello) {
       setLanStatus(true);
       // nach einer Unterbrechung: alles neu holen, Ansichten neu zeichnen
@@ -249,6 +250,22 @@ export const lanApi = {
   pin: () => lanFetch('/api/pin').then(r => r.pin),
   reset: keepPlayers => lanFetch('/api/reset', { method: 'POST', body: JSON.stringify({ keepPlayers }) }),
   import: data => lanFetch('/api/import', { method: 'POST', body: JSON.stringify(data) }),
+};
+// Autodarts über den Turnier-PC: Würfe je Board ("host:port") kommen per Server-Sent Events
+const boardListeners = new Map();
+export const lanBoards = {
+  subscribe(key, cb) {
+    if (!boardListeners.has(key)) boardListeners.set(key, new Set());
+    boardListeners.get(key).add(cb);
+    lanConnect();
+    // aktuellen Stand holen: Status und letzte Würfe (damit schon steckende Darts nicht doppelt zählen)
+    lanFetch('/api/boards').then(list => {
+      const b = list.find(x => x.key === key);
+      if (!b) cb({ board: key, status: 'error', text: 'Der Turnier-PC kennt dieses Board noch nicht – im Leitstand IP und Port speichern.' });
+      else { cb({ board: key, status: b.status, text: b.text }); if (b.last) cb({ board: key, msg: b.last }); }
+    }).catch(() => cb({ board: key, status: 'error', text: 'Keine Verbindung zum Turnier-PC' }));
+    return () => boardListeners.get(key)?.delete(cb);
+  },
 };
 const LAN_ADMIN = () => ({ id: 'leitung', name: 'Turnierleitung', isAdmin: true });
 

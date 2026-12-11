@@ -1,5 +1,6 @@
 // Start, Router und Kopfzeile
 import { initStore, auth, isOnline, isLan, onLanStatus, lanState } from './store.js';
+import { loadFeatures, featureForPath, isOn, applyNav, comingSoonHtml, adminOffBanner, onFeatures } from './features.js';
 import { $, $$, esc, fail } from './ui.js';
 import { registerSW, startNotifications, onNotifyChange, unreadCount } from './notify.js';
 import { sweepNoShows } from './fairplay.js';
@@ -64,10 +65,14 @@ async function route() {
     const m = path.match(re);
     if (m) {
       $$('#mainnav a').forEach(a => a.classList.toggle('active', a.dataset.nav === nav));
+      // Noch nicht freigeschaltete Bereiche: Spieler sehen „Kommt bald“, Admins einen Hinweis
+      const feat = featureForPath(path);
+      if (feat && !isOn(feat.key) && !auth.isAdmin) { main.innerHTML = comingSoonHtml(feat); window.scrollTo(0, 0); return; }
       main.innerHTML = '<p class="muted">Lade …</p>';
       // Jede Seite zeigt frische Daten: Zwischenspeicher leeren, Spielerliste neu holen
       try { db.invalidateAll?.(); await refreshPlayers(); } catch { }
       try { cleanup = await fn(main, ...m.slice(1)); } catch (e) { fail(e); main.innerHTML = `<div class="card"><h2>Fehler</h2><p>${esc(e.message)}</p></div>`; }
+      if (feat && !isOn(feat.key) && auth.isAdmin) main.insertAdjacentHTML('afterbegin', adminOffBanner(feat));
       window.scrollTo(0, 0);
       return;
     }
@@ -122,13 +127,15 @@ async function start() {
     route();
     return;
   }
-  renderUserbox(); updateBell(); startNotifications(); banners();
+  await loadFeatures();
+  renderUserbox(); applyNav(); updateBell(); startNotifications(); banners();
+  onFeatures(() => { applyNav(); });
   db.subscribe('sanctions', () => banners());
   setTimeout(() => sweepNoShows().catch(() => {}), 3000);
   setInterval(() => sweepNoShows().catch(() => {}), 60000);
   registerSW();
   onNotifyChange(updateBell);
-  auth.onChange(() => { renderUserbox(); updateBell(); startNotifications(); banners(); route(); });
+  auth.onChange(() => { renderUserbox(); applyNav(); updateBell(); startNotifications(); banners(); route(); });
   window.addEventListener('hashchange', route);
 // Klick auf einen Link zur Seite, auf der man schon ist: trotzdem neu laden
 document.addEventListener('click', e => {

@@ -350,3 +350,12 @@ details > summary::-webkit-details-marker{display:none}
 .bo-win { font-family: var(--cond); font-weight: 800; font-size: 2rem; text-align: center; margin: 10px 0 4px; color: var(--gold); }
 .bo-manual { margin-top: 10px; }
 .bo-no { display: inline-grid; place-items: center; width: 1.4em; height: 1.4em; border-radius: 50%; background: #f2c230; color: #0a1431; font-size: .8em; vertical-align: .1em; }
+
+/* Funktionen freischalten */
+.feat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.feat { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; background: rgba(7,10,20,.45); cursor: pointer; color: var(--text); }
+.feat input { margin-top: 4px; width: 18px; height: 18px; flex: none; }
+.features-card summary { cursor: pointer; list-style: none; }
+.features-card summary::-webkit-details-marker { display: none; }
+.mainnav a.nav-off { opacity: .5; }
+.mainnav a.nav-off::after { content: ' 🔒'; font-size: .75em; }

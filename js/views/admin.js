@@ -1,5 +1,5 @@
 import { db, auth, rpc, refreshPlayers } from '../store.js';
-import { FEATURES, isOn, featureState, saveFeatures } from '../features.js';
+import { FEATURES, isOn, featureState, saveFeatures, previewOn, setPreview } from '../features.js';
 import { generateVapidKeys } from '../notify.js';
 import { esc, $, $$, toast, fail, isoDate, fmtDate, fmtDateLong, fmtDT, badge, autoRefresh, confirmBox, openModal } from '../ui.js';
 import { gameModeFields, readGameMode } from './leagues.js';
@@ -42,7 +42,8 @@ export async function render(main) {
         : '<div class="empty">Nichts offen. Einsprüche, strittige oder unbestätigte Ergebnisse und verpasste Termine erscheinen hier.</div>'}</div>
     <details class="card features-card" ${Object.values(featureState()).some(v => !v) ? '' : 'open'}><summary><h2 style="display:inline">Funktionen freischalten</h2>
       <small class="muted"> · ${FEATURES.filter(f => isOn(f.key)).length} von ${FEATURES.length} an</small></summary>
-      <p class="muted">Was hier aus ist, sehen Spieler nicht (Menü ausgeblendet, Seite zeigt „Kommt bald“). Du als Admin siehst alles weiter – mit 🔒-Hinweis –, damit du testen kannst. Spiele, Board-Check, Einstellungen und das Spielen eigener Liga-Spiele sind immer an.</p>
+      <p class="muted">Was hier aus ist, verschwindet komplett – aus dem Menü, von der Startseite und von allen Seiten, auch für dich. Ein direkter Link zeigt nur „Kommt bald“. Spiele, Board-Check, Einstellungen und das Spielen eigener Liga-Spiele sind immer an.</p>
+      <label class="row" style="color:var(--text);margin-bottom:10px"><input type="checkbox" id="preview" ${previewOn() ? 'checked' : ''}> Admin-Vorschau auf diesem Gerät: gesperrte Bereiche trotzdem anzeigen (mit 🔒, zum Testen)</label>
       <form id="ffeat"><div class="feat-grid">${FEATURES.map(f => `<label class="feat"><input type="checkbox" name="${f.key}" ${isOn(f.key) ? 'checked' : ''}>
         <span><b>${esc(f.label)}</b><br><small class="muted">${esc(f.desc)}</small></span></label>`).join('')}</div>
       <div class="row" style="margin-top:12px"><button class="btn primary">Speichern</button>
@@ -119,6 +120,7 @@ export async function render(main) {
       </tbody></table></div></div>`;
 
     $('#newt').onclick = createTournamentDialog;
+    $('#preview').onchange = e => { setPreview(e.target.checked); toast(e.target.checked ? 'Vorschau an – gesperrte Bereiche siehst nur du' : 'Vorschau aus – du siehst die Seite wie die Spieler'); };
     const ff = $('#ffeat');
     ff.onsubmit = async e => {
       e.preventDefault();

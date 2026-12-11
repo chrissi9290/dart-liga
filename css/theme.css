@@ -333,3 +333,20 @@ details > summary::-webkit-details-marker{display:none}
 /* Offline-Turnier */
 .bigurl { font-family: var(--cond); font-weight: 800; font-size: clamp(1.4rem, 3.4vw, 2.2rem); letter-spacing: .02em; padding: 8px 12px; margin: 6px 0; background: rgba(7,10,20,.6); border-left: 4px solid var(--red); user-select: all; word-break: break-all; }
 .bigpin { font-family: var(--cond); font-size: 1.8rem; letter-spacing: .15em; color: var(--gold); }
+
+/* Ausbullen */
+.bo-state { display: flex; align-items: center; gap: 8px; color: var(--muted); margin: 4px 0 10px; }
+.bo-state .dot { width: 10px; height: 10px; border-radius: 50%; background: #777; }
+.bo-state .dot.on, .bo-state .dot.connected { background: var(--green, #1aa85a); }
+.bo-state .dot.err, .bo-state .dot.error { background: var(--red); }
+.bo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 10px 0; }
+.bo-p { padding: 12px 14px; border-radius: 12px; background: rgba(7,10,20,.55); border: 2px solid transparent; }
+.bo-p.now { border-color: rgba(242,194,48,.6); }
+.bo-p.win { border-color: var(--green, #1aa85a); background: rgba(26,168,90,.15); }
+.bo-name { font-family: var(--cond); font-weight: 800; font-size: 1.35rem; }
+.bo-res { color: var(--muted); margin-top: 2px; }
+.bo-p.win .bo-res { color: var(--text); }
+.bo-board { max-width: 220px; margin: 0 auto; }
+.bo-win { font-family: var(--cond); font-weight: 800; font-size: 2rem; text-align: center; margin: 10px 0 4px; color: var(--gold); }
+.bo-manual { margin-top: 10px; }
+.bo-no { display: inline-grid; place-items: center; width: 1.4em; height: 1.4em; border-radius: 50%; background: #f2c230; color: #0a1431; font-size: .8em; vertical-align: .1em; }

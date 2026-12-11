@@ -10,6 +10,7 @@ import { CamLink } from '../camera.js';
 import { padHtml, bindPad } from '../pad.js';
 import { newGame, replay, validateAction, currentRest, computeStats, dartLabel, dartValue, fixVisit, matchTarget, modeLabel, progressLabel, throwerOf } from '../x01.js';
 import { visitFinal } from '../traindata.js';
+import { bullOffLocal, onlineBullState, writeOnlineBull, bullText, decideBull } from '../bulloff.js';
 import { AutodartsBoard, getBoardSettings } from '../autodarts.js';
 import { recordResult, legsToWinFor, sideOfUser, matchTeams } from '../competition.js';
 import { checkinInfo } from '../fairplay.js';
@@ -105,6 +106,9 @@ export async function renderGame(main, id, opts = {}) {
   let cam = null, camMsg = '';
   const remote = new Map(); // playerId -> MediaStream
 
+  // Online-Ausbullen läuft noch (jeder an seinem Board)
+  if (!game && m.bulloff && m.status !== 'done' && (isPlayer || isOrga)) return onlineBullPhase();
+
   if (!game) {
     if (!(isPlayer || isOrga)) { main.innerHTML = `<div class="card"><h2>Das Spiel hat noch nicht begonnen</h2><a href="#/spiel/${id}">Zurück zum Spiel</a></div>`; return; }
     if (m.status === 'done') { location.hash = `#/spiel/${id}`; return; }
@@ -114,13 +118,90 @@ export async function renderGame(main, id, opts = {}) {
       { label: 'Online – jeder an seinem Board', value: 'online' },
       { label: 'Beide am selben Board', value: 'local' }]);
     if (!mode) { location.hash = `#/spiel/${id}`; return; }
-    const starter = await choose('Wer beginnt? (Ausbullen)', [
-      { label: pname(m.p1), value: 0 }, { label: pname(m.p2), value: 1 }, { label: 'Zufall', value: Math.random() < .5 ? 0 : 1 }]);
+    let starter = opts.bullOff ? 'bull' : await choose('Wer beginnt?', [
+      { label: '🎯 Ausbullen', value: 'bull' }, { label: pname(m.p1), value: 0 }, { label: pname(m.p2), value: 1 }, { label: 'Zufall', value: Math.random() < .5 ? 0 : 1 }]);
+    if (starter === 'bull' && mode === 'online') {
+      m = await db.update('matches', id, { bulloff: { round: 1, t: {} } });
+      return onlineBullPhase();
+    }
+    if (starter === 'bull') starter = await bullOffLocal({ names: [pname(m.p1), pname(m.p2)], board: opts.board || undefined });
     if (starter == null) { if (opts.onCancel) return opts.onCancel(); location.hash = `#/spiel/${id}`; return; }
     game = newGame({ ...gm, players: [{ id: m.p1 }, { id: m.p2 }], firstStarter: starter, teams: matchTeams(m) });
     game.mode = mode;
     m = await db.update('matches', id, { live_state: game, status: 'live', legs1: 0, legs2: 0 });
   }
+  function onlineBullPhase() {
+    let ad = null, bstate = ['off', 'nicht verbunden'], inner = null, stopped = false, writing = false, manualOpen = false;
+    const mine = mySide >= 0 ? mySide : null;
+    const draw = () => {
+      if (stopped) return;
+      const S = onlineBullState(m), names2 = [pname(m.p1), pname(m.p2)];
+      const cell = side => {
+        const d = S.t[`${side}-${S.round}`];
+        return `<div class="bo-p ${S.winner === side ? 'win' : ''} ${d ? '' : 'now'}"><div class="bo-name">${esc(names2[side])}${side === mine ? ' (du)' : ''}</div>
+          <div class="bo-res">${d ? esc(bullText(d)) : 'wirft auf das Bull …'}</div></div>`;
+      };
+      main.innerHTML = `<div class="card" style="max-width:720px;margin:0 auto">
+        <h1 style="margin-top:0">Ausbullen${S.round > 1 ? ` <small class="muted">– Runde ${S.round}</small>` : ''}</h1>
+        <p class="muted">Jeder wirft einen Dart auf das Bull an seinem Board. Wer näher an der Mitte ist, beginnt.</p>
+        ${mine != null ? `<p class="bo-state"><span class="dot ${bstate[0]}"></span> Dein Board: ${esc(bstate[1])}</p>` : ''}
+        <div class="bo-grid">${cell(0)}${cell(1)}</div>
+        ${S.hist.length ? `<p class="muted"><small>${S.hist.map(h => `Runde ${h.round}: ${esc(bullText(h.a))} gegen ${esc(bullText(h.c))} – unentschieden, nochmal`).join('<br>')}</small></p>` : ''}
+        ${S.winner != null ? `<div class="bo-win">🎯 ${esc(names2[S.winner])} beginnt</div><p class="muted" style="text-align:center">Das Spiel startet …</p>`
+          : mine != null && !S.mine(mine) ? `<details class="bo-manual" ${manualOpen ? 'open' : ''}><summary class="muted">Per Hand eintragen</summary><div class="row" style="margin-top:8px">
+              <button class="btn small" data-hand="50">Bullseye 50</button><button class="btn small" data-hand="25">Bull 25</button>
+              <button class="btn small" data-hand="in">im Board</button><button class="btn small" data-hand="out">daneben</button></div></details>` : ''}
+        ${auth.isAdmin && S.winner == null ? `<details class="bo-manual"><summary class="muted">Turnierleitung: direkt festlegen</summary><div class="row" style="margin-top:8px">
+            <button class="btn small ghost" data-pick="0">${esc(names2[0])} beginnt</button><button class="btn small ghost" data-pick="1">${esc(names2[1])} beginnt</button></div></details>` : ''}
+      </div>`;
+      const det = $('.bo-manual', main); if (det) det.ontoggle = () => { manualOpen = det.open; };
+      $$('[data-hand]', main).forEach(b => b.onclick = () => myDart({ 50: { s: 25, m: 2 }, 25: { s: 25, m: 1 }, in: { s: 20, m: 1 }, out: { s: 0, m: 1 } }[b.dataset.hand]));
+      $$('[data-pick]', main).forEach(b => b.onclick = () => startWith(+b.dataset.pick));
+      if (S.winner != null) startWith(S.winner);
+    };
+    async function myDart(d) {
+      if (mine == null || writing) return;
+      const S = onlineBullState(m);
+      if (S.winner != null || S.mine(mine)) return;
+      writing = true;
+      try { await writeOnlineBull(id, mine, S.round, d); m = await db.freshOne('matches', id) || m; } catch (e) { fail(e); } finally { writing = false; draw(); }
+    }
+    let starting = false;
+    async function startWith(starter) {
+      if (starting || stopped) return; starting = true;
+      try {
+        const cur = await db.freshOne('matches', id) || m;
+        if (!cur.live_state) {
+          const gm = legsToWinFor(cur.game_mode ? cur : (parent || cur));
+          const g = newGame({ ...gm, players: [{ id: cur.p1 }, { id: cur.p2 }], firstStarter: starter, teams: matchTeams(cur) });
+          g.mode = 'online';
+          await db.update('matches', id, { live_state: g, status: 'live', legs1: 0, legs2: 0 });
+        }
+        await new Promise(r => setTimeout(r, 1500));
+        if (stopped) return;
+        stop(false);
+        inner = await renderGame(main, id, opts);
+      } catch (e) { starting = false; fail(e); }
+    }
+    function stop(all = true) {
+      stopped = true; unsub(); ad?.disconnect(); ad = null;
+      if (all && typeof inner === 'function') inner();
+    }
+    const unsub = db.subscribe('matches', p => {
+      const row = p.new; if (!row || row.id !== id) return;
+      m = row;
+      if (row.live_state && !starting) { starting = true; stop(false); renderGame(main, id, opts).then(c => { inner = c; }); return; }
+      draw();
+    });
+    if (mine != null) {
+      ad = new AutodartsBoard({ host: opts.board?.host, port: opts.board?.port, onDart: d => myDart(d), onTakeout: () => {},
+        onStatus: (st, text) => { bstate = [st, text]; draw(); } });
+      try { ad.connect(); } catch { }
+    }
+    draw();
+    return () => stop(true);
+  }
+
   const names = () => [pname(m.p1), pname(m.p2)];
   const opp = isPlayer ? (mySide === 0 ? m.p2 : m.p1) : null;
   const pip = new Pip({ remoteOption: game.mode === 'online' });

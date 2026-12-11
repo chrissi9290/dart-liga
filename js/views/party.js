@@ -3,6 +3,7 @@ import { db, auth, pname } from '../store.js';
 import { esc, $, $$, toast, fail, confirmBox, choose, num, needLogin } from '../ui.js';
 import { newMultiGame, replayMulti, multiStats, multiLabel, GAME_TYPES, CRICKET_NUMS, currentVisit, cricketMarkSymbol, SHANGHAI_MAX_ROUNDS, isMulti } from '../multigame.js';
 import { visitFinal } from '../traindata.js';
+import { bullOffLocal } from '../bulloff.js';
 import { AutodartsBoard, getBoardSettings } from '../autodarts.js';
 import { padHtml, bindPad } from '../pad.js';
 import { say } from '../caller.js';
@@ -29,7 +30,8 @@ export async function renderSetup(main) {
         <div class="row" style="margin-top:10px"><button class="btn small ghost" id="shuffle">Reihenfolge auslosen</button>${!list.some(p => p.id === auth.user.id) ? '<button class="btn small ghost" id="addme">Mich hinzufügen</button>' : ''}</div></div>
       <div class="card"><h2>Spiel</h2><form id="fset">
         <div class="fields"><div><label>Spiel</label><select name="type">${Object.entries(GAME_TYPES).map(([k, v]) => `<option value="${k}" ${prev?.type === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-          <div><label>Legs zum Sieg</label><select name="legs">${[1, 2, 3, 4, 5].map(v => `<option ${v === (prev?.legs || 1) ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div>
+          <div><label>Legs zum Sieg</label><select name="legs">${[1, 2, 3, 4, 5].map(v => `<option ${v === (prev?.legs || 1) ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+          <div><label>Wer beginnt</label><select name="first"><option value="bull">Ausbullen</option><option value="list" ${prev?.first === 'list' ? 'selected' : ''}>Erster der Liste</option></select></div></div>
         <div class="fields x01only"><div><label>Startpunkte</label><select name="start">${[101, 301, 501, 701].map(v => `<option ${v === (prev?.start || 301) ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
           <div><label>Einstieg</label><select name="in"><option value="single">Single-In</option><option value="double" ${prev?.in === 'double' ? 'selected' : ''}>Double-In</option></select></div>
           <div><label>Ausstieg</label><select name="out"><option value="double">Double-Out</option><option value="single" ${prev?.out === 'single' ? 'selected' : ''}>Single-Out</option><option value="master" ${prev?.out === 'master' ? 'selected' : ''}>Master-Out</option></select></div></div>
@@ -42,7 +44,7 @@ export async function renderSetup(main) {
     f.type.onchange = sync; sync();
     f.onsubmit = e => {
       e.preventDefault();
-      sessionStorage.setItem(KEY, JSON.stringify({ players: list, type: f.type.value, legs: +f.legs.value, start: +f.start.value, in: f.in.value, out: f.out.value }));
+      sessionStorage.setItem(KEY, JSON.stringify({ players: list, type: f.type.value, legs: +f.legs.value, first: f.first.value, start: +f.start.value, in: f.in.value, out: f.out.value }));
       location.hash = '#/party/spiel';
     };
     const fa = $('#fadd'); if (fa) fa.onsubmit = e => {
@@ -92,7 +94,12 @@ export async function renderPlay(main) {
   const s = loadSetup();
   if (!s?.players?.length) { location.hash = '#/party'; return; }
   const names = s.players.map(p => p.name);
-  const game = newMultiGame({ type: s.type, players: s.players, start: s.start, in: s.in, out: s.out, legsToWin: s.legs, waitTakeout: true });
+  let firstStarter = 0;
+  if (s.first !== 'list' && names.length > 1) {
+    firstStarter = await bullOffLocal({ names });
+    if (firstStarter == null) { location.hash = '#/party'; return; }
+  }
+  const game = newMultiGame({ type: s.type, players: s.players, start: s.start, in: s.in, out: s.out, legsToWin: s.legs, waitTakeout: true, firstStarter });
   let mod = 1, board = null, bstate = ['off', 'nicht verbunden'], saved = false;
 
   const act = a => {

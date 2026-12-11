@@ -1,4 +1,5 @@
 // Board-Check: Autodarts-Verbindung prüfen, bevor man ein Spiel startet
+import { canSee } from '../features.js';
 import { esc, $, toast, openModal } from '../ui.js';
 import { topViewHtml, getCalibration, saveCalibration, clearCalibration, CAL_TARGETS, homography } from '../topview.js';
 import { camUrls } from '../camera.js';
@@ -24,8 +25,8 @@ export async function render(main) {
         <div class="field"><label>Verbindungsart</label><select name="mode">
           <option value="local" ${s.mode !== 'cloud' ? 'selected' : ''}>Lokal – Board Manager im Heimnetz</option>
           <option value="cloud" ${s.mode === 'cloud' ? 'selected' : ''}>Cloud-Brücke – über play.autodarts.io</option>
-          <option value="scolia" ${s.mode === 'scolia' ? 'selected' : ''}>Scolia-Brücke – über die Scolia-Web-App (Test)</option>
-          <option value="own" ${s.mode === 'own' ? 'selected' : ''}>Eigene Kameras – eigenes Zählsystem (Beta)</option></select></div>
+          ${canSee('scolia') || s.mode === 'scolia' ? `<option value="scolia" ${s.mode === 'scolia' ? 'selected' : ''}>Scolia-Brücke – über die Scolia-Web-App (Test)</option>` : ''}
+          ${canSee('eigenekameras') || s.mode === 'own' ? `<option value="own" ${s.mode === 'own' ? 'selected' : ''}>Eigene Kameras – eigenes Zählsystem (Beta)</option>` : ''}</select></div>
         <div id="cloudbox" class="${s.mode === 'local' ? 'hidden' : ''}"></div>
         <div class="fields ${s.mode === 'local' ? '' : 'hidden'}" id="localfields"><div><label>IP-Adresse des Board Managers</label><input name="host" value="${esc(s.host)}" placeholder="127.0.0.1 oder 192.168.x.x"></div>
           <div><label>Port</label><input name="port" type="number" value="${s.port}"></div></div>

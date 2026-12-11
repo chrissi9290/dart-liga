@@ -1,4 +1,5 @@
 import { CONFIG } from '../config.js';
+import { canSee } from '../features.js';
 import { db, auth, isOnline, pname } from '../store.js';
 import { esc, matchCard, fmtDateLong, fmtDT, badge, autoRefresh, countdownHtml } from '../ui.js';
 import { boardArt } from '../boardart.js';
@@ -51,7 +52,7 @@ async function draw_(main) {
       ${liveHtml}
       <div class="row stage-actions">
         <a class="btn primary" href="#/spielen">Spiel starten</a>
-        <a class="btn" href="#/training">Training</a><a class="btn" href="#/ligen">Ligen</a><a class="btn" href="#/turniere">Turniere</a>
+        ${canSee('training') ? '<a class="btn" href="#/training">Training</a>' : ''}${canSee('ligen') ? '<a class="btn" href="#/ligen">Ligen</a>' : ''}${canSee('turniere') ? '<a class="btn" href="#/turniere">Turniere</a>' : ''}
         ${!auth.user ? '<a class="btn" href="#/login">Anmelden</a>' : ''}
       </div>
     </div>
@@ -59,18 +60,18 @@ async function draw_(main) {
   </section>
   <div class="grid c2">
     <div class="card"><h2>Meine nächsten Spiele</h2>
-      ${me ? duels.filter(d => d.p2 === me && d.status === 'invited').map(d => `<a class="match" href="#/training" style="color:inherit;text-decoration:none;border-color:var(--gold)"><div class="p" style="grid-column:1/-1">⚔️ ${esc(pname(d.p1))} fordert dich zum Trainings-Duell heraus</div></a>`).join('') : ''}
+      ${me && canSee('training') ? duels.filter(d => d.p2 === me && d.status === 'invited').map(d => `<a class="match" href="#/training" style="color:inherit;text-decoration:none;border-color:var(--gold)"><div class="p" style="grid-column:1/-1">⚔️ ${esc(pname(d.p1))} fordert dich zum Trainings-Duell heraus</div></a>`).join('') : ''}
       ${!me ? '<div class="empty">Melde dich an, um deine Spiele zu sehen.</div>'
       : mine.length ? mine.slice(0, 6).map(m => matchCard(m)).join('') : '<div class="empty">Keine offenen Spiele.</div>'}
     </div>
     <div class="card"><h2>Live</h2>
       ${live.length ? live.map(m => matchCard(m, `<a href="#/live/${m.id}">zuschauen</a>`)).join('') : '<div class="empty">Gerade läuft kein Spiel.</div>'}
-      <h2 style="margin-top:18px">Kommende Turniere</h2>
-      ${upcomingT.length ? `<ul class="list">${upcomingT.map(t => `<li><a href="#/turnier/${t.id}">${esc(t.name)}</a><span class="spacer"></span><small>${fmtDateLong(t.date)}</small> ${badge(t.status)}</li>`).join('')}</ul>` : '<div class="empty">Keine Turniere geplant.</div>'}
+      ${canSee('turniere') ? `<h2 style="margin-top:18px">Kommende Turniere</h2>
+      ${upcomingT.length ? `<ul class="list">${upcomingT.map(t => `<li><a href="#/turnier/${t.id}">${esc(t.name)}</a><span class="spacer"></span><small>${fmtDateLong(t.date)}</small> ${badge(t.status)}</li>`).join('')}</ul>` : '<div class="empty">Keine Turniere geplant.</div>'}` : ''}
     </div>
-    <div class="card"><h2>Laufende Ligen</h2>
+    ${canSee('ligen') ? `<div class="card"><h2>Laufende Ligen</h2>
       ${runningL.length ? `<ul class="list">${runningL.map(l => `<li><a href="#/liga/${l.id}">${esc(l.name)}</a><span class="spacer"></span><small>bis ${fmtDateLong(l.end_date)}</small></li>`).join('')}</ul>` : '<div class="empty">Noch keine Liga.</div>'}
-    </div>
+    </div>` : ''}
     <div class="card"><h2>Letzte Ergebnisse</h2>
       ${recent.length ? recent.map(m => matchCard(m)).join('') : '<div class="empty">Noch keine Ergebnisse.</div>'}
     </div>

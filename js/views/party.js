@@ -1,4 +1,5 @@
 // Partymodus (bis 8 Spieler am selben Board) und Online-Spiele in Cricket/Shanghai
+import { canSee } from '../features.js';
 import { db, auth, pname } from '../store.js';
 import { esc, $, $$, toast, fail, confirmBox, choose, num, needLogin } from '../ui.js';
 import { newMultiGame, replayMulti, multiStats, multiLabel, GAME_TYPES, CRICKET_NUMS, currentVisit, cricketMarkSymbol, SHANGHAI_MAX_ROUNDS, isMulti } from '../multigame.js';
@@ -204,7 +205,7 @@ export async function renderOnline(main, m, gm, { me, mySide, isPlayer, isOrga, 
     });
     board.connect();
   }
-  const face = game.mode === 'online' && isPlayer && !finished ? new FaceChat({ room: id, playerId: me, opponentId: mySide === 0 ? m.p2 : m.p1 }) : null;
+  const face = game.mode === 'online' && isPlayer && !finished && canSee('videochat') ? new FaceChat({ room: id, playerId: me, opponentId: mySide === 0 ? m.p2 : m.p1 }) : null;
   face?.watch();
   const unsub = db.subscribe('matches', p => {
     if (p.new?.id !== id) return;

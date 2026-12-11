@@ -1,4 +1,5 @@
 import { db, auth, pname, players, isOnline } from '../store.js';
+import { canSee } from '../features.js';
 import { esc, $, $$, toast, fail, choose, matchCard, badge, num, autoRefresh, confirmBox, query } from '../ui.js';
 import { sideBySide, boardDarts, announceFlash } from '../scoreboard.js';
 import { Pip } from '../pip.js';
@@ -41,30 +42,30 @@ export async function renderLobby(main) {
       <div class="card"><h2>Meine offenen Spiele</h2>
         ${ms.length ? ms.map(m => matchCard(m, `<a class="btn small primary" href="#/live/${m.id}">${m.status === 'live' ? 'weiterspielen' : 'starten'}</a>`)).join('') : '<div class="empty">Keine offenen Liga- oder Turnierspiele.</div>'}
       </div>
-      <div class="card"><h2>Zu Hause mit Gästen</h2>
-        <p class="muted" style="margin-top:0">Mehr als zwei Spieler oder Lust auf Cricket? <a href="#/party">Zum Partymodus (bis 8 Spieler)</a></p>
-        <p class="muted">Für Mitspieler ohne Konto: Namen eintippen und am selben Board loslegen. Das Ergebnis zählt nicht für Ligen.</p>
+      ${canSee('gastspiel') || canSee('party') ? `<div class="card"><h2>Zu Hause mit Gästen</h2>
+        ${canSee('party') ? '<p class="muted" style="margin-top:0">Mehr als zwei Spieler oder Lust auf Cricket? <a href="#/party">Zum Partymodus (bis 8 Spieler)</a></p>' : ''}
+        ${canSee('gastspiel') ? `<p class="muted">Für Mitspieler ohne Konto: Namen eintippen und am selben Board loslegen. Das Ergebnis zählt nicht für Ligen.</p>
         <form id="fl">
           <div class="fields"><div><label>Spieler 1</label><input name="p1" value="${esc(auth.user.name)}" maxlength="24" required list="plist"></div>
             <div><label>Spieler 2</label><input name="p2" placeholder="Name des Gastes" maxlength="24" required list="plist"></div></div>
           <datalist id="plist">${fr.friends.map(id => `<option value="${esc(pname(id))}">`).join('')}</datalist>
           <div style="margin-top:12px">${gameModeFields({ legs: 2 })}</div>
-          <div class="row" style="margin-top:14px"><button class="btn primary">Spiel starten</button><a class="btn ghost" href="#/training">Gegen den Computer</a></div>
-        </form></div>
-      <div class="card"><h2>Freundschaftsspiel online</h2>
+          <div class="row" style="margin-top:14px"><button class="btn primary">Spiel starten</button>${canSee('training') ? '<a class="btn ghost" href="#/training">Gegen den Computer</a>' : ''}</div>
+        </form>` : ''}</div>` : ''}
+      ${canSee('freundschaft') ? `<div class="card"><h2>Freundschaftsspiel online</h2>
         <form id="ff">
           ${opponentPickerHtml(fr.friends)}
           <div style="margin-top:12px"></div>
           ${gameModeFields()}
           <div class="row" style="margin-top:14px"><button class="btn primary">Spiel anlegen</button></div>
           <p class="muted"><small>${isOnline ? 'Dein Gegner sieht das Spiel sofort auf seiner Startseite und kann an seinem eigenen Board mitspielen.' : 'Demo-Modus: Online-Spiel funktioniert nur zwischen Tabs desselben Browsers.'}</small></p>
-        </form></div></div>`;
+        </form></div>` : ''}</div>`;
     const pre = query().get('gegner'); if (pre) { const sel = $('#ff select[name=opp_friend]'); if (sel) sel.value = pre; }
-    $('#fl').onsubmit = e => {
+    const flf = $('#fl'); if (flf) flf.onsubmit = e => {
       e.preventDefault(); const f = e.target;
       location.hash = `#/lokal/${encOpts({ p1: f.p1.value.trim(), p2: f.p2.value.trim(), start: f.start.value, legs: f.legs.value, out: f.out.value })}`;
     };
-    $('#ff').onsubmit = async e => {
+    const fff = $('#ff'); if (fff) fff.onsubmit = async e => {
       e.preventDefault(); const f = e.target;
       try {
         const opp = resolveOpponent(f);
@@ -452,7 +453,7 @@ export async function renderGame(main, id, opts = {}) {
   listSnaps(id).then(list => { list.forEach(s => snapsByVisit.set(s.visit_no, s.data)); if (list.length) draw(); });
   const snapTimer = setInterval(() => { if (game.pendingFix && !snapsByVisit.has(game.pendingFix.visit)) listSnaps(id).then(list => { list.forEach(s => snapsByVisit.set(s.visit_no, s.data)); draw(); }); }, 4000);
   // Video- und Sprachchat mit dem Gegner (nur online und nur für die Spieler)
-  const face = game.mode === 'online' && isPlayer && !finished ? new FaceChat({ room: id, playerId: me, opponentId: opp }) : null;
+  const face = game.mode === 'online' && isPlayer && !finished && canSee('videochat') ? new FaceChat({ room: id, playerId: me, opponentId: opp }) : null;
   face?.watch();
 
   const unsub = db.subscribe('matches', p => {

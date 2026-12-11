@@ -1,3 +1,4 @@
+import { CONFIG } from './config.js';
 // Anbindung an den lokalen Autodarts Board Manager (bzw. Autodarts Desktop).
 // Der Board Manager sendet über ws://<host>:3180/api/events Status-Nachrichten
 // mit der Liste der aktuell im Board steckenden Darts ("throws").
@@ -55,6 +56,7 @@ export class AutodartsBoard {
   get url() { const s = getBoardSettings(); return `ws://${this.host || s.host}:${this.port || s.port}/api/events`; }
 
   connect() {
+    if (this.host && CONFIG.offline) return this.connectRelay();   // Offline-Turnier: der Turnier-PC hält die Verbindung
     if (!this.host && getBoardSettings().mode === 'own') return this.connectOwn();
     if (!this.host && ['cloud', 'scolia'].includes(getBoardSettings().mode)) return this.connectCloud();
     this.closedByUser = false;
@@ -99,6 +101,19 @@ export class AutodartsBoard {
   }
   takeout() { this.seen = 0; this.onTakeout && this.onTakeout(); }
 
+  // Offline-Turnier: Würfe kommen vom Turnier-PC, der mit dem Board Manager verbunden ist
+  async connectRelay() {
+    this.closedByUser = false;
+    const { lanBoards } = await import('./store.js');
+    if (this.closedByUser) return;
+    this.onStatus('connecting', 'Warte auf den Turnier-PC …');
+    this.relayOff = lanBoards.subscribe(`${this.host}:${+this.port || 3180}`, ev => {
+      if (this.closedByUser) return;
+      if (ev.status) this.onStatus(ev.status, ev.text);
+      if (ev.msg) this.handle(ev.msg);
+    });
+  }
+
   // Cloud-Brücke: Ein Browser-Skript auf play.autodarts.io schickt die Board-Daten über Supabase Realtime
   async connectCloud() {
     const { getSupabase, isOnline } = await import('./store.js');
@@ -125,6 +140,7 @@ export class AutodartsBoard {
 
   disconnect() {
     if (this.own) { this.own.stop(); this.own = null; }
+    if (this.relayOff) { this.relayOff(); this.relayOff = null; }
     if (this.cloud) { import('./store.js').then(({ getSupabase }) => getSupabase()?.removeChannel(this.cloud)); this.cloud = null; this.gotCloud = false; }
     this.closedByUser = true; clearTimeout(this.t); if (this.ws) this.ws.close(); this.ws = null; this.onStatus('off', 'nicht verbunden'); }
 }

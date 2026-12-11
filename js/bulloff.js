@@ -1,8 +1,7 @@
 // Ausbullen: Jeder wirft einen Dart auf das Bull, das System ermittelt, wer beginnt.
-// Reihenfolge der Wertung (wie bei der PDC):
-//   Bullseye (50) vor Bull (25) vor Treffer im Board vor daneben.
-//   Im Board entscheidet der Abstand zur Mitte (wenn das Zählsystem Koordinaten liefert).
-//   Landen zwei im selben Bull-Feld oder ist es nicht zu unterscheiden: nochmal, in umgekehrter Reihenfolge.
+// Wertung: Wer näher an der Mitte ist (Abstand in mm vom Zählsystem), beginnt – auch innerhalb von Bull und Bullseye.
+//   Ohne Koordinaten (per Hand): Bullseye (50) vor Bull (25) vor Treffer im Board. Daneben verliert immer.
+//   Nicht zu unterscheiden: nochmal, in umgekehrter Reihenfolge.
 import { AutodartsBoard, getBoardSettings } from './autodarts.js';
 import { boardSvg } from './boardsvg.js';
 import { dartLabel } from './x01.js';
@@ -24,21 +23,33 @@ export function bullDist(d) { return d && isFinite(d.x) && isFinite(d.y) ? Math.
 export function bullText(d) {
   if (!d) return '';
   const r = bullRank(d), mm = bullDist(d);
-  if (r === 0) return 'Bullseye!';
-  if (r === 1) return 'Bull (25)';
+  const dist = mm != null ? ` · ${mm < 10 ? mm.toFixed(1).replace('.', ',') : Math.round(mm)} mm von der Mitte` : '';
+  if (r === 0) return `Bullseye${dist}`;
+  if (r === 1) return `Bull (25)${dist}`;
   if (r === 3) return 'daneben';
-  return `${dartLabel(d)}${mm != null ? ` · ${Math.round(mm)} mm von der Mitte` : ''}`;
+  return `${dartLabel(d)}${dist}`;
 }
 
 // throws: Map/obj idx → Dart, contenders: Indizes. → { winner } oder { retry: [Indizes] }
+// Liefert das Zählsystem Koordinaten, entscheidet allein der Abstand zur Mitte in mm – auch zwischen
+// zwei Darts im Bull oder im Bullseye. Nur ohne Koordinaten zählt das getroffene Feld (50 vor 25 vor Board).
 export function decideBull(throws, contenders) {
   const list = contenders.map(i => ({ i, d: throws[i], r: bullRank(throws[i]), mm: bullDist(throws[i]) }));
-  const best = Math.min(...list.map(x => x.r));
-  let top = list.filter(x => x.r === best);
+  const inBoard = list.filter(x => x.r < 3);
+  // daneben verliert immer
+  const pool = inBoard.length ? inBoard : list;
+  if (pool.length === 1) return { winner: pool[0].i };
+  if (pool.every(x => x.mm != null)) {
+    const min = Math.min(...pool.map(x => x.mm));
+    const top = pool.filter(x => x.mm - min < 0.5);   // weniger als 0,5 mm Unterschied gilt als gleich
+    return top.length === 1 ? { winner: top[0].i } : { retry: top.map(x => x.i) };
+  }
+  const best = Math.min(...pool.map(x => x.r));
+  let top = pool.filter(x => x.r === best);
   if (top.length === 1) return { winner: top[0].i };
-  if (best === 2 && top.every(x => x.mm != null)) {
+  if (top.every(x => x.mm != null)) {
     const min = Math.min(...top.map(x => x.mm));
-    top = top.filter(x => x.mm - min < 1); // weniger als 1 mm Unterschied gilt als gleich
+    top = top.filter(x => x.mm - min < 0.5);
     if (top.length === 1) return { winner: top[0].i };
   }
   return { retry: top.map(x => x.i) };

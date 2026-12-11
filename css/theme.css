@@ -360,3 +360,37 @@ details > summary::-webkit-details-marker{display:none}
 .mainnav a.nav-off { opacity: .5; }
 .mainnav a.nav-off::after { content: ' 🔒'; font-size: .75em; }
 .updbar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 90; background: #101a3a; border: 1px solid var(--gold); border-radius: 12px; padding: 10px 14px; box-shadow: 0 8px 30px rgba(0,0,0,.5); display: flex; gap: 12px; align-items: center; max-width: calc(100% - 24px); }
+
+/* Offline: Einrichtungs-Assistent, Board-Ampeln, QR-Codes */
+.wz-steps { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.wz-step { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: rgba(7,10,20,.5); color: var(--muted); font-weight: 700; }
+.wz-step span { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: rgba(255,255,255,.1); }
+.wz-step.on { color: var(--text); background: rgba(230,40,55,.25); }
+.wz-step.on span { background: var(--red); }
+.wz-step.done span { background: var(--green, #1aa85a); }
+.btn.big { font-size: 1.3rem; padding: 12px 28px; }
+.wz-call { font-family: var(--cond); font-size: clamp(1.4rem, 3.2vw, 2rem); font-weight: 800; padding: 16px 18px; margin: 12px 0; border-radius: 12px; background: rgba(242,194,48,.12); border: 2px solid rgba(242,194,48,.6); animation: wzpulse 1.6s ease-in-out infinite; }
+.wz-call.ok { background: rgba(26,168,90,.15); border-color: var(--green, #1aa85a); animation: none; }
+@keyframes wzpulse { 50% { border-color: rgba(242,194,48,.2); } }
+@media (prefers-reduced-motion: reduce) { .wz-call { animation: none; } }
+.wz-slots li { gap: 10px; flex-wrap: wrap; }
+.wz-slots li.now { outline: 2px solid rgba(242,194,48,.7); border-radius: 10px; }
+.wz-name { max-width: 160px; font-weight: 700; }
+.wz-slots select { max-width: 170px; }
+[data-fk].flash { animation: fkflash .9s ease-out; }
+@keyframes fkflash { 0% { background: rgba(242,194,48,.6); } 100% { background: transparent; } }
+.board-status { width: 100%; margin-top: 10px; border-collapse: collapse; }
+.board-status th { text-align: left; color: var(--muted); font-weight: 600; padding: 4px 8px; }
+.board-status td { padding: 8px; border-top: 1px solid rgba(255,255,255,.07); }
+.dot.on { background: var(--green, #1aa85a); } .dot.err { background: var(--red); }
+.qr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+.qr-card { background: #fff; color: #000; border-radius: 12px; padding: 14px; text-align: center; break-inside: avoid; }
+.qr-card svg { width: 100%; height: auto; max-width: 240px; }
+.qr-title { font-family: var(--cond); font-weight: 800; font-size: 1.8rem; color: #000; }
+.qr-url { font-size: .75rem; color: #333; word-break: break-all; }
+@media print {
+  header, nav, .topbar, #modebanner, .noprint, .updbar { display: none !important; }
+  body, main, .card, .qr-sheet { background: #fff !important; color: #000 !important; box-shadow: none !important; border: 0 !important; }
+  .qr-grid { grid-template-columns: repeat(2, 1fr); }
+  .qr-card { border: 2px solid #000; }
+}

@@ -52,10 +52,16 @@ if (isLan) routes.unshift(
   [/^\/?$/, lazy('offline', 'renderHome'), 'home'],
   [/^\/login$/, lazy('offline', 'renderLogin'), ''],
   [/^\/spieler$/, lazy('offline', 'renderPlayers'), 'spieler'],
+  [/^\/einrichtung$/, lazy('offline', 'renderSetup'), 'home'],
+  [/^\/qr$/, lazy('offline', 'renderQr'), 'home'],
+  [/^\/koppeln\/(\d+)$/, lazy('offline', 'renderPair'), ''],
+  [/^\/brett\/(\d+)$/, lazy('offline', 'renderBrett'), ''],
 );
 
 let cleanup = null;
+let routeSeq = 0;
 async function route() {
+  const my = ++routeSeq;
   const path = (location.hash.replace(/^#/, '') || '/').split('?')[0];
   const main = $('#main');
   if (typeof cleanup === 'function') { try { cleanup(); } catch { } }
@@ -71,6 +77,7 @@ async function route() {
       main.innerHTML = '<p class="muted">Lade …</p>';
       // Jede Seite zeigt frische Daten: Zwischenspeicher leeren, Spielerliste neu holen
       try { db.invalidateAll?.(); await refreshPlayers(); } catch { }
+      if (my !== routeSeq) return;   // inzwischen wurde schon eine andere Seite aufgerufen
       try { cleanup = await fn(main, ...m.slice(1)); } catch (e) { fail(e); main.innerHTML = `<div class="card"><h2>Fehler</h2><p>${esc(e.message)}</p></div>`; }
       if (feat && !isOn(feat.key) && previewOn()) main.insertAdjacentHTML('afterbegin', adminOffBanner(feat));
       window.scrollTo(0, 0);

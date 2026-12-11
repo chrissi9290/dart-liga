@@ -19,36 +19,38 @@ EINMALIG VORBEREITEN (zu Hause, mit Internet)
 
 AM TURNIERTAG
 -------------
-1. Router einschalten (ohne Internet ist okay). PC, Tablets und Autodarts-Boards
-   ins selbe WLAN bzw. ans selbe Netzwerk.
+1. Router einschalten (ohne Internet ist okay). PC und Autodarts-Boards
+   ins selbe Netzwerk.
 2. Am PC "DartPulse Turnier starten.bat" doppelt anklicken.
+   Beim allerersten Start fragt Windows einmal nach Administratorrechten
+   (Freigabe für die Tablets) - mit "Ja" bestätigen.
    Das schwarze Fenster während des ganzen Turniers offen lassen.
-3. In der Turnier-Zentrale steht die Adresse für die Tablets, z. B.
-   http://192.168.178.20:8080  und die PIN der Turnierleitung.
-4. Spieler: "Spieler" -> Namen eintragen (ein Name pro Zeile).
-   Die Liste bleibt für spätere Turniere erhalten.
-5. Turnier anlegen: "Turniere" -> "+ Neues Turnier". Gruppenphase und KO-Phase
-   lassen sich komplett einstellen (Spielmodus, Wertung, Setzung, Legs je Runde ...).
-   Spieler eintragen: auf der Turnierseite Namen einfügen.
-6. Leitstand öffnen ("📺 Leitstand"): Anzahl Boards (bis 8) und die IP-Adresse
-   jedes Autodarts-Boards eintragen (steht im Autodarts Board Manager), Port 3180.
-   Der Turnier-PC verbindet sich selbst mit allen Autodarts-Boards und schickt
-   die Würfe an die Tablets. Im Leitstand steht bei jedem Board "verbunden".
-   Die Tablets brauchen KEINE Verbindung zu Autodarts.
-7. An jedem Board ein Tablet/Laptop:
-   - Browser öffnen, Adresse aus Schritt 3 eingeben.
-   - "Mit PIN anmelden", PIN eingeben.
-   - Beim Turnier auf das passende Board tippen (z. B. "Board 3").
-   - Optional "Vollbild".
-   Ab jetzt zeigt das Tablet immer das Spiel, das auf diesem Board dran ist.
-8. Turnier starten (Turnierseite). Freie Boards werden automatisch mit dem
-   nächsten Spiel belegt – auch jedes Mal, wenn ein Spiel fertig ist.
-   (Abschalten im Leitstand: "Freie Boards automatisch belegen".)
-   Am Board nur "Spiel starten" tippen. Dann wird ausgebullt: jeder wirft einen
-   Dart auf das Bull, wer näher an der Mitte ist (in mm), beginnt.
-   Autodarts zählt, Korrekturen gehen über "Korrigieren".
+
+EINMALIGE EINRICHTUNG DER BOARDS (ca. 2 Minuten)
+3. In der Zentrale "Einrichtung starten":
+   a) "Boards suchen" - der PC findet alle Autodarts im Netzwerk selbst.
+   b) "Per Dart zuordnen" - reihum in jedes Board einen Dart werfen:
+      das erste wird Board 1, das nächste Board 2 usw.
+   c) "Speichern" - jetzt erscheinen die QR-Codes. Am besten ausdrucken
+      und an die Boards kleben.
+4. Tablets koppeln: Kamera-App am Tablet öffnen, auf den QR-Code des Boards
+   halten, Link antippen. Fertig - das Tablet ist angemeldet und zeigt den
+   Board-Bildschirm. (Tablet muss im selben WLAN sein.)
+5. In der Zentrale zeigt die Tabelle "Boards" für jedes Board zwei Ampeln:
+   Autodarts verbunden / Tablet verbunden. Alles grün = bereit.
+
+TURNIER
+6. Spieler: "Spieler" -> Namen eintragen (ein Name pro Zeile).
+7. Turnier anlegen: "Turniere" -> "+ Neues Turnier" (Gruppenphase und KO-Phase
+   komplett einstellbar). Spieler auf der Turnierseite eintragen, starten.
+8. Freie Boards werden automatisch mit dem nächsten Spiel belegt. Am Tablet
+   "Spiel starten" tippen, dann wird ausgebullt (wer näher an der Mitte ist,
+   in mm, beginnt). Autodarts zählt, Korrekturen über "Korrigieren".
 9. Nach der Gruppenphase auf der Turnierseite "KO-Runde starten".
 10. Fernseher/Beamer: "Live-Ticker (Fernseher)" öffnen.
+
+Die Einrichtung bleibt gespeichert. Beim nächsten Turnier nur PC starten -
+die Tablets wissen noch, welches Board sie sind.
 
 
 TIPPS
@@ -58,9 +60,11 @@ TIPPS
   und mobile Daten ausschalten, sonst wechseln sie ins Mobilfunknetz.
 - Am besten Chrome oder Edge verwenden.
 - Tablets erreichen den PC nicht?
-  * Netzwerk in Windows auf "Privat" stellen (Einstellungen -> Netzwerk -> Eigenschaften).
   * "Firewall freigeben (als Administrator).bat" mit Rechtsklick
-    "Als Administrator ausführen" starten.
+    "Als Administrator ausführen" starten (falls die Abfrage beim ersten
+    Start abgelehnt wurde).
+- Ein Board wird bei der Suche nicht gefunden?
+  * Im Assistenten "IP von Hand eingeben" (steht im Autodarts Board Manager).
   * Gibt es eine Gäste-WLAN-Funktion, nicht das Gäste-WLAN nutzen
     (dort können sich Geräte oft gegenseitig nicht sehen).
 - Fällt der PC kurz aus oder wird das Fenster geschlossen: einfach wieder starten.

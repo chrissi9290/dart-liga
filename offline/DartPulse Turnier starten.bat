@@ -21,6 +21,17 @@ if not defined NODE (
   exit /b 1
 )
 
+REM Einmalig: Tablets ins Netz lassen (Windows fragt dafuer nach Administratorrechten)
+netsh advfirewall firewall show rule name="DartPulse-Turnier" >nul 2>&1
+if errorlevel 1 (
+  echo.
+  echo   Einmalig: Windows fragt gleich nach Administratorrechten,
+  echo   damit die Tablets den Turnier-PC erreichen. Bitte mit "Ja" bestaetigen.
+  echo.
+  powershell -NoProfile -Command "try { Start-Process -FilePath netsh -Verb RunAs -WindowStyle Hidden -Wait -ArgumentList 'advfirewall firewall add rule name=DartPulse-Turnier dir=in action=allow protocol=TCP localport=8080-8090 profile=any' } catch { exit 1 }"
+  if errorlevel 1 echo   Freigabe uebersprungen - Tablets erreichen den PC evtl. nicht. Spaeter "Firewall freigeben (als Administrator).bat" starten.
+)
+
 "%NODE%" server.js --open
 echo.
 echo   Der Server wurde beendet.

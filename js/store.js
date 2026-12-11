@@ -206,6 +206,7 @@ function lanConnect() {
   lanSource.onmessage = async e => {
     let ev; try { ev = JSON.parse(e.data); } catch { return; }
     if (ev.reload) { location.reload(); return; }
+    if (ev.tablets) { tabletListeners.forEach(cb => { try { cb(ev.tablets); } catch { } }); return; }
     if (ev.board) { (boardListeners.get(ev.board) || new Set()).forEach(cb => { try { cb(ev); } catch (err) { console.error(err); } }); return; }
     if (ev.hello) {
       setLanStatus(true);
@@ -248,11 +249,18 @@ export const lanApi = {
   async login(pin) { await lanFetch('/api/login', { method: 'POST', body: JSON.stringify({ pin }) }); localStorage.setItem(LANPIN, String(pin)); auth._set(LAN_ADMIN()); },
   logout() { localStorage.removeItem(LANPIN); auth._set(null); },
   pin: () => lanFetch('/api/pin').then(r => r.pin),
+  storedPin: () => localStorage.getItem(LANPIN),
+  scan: () => lanFetch('/api/scan', { method: 'POST', body: '{}' }).then(r => r.found),
+  probe: (host, port) => lanFetch('/api/probe', { method: 'POST', body: JSON.stringify({ host, port }) }),
+  status: () => lanFetch('/api/status'),
+  hello: (nr, name) => lanFetch('/api/hello', { method: 'POST', body: JSON.stringify({ nr, name }) }).catch(() => {}),
   reset: keepPlayers => lanFetch('/api/reset', { method: 'POST', body: JSON.stringify({ keepPlayers }) }),
   import: data => lanFetch('/api/import', { method: 'POST', body: JSON.stringify(data) }),
 };
 // Autodarts über den Turnier-PC: Würfe je Board ("host:port") kommen per Server-Sent Events
 const boardListeners = new Map();
+const tabletListeners = new Set();
+export const onTablets = cb => { tabletListeners.add(cb); return () => tabletListeners.delete(cb); };
 export const lanBoards = {
   subscribe(key, cb) {
     if (!boardListeners.has(key)) boardListeners.set(key, new Set());

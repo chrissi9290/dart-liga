@@ -4,6 +4,7 @@ import { db, auth, refreshPlayers } from '../store.js';
 import { esc, $, $$, toast, fail, confirmBox, num, needLogin } from '../ui.js';
 import { newGame, replay, validateAction, currentRest, computeStats, dartLabel, dartValue, fixVisit, matchTarget, modeLabel, progressLabel } from '../x01.js';
 import { visitFinal } from '../traindata.js';
+import { bullOffLocal } from '../bulloff.js';
 import { AutodartsBoard, getBoardSettings } from '../autodarts.js';
 import { LEVELS, PLACEMENT, botDartSigma } from '../bot.js';
 import { padHtml, bindPad } from '../pad.js';
@@ -27,8 +28,14 @@ export async function render(main, optStr) {
   if (placement) { o.start = 501; o.legs = PLACEMENT.legs; o.out = 'double'; o.p1 = ''; }
   const names = [o.p1 || auth.user.name, placement ? `Einstufungs-Bot (Ø ${PLACEMENT.avg})` : level ? `Computer (Level ${level})` : (o.p2 || 'Gast')];
   const meIdx = !o.p1 || o.p1 === auth.user.name ? 0 : -1;
+  let first = o.first === '1' ? 1 : o.first === '0' ? 0 : null;
+  if (first == null && botSigma == null) {           // zwei Menschen am Board: ausbullen
+    first = await bullOffLocal({ names });
+    if (first == null) { location.hash = '#/spielen'; return; }
+  }
+  if (first == null) first = Math.random() < .5 ? 0 : 1;
   const game = newGame({ start: +o.start || 501, legsToWin: +o.legs || 2, setsToWin: +o.sets || 0, out: o.out || 'double', players: [{ id: 'a' }, { id: 'b' }],
-    firstStarter: o.first === '1' ? 1 : o.first === '0' ? 0 : (Math.random() < .5 ? 0 : 1) });
+    firstStarter: first });
   let placementResult = null;
   let mod = 1, manual = false, board = null, bstate = ['off', 'nicht verbunden'], timer = null, saved = false, stopped = false, forfeit = null;
   const pip = new Pip();

@@ -148,7 +148,7 @@ export async function renderBoard(main, tid, nrStr) {
     if (!m.live_state) {
       main.innerHTML = `<div class="hero" style="text-align:center;padding:40px 20px"><div class="muted">${esc(b.name)} · ${esc(t.name)} · ${esc(matchLabel(m, matches))}</div>
         <h1 style="font-size:clamp(2.4rem,7vw,4.5rem)">${esc(pname(m.p1))} <span class="muted">gegen</span> ${esc(pname(m.p2))}</h1>
-        <p>Bitte ans Board – ausbullen, dann starten.</p><button class="btn primary" id="go" style="font-size:1.5rem;padding:12px 30px">Spiel starten</button></div>`;
+        <p>Bitte ans Board. Nach dem Start wird ausgebullt – das System ermittelt, wer beginnt.</p><button class="btn primary" id="go" style="font-size:1.5rem;padding:12px 30px">Spiel starten</button></div>`;
       $('#go').onclick = () => startGame(t, b, m);
     } else startGame(t, b, m);
   };
@@ -158,7 +158,7 @@ export async function renderBoard(main, tid, nrStr) {
     currentId = m.id;
     setCamHost(b.host, b.port);
     gameCleanup = await renderGame(box, m.id, {
-      forceMode: 'local', board: { host: b.host, port: b.port }, title: `${b.name} · ${t.name}`,
+      forceMode: 'local', bullOff: true, board: { host: b.host, port: b.port }, title: `${b.name} · ${t.name}`,
       onCancel: () => { currentId = null; check(); },
       onDone: row => {
         if (showResult) return;

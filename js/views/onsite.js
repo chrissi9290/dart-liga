@@ -1,5 +1,5 @@
 // Vor-Ort-Turniere: Leitstand für bis zu 6 Boards + Bildschirm je Board (nur Admin)
-import { db, auth, pname, isLan, lanBoards } from '../store.js';
+import { db, auth, pname, isLan, lanBoards, lanApi } from '../store.js';
 import { esc, $, $$, toast, fail, autoRefresh, confirmBox } from '../ui.js';
 import { replay } from '../x01.js';
 import { roundName, stageLabel } from '../competition.js';
@@ -14,6 +14,16 @@ const adminOnly = main => {
   return true;
 };
 const defaultBoards = () => [{ nr: 1, name: 'Board 1', host: '127.0.0.1', port: 3180 }];
+// Offline: Boards aus der Einrichtung (Assistent) gelten für alle Turniere ohne eigene Board-Liste
+export async function globalBoards() {
+  if (!isLan) return [];
+  return (await db.list('app_settings', { id: 'boards' }))[0]?.value || [];
+}
+export async function boardsOf(t) {
+  if (Array.isArray(t.boards) && t.boards.length) return t.boards;
+  const g = await globalBoards();
+  return g.length ? g : defaultBoards();
+}
 
 // Reihenfolge der wartenden Spiele: Gruppenphase nach Runde, dann KO nach Runde/Slot
 function queue(matches) {
@@ -43,7 +53,7 @@ export async function renderControl(main, tid) {
     const t = await db.get('tournaments', tid);
     if (!t) { main.innerHTML = '<div class="card">Turnier nicht gefunden.</div>'; return; }
     const matches = await db.list('matches', { tournament_id: tid });
-    const boards = (Array.isArray(t.boards) && t.boards.length ? t.boards : defaultBoards());
+    const boards = await boardsOf(t);
     const eb = editBoards || boards;
     const q = queue(matches);
     const onBoard = nr => matches.filter(m => m.board === nr && m.status !== 'done').sort((a, b) => new Date(b.called_at || 0) - new Date(a.called_at || 0))[0];
@@ -159,7 +169,7 @@ export async function renderBoard(main, tid, nrStr) {
   const check = async () => {
     const t = await db.get('tournaments', tid);
     if (!t) { main.innerHTML = '<div class="card">Turnier nicht gefunden.</div>'; return; }
-    const b = (t.boards || []).find(x => x.nr === nr) || (nr === 1 ? defaultBoards()[0] : null);
+    const b = (await boardsOf(t)).find(x => x.nr === nr) || null;
     if (!b) { main.innerHTML = `<div class="card"><h2>Board ${nr} ist nicht eingerichtet</h2><p>Lege es im <a href="#/vorort/${tid}">Leitstand</a> an.</p></div>`; return; }
     if (showResult) return; // Ergebnis wird gerade angezeigt
     const matches = await db.list('matches', { tournament_id: tid });
@@ -209,6 +219,9 @@ export async function renderBoard(main, tid, nrStr) {
   };
 
   await check();
-  const stop = autoRefresh(['matches', 'tournaments'], check, 500, { live: true });
-  return () => { stop(); stopGame(); stopIdle(); };
+  const stop = autoRefresh(['matches', 'tournaments', 'app_settings'], check, 500, { live: true });
+  // Offline: dem Turnier-PC melden, dass an diesem Board ein Tablet läuft
+  const hello = () => { if (isLan) lanApi.hello(nr, navigator.userAgent.match(/\(([^;)]+)/)?.[1] || ''); };
+  hello(); const helloT = setInterval(hello, 10000);
+  return () => { stop(); stopGame(); stopIdle(); clearInterval(helloT); };
 }

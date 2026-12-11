@@ -18,7 +18,7 @@ const BACKUP_DIR = path.join(DATA_DIR, 'sicherungen');
 const START_PORT = +process.env.PORT || 8080;
 const BACKUP_EVERY = 10 * 60 * 1000, BACKUP_KEEP = 40;
 
-const TABLES = ['profiles', 'tournaments', 'tournament_members', 'matches', 'player_stats', 'messages', 'proposals', 'notifications',
+const TABLES = ['app_settings', 'profiles', 'tournaments', 'tournament_members', 'matches', 'player_stats', 'messages', 'proposals', 'notifications',
   'sanctions', 'visit_snaps', 'bug_reports', 'seasons', 'season_members', 'leagues', 'league_members', 'friendships', 'ratings',
   'training_results', 'training_duels', 'push_subscriptions'];
 
@@ -92,8 +92,13 @@ setInterval(() => { for (const res of clients) { try { res.write(': ping\n\n'); 
 // Die Tablets verbinden sich nicht selbst mit Autodarts: Der Server hält je Board eine Verbindung
 // zum Board Manager und reicht Würfe und Status per Server-Sent Events weiter.
 const boardConns = new Map(); // "host:port" -> { ws, status, text, last, retry, timer, wanted }
+const scanned = new Map();    // beim Suchen gefundene Boards: "host:port" -> { host, port, until }
+const globalBoards = () => (store.tables.app_settings || []).find(r => r.id === 'boards')?.value || [];
+const boardsOf = t => Array.isArray(t.boards) && t.boards.length ? t.boards : globalBoards().length ? globalBoards() : [{ nr: 1, name: 'Board 1' }];
 function wantedBoards() {
   const out = new Map();
+  for (const b of globalBoards()) if (b && b.host) out.set(`${b.host}:${+b.port || 3180}`, { host: b.host, port: +b.port || 3180 });
+  for (const [key, b] of scanned) if (b.until > Date.now()) out.set(key, b); else scanned.delete(key);
   for (const t of store.tables.tournaments || []) {
     if (t.status === 'done' || !Array.isArray(t.boards)) continue;
     for (const b of t.boards) if (b && b.host) out.set(`${b.host}:${+b.port || 3180}`, { host: b.host, port: +b.port || 3180 });
@@ -152,7 +157,7 @@ function autoFill() {
   const matches = store.tables.matches || [], idx = tableOf('matches') && index.get('matches');
   for (const t of store.tables.tournaments || []) {
     if (t.status !== 'running' || t.auto_boards === false) continue;
-    const boards = Array.isArray(t.boards) && t.boards.length ? t.boards : [{ nr: 1 }];
+    const boards = boardsOf(t);
     const ms = matches.filter(m => m.tournament_id === t.id);
     const busy = new Set(ms.filter(m => m.board && m.status !== 'done').flatMap(m => [m.p1, m.p2]));
     const queue = ms.filter(m => m.p1 && m.p2 && m.status !== 'done' && !m.board && !m.bye)
@@ -170,9 +175,64 @@ function autoFill() {
   }
 }
 function afterWrite(table) {
-  if (table === 'tournaments') syncBoards();
+  if (table === 'tournaments' || table === 'app_settings') syncBoards();
   if (table === 'tournaments' || table === 'matches') scheduleFill();
 }
+
+/* ---------------- Boards im Netzwerk suchen ---------------- */
+// Probiert im eigenen Netz (x.x.x.1–254) Port 3180 und prüft, ob dort ein Autodarts Board Manager antwortet.
+const net = require('net');
+function tcpOpen(host, port, ms = 700) {
+  return new Promise(res => {
+    const sock = net.connect({ host, port }); let done = false;
+    const end = ok => { if (done) return; done = true; sock.destroy(); res(ok); };
+    sock.setTimeout(ms, () => end(false)); sock.once('connect', () => end(true)); sock.once('error', () => end(false));
+  });
+}
+function isAutodarts(host, port, ms = 2500) {
+  if (typeof WebSocket === 'undefined') return Promise.resolve(true);
+  return new Promise(res => {
+    let ws, done = false;
+    const end = ok => { if (done) return; done = true; try { ws.close(); } catch { } res(ok); };
+    try { ws = new WebSocket(`ws://${host}:${port}/api/events`); } catch { return res(false); }
+    ws.onopen = () => end(true); ws.onerror = () => end(false); setTimeout(() => end(false), ms);
+  });
+}
+let scanning = null;
+async function scanNetwork(port = 3180) {
+  if (scanning) return scanning;
+  scanning = (async () => {
+    const hosts = new Set(['127.0.0.1']);
+    for (const a of lanAddresses()) { const base = a.address.split('.').slice(0, 3).join('.'); for (let i = 1; i < 255; i++) hosts.add(`${base}.${i}`); }
+    const list = [...hosts], open = [];
+    let k = 0;
+    await Promise.all(Array.from({ length: 64 }, async () => { while (k < list.length) { const h = list[k++]; if (await tcpOpen(h, port)) open.push(h); } }));
+    const found = [];
+    for (const h of open) if (await isAutodarts(h, port)) found.push({ host: h, port });
+    // Der eigene PC taucht unter 127.0.0.1 und seiner LAN-Adresse auf – nur einmal zeigen
+    const mine = new Set(lanAddresses().map(a => a.address));
+    const out = found.filter(f => !(f.host === '127.0.0.1' && found.some(g => g.port === f.port && mine.has(g.host))));
+    for (const f of out) scanned.set(`${f.host}:${f.port}`, { ...f, until: Date.now() + 60 * 60e3 });
+    syncBoards();
+    return out;
+  })();
+  try { return await scanning; } finally { scanning = null; }
+}
+
+/* ---------------- Tablets: wer ist gerade verbunden ---------------- */
+const tablets = new Map(); // Board-Nr -> { at, name }
+const TABLET_TTL = 25000;
+function tabletHello(nr, name) {
+  const was = tablets.get(nr), online = was && Date.now() - was.at < TABLET_TTL;
+  tablets.set(nr, { at: Date.now(), name: String(name || '').slice(0, 60) });
+  if (!online) broadcast({ tablets: tabletStatus() });
+}
+const tabletStatus = () => Object.fromEntries([...tablets].map(([nr, t]) => [nr, { online: Date.now() - t.at < TABLET_TTL, at: t.at, name: t.name }]));
+setInterval(() => {
+  let changed = false;
+  for (const [, t] of tablets) { const on = Date.now() - t.at < TABLET_TTL; if (t.on !== on) { t.on = on; changed = true; } }
+  if (changed) broadcast({ tablets: tabletStatus() });
+}, 5000);
 
 /* ---------------- HTTP ---------------- */
 function httpError(code, msg) { const e = new Error(msg); e.code = code; return e; }
@@ -236,6 +296,20 @@ async function api(req, res, url) {
   }
   if (parts[1] === 'data' && method === 'GET') return send(res, 200, { seq, tables: store.tables });
   if (parts[1] === 'boards' && method === 'GET') return send(res, 200, [...boardConns].map(([key, c]) => ({ key, status: c.status, text: c.text, last: c.last })));
+  if (parts[1] === 'status' && method === 'GET') return send(res, 200, { boards: [...boardConns].map(([key, c]) => ({ key, status: c.status, text: c.text })), tablets: tabletStatus() });
+  if (parts[1] === 'hello' && method === 'POST') { const b = await readBody(req); if (+b.nr > 0) tabletHello(+b.nr, b.name); return send(res, 200, { ok: true }); }
+  if (parts[1] === 'probe' && method === 'POST') {
+    if (!canWrite(req)) throw httpError(403, 'Nur mit PIN der Turnierleitung');
+    const bb = await readBody(req), host = String(bb.host || '').trim(), port = +bb.port || 3180;
+    if (!/^[\w.-]{1,100}$/.test(host)) throw httpError(400, 'Ungültige Adresse');
+    const ok = await tcpOpen(host, port, 1500) && await isAutodarts(host, port);
+    if (ok) { scanned.set(`${host}:${port}`, { host, port, until: Date.now() + 60 * 60e3 }); syncBoards(); }
+    return send(res, 200, { ok, host, port });
+  }
+  if (parts[1] === 'scan' && method === 'POST') {
+    if (!canWrite(req)) throw httpError(403, 'Nur mit PIN der Turnierleitung');
+    return send(res, 200, { found: await scanNetwork(+(await readBody(req)).port || 3180) });
+  }
   if (parts[1] === 'export' && method === 'GET') {
     const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': `attachment; filename="dartpulse-turnier-${stamp}.json"` });

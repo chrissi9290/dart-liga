@@ -61,7 +61,7 @@ Webseite für Online-Dart mit **Autodarts**: Ligen über 3 Monate, Tagesturniere
 - **Demo-Modus**: Ohne Supabase läuft alles im Browser (localStorage) – gut zum Ausprobieren.
 
 ## Offline-Turniere (ohne Internet)
-Im Ordner [`offline/`](offline/) liegt ein kleiner Server für den Turnier-PC (Windows, braucht nur Node.js). Er liefert die Seite an alle Tablets im WLAN, speichert alles in `daten/` (mit automatischen Sicherungen) und verteilt Änderungen sofort. Turnierleitung per PIN, bis zu 8 Boards mit Autodarts – der Turnier-PC verbindet sich selbst mit allen Board Managern und reicht die Würfe an die Tablets weiter; freie Boards werden automatisch mit dem nächsten Spiel belegt. Board-Bildschirm je Tablet, Live-Ticker für den Fernseher. Das fertige Paket baut `sh offline/paket-bauen.sh`; die Bedienung steht in [`offline/ANLEITUNG.txt`](offline/ANLEITUNG.txt).
+Im Ordner [`offline/`](offline/) liegt ein kleiner Server für den Turnier-PC (Windows, braucht nur Node.js). Er liefert die Seite an alle Tablets im WLAN, speichert alles in `daten/` (mit automatischen Sicherungen) und verteilt Änderungen sofort. Turnierleitung per PIN, bis zu 8 Boards mit Autodarts – der Turnier-PC verbindet sich selbst mit allen Board Managern und reicht die Würfe an die Tablets weiter; freie Boards werden automatisch mit dem nächsten Spiel belegt. Einrichtungs-Assistent: Boards im Netzwerk suchen, per Dart-Wurf zuordnen, Tablets per QR-Code koppeln, Ampeln für Autodarts und Tablets. Board-Bildschirm je Tablet, Live-Ticker für den Fernseher. Das fertige Paket baut `sh offline/paket-bauen.sh`; die Bedienung steht in [`offline/ANLEITUNG.txt`](offline/ANLEITUNG.txt).
 
 ## Einrichtung
 

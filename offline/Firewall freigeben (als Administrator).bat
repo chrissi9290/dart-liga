@@ -11,10 +11,9 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-netsh advfirewall firewall delete rule name="DartPulse Turnier" >nul 2>&1
-netsh advfirewall firewall add rule name="DartPulse Turnier" dir=in action=allow protocol=TCP localport=8080-8090 profile=private,domain
+netsh advfirewall firewall delete rule name="DartPulse-Turnier" >nul 2>&1
+netsh advfirewall firewall add rule name="DartPulse-Turnier" dir=in action=allow protocol=TCP localport=8080-8090 profile=any
 echo.
-echo   Freigegeben: Port 8080 bis 8090 im privaten Netzwerk.
-echo   Wichtig: Das WLAN/Netzwerk muss in Windows als "Privates Netzwerk" eingestellt sein.
+echo   Freigegeben: Port 8080 bis 8090.
 echo.
 pause

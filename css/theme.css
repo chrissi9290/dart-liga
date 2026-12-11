@@ -359,3 +359,4 @@ details > summary::-webkit-details-marker{display:none}
 .features-card summary::-webkit-details-marker { display: none; }
 .mainnav a.nav-off { opacity: .5; }
 .mainnav a.nav-off::after { content: ' 🔒'; font-size: .75em; }
+.updbar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 90; background: #101a3a; border: 1px solid var(--gold); border-radius: 12px; padding: 10px 14px; box-shadow: 0 8px 30px rgba(0,0,0,.5); display: flex; gap: 12px; align-items: center; max-width: calc(100% - 24px); }

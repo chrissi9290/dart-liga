@@ -128,6 +128,7 @@ async function start() {
     return;
   }
   await loadFeatures();
+  watchForUpdate();
   renderUserbox(); applyNav(); updateBell(); startNotifications(); banners();
   onFeatures(() => { applyNav(); });
   db.subscribe('sanctions', () => banners());
@@ -143,5 +144,25 @@ document.addEventListener('click', e => {
   if (a && !e.defaultPrevented && !e.ctrlKey && !e.metaKey && a.getAttribute('href') === location.hash) { e.preventDefault(); route(); }
 });
   route();
+}
+// Neue Version auf dem Server? Dann Hinweis zum Neuladen (sonst laufen bis zum Neuladen alte Seitenteile weiter)
+function watchForUpdate() {
+  let first = null;
+  const sig = async () => {
+    const r = await fetch('index.html', { method: 'HEAD', cache: 'no-store' });
+    return `${r.headers.get('etag') || ''}|${r.headers.get('last-modified') || ''}`;
+  };
+  const check = async () => {
+    try {
+      const now = await sig();
+      if (first === null) { first = now; return; }
+      if (now !== first && !document.getElementById('updbar')) {
+        document.body.insertAdjacentHTML('beforeend', `<div id="updbar" class="updbar">Es gibt eine neue Version von ${esc(CONFIG.siteName)}. <button class="btn small primary" id="updgo">Jetzt neu laden</button></div>`);
+        document.getElementById('updgo').onclick = () => location.reload();
+      }
+    } catch { }
+  };
+  check(); setInterval(check, 3 * 60e3);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
 }
 start();

@@ -1,6 +1,6 @@
 // Start, Router und Kopfzeile
 import { initStore, auth, isOnline, isLan, onLanStatus, lanState } from './store.js';
-import { loadFeatures, featureForPath, isOn, applyNav, comingSoonHtml, adminOffBanner, onFeatures } from './features.js';
+import { loadFeatures, featureForPath, isOn, applyNav, comingSoonHtml, adminOffBanner, onFeatures, previewOn } from './features.js';
 import { $, $$, esc, fail } from './ui.js';
 import { registerSW, startNotifications, onNotifyChange, unreadCount } from './notify.js';
 import { sweepNoShows } from './fairplay.js';
@@ -67,12 +67,12 @@ async function route() {
       $$('#mainnav a').forEach(a => a.classList.toggle('active', a.dataset.nav === nav));
       // Noch nicht freigeschaltete Bereiche: Spieler sehen „Kommt bald“, Admins einen Hinweis
       const feat = featureForPath(path);
-      if (feat && !isOn(feat.key) && !auth.isAdmin) { main.innerHTML = comingSoonHtml(feat); window.scrollTo(0, 0); return; }
+      if (feat && !isOn(feat.key) && !previewOn()) { main.innerHTML = comingSoonHtml(feat); window.scrollTo(0, 0); return; }
       main.innerHTML = '<p class="muted">Lade …</p>';
       // Jede Seite zeigt frische Daten: Zwischenspeicher leeren, Spielerliste neu holen
       try { db.invalidateAll?.(); await refreshPlayers(); } catch { }
       try { cleanup = await fn(main, ...m.slice(1)); } catch (e) { fail(e); main.innerHTML = `<div class="card"><h2>Fehler</h2><p>${esc(e.message)}</p></div>`; }
-      if (feat && !isOn(feat.key) && auth.isAdmin) main.insertAdjacentHTML('afterbegin', adminOffBanner(feat));
+      if (feat && !isOn(feat.key) && previewOn()) main.insertAdjacentHTML('afterbegin', adminOffBanner(feat));
       window.scrollTo(0, 0);
       return;
     }
@@ -130,7 +130,8 @@ async function start() {
   await loadFeatures();
   watchForUpdate();
   renderUserbox(); applyNav(); updateBell(); startNotifications(); banners();
-  onFeatures(() => { applyNav(); });
+  // Schalter geändert (hier oder auf einem anderen Gerät): Menü und aktuelle Seite sofort anpassen
+  onFeatures(() => { applyNav(); if (!location.hash.startsWith('#/admin')) route(); });
   db.subscribe('sanctions', () => banners());
   setTimeout(() => sweepNoShows().catch(() => {}), 3000);
   setInterval(() => sweepNoShows().catch(() => {}), 60000);

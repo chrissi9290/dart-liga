@@ -1,6 +1,6 @@
 // Funktionen freischalten: Der Admin legt fest, was Spieler schon sehen.
-// Ausgeschaltete Bereiche verschwinden aus dem Menü und zeigen „Kommt bald“. Admins sehen alles (zum Testen).
-// Solange nichts gespeichert ist, ist alles an.
+// Ausgeschaltete Bereiche verschwinden komplett – auch für Admins. Nur wer als Admin die
+// Vorschau einschaltet (pro Gerät), sieht sie zum Testen. Solange nichts gespeichert ist, ist alles an.
 import { db, auth, isLan } from './store.js';
 
 export const FEATURES = [
@@ -40,8 +40,12 @@ export async function loadFeatures() {
 
 // Für alle freigeschaltet?
 export const isOn = key => isLan || !state || state[key] !== false;
-// Darf der aktuelle Nutzer es sehen? (Admins immer)
-export const canSee = key => isOn(key) || !!auth.isAdmin;
+// Admin-Vorschau: gesperrte Bereiche auf diesem Gerät trotzdem anzeigen (zum Testen)
+const PREVIEW = 'dartpulse:vorschau';
+export const previewOn = () => { try { return !!auth.isAdmin && localStorage.getItem(PREVIEW) === '1'; } catch { return false; } };
+export function setPreview(on) { try { on ? localStorage.setItem(PREVIEW, '1') : localStorage.removeItem(PREVIEW); } catch { } listeners.forEach(cb => { try { cb(); } catch { } }); }
+// Darf der aktuelle Nutzer es sehen?
+export const canSee = key => isOn(key) || previewOn();
 export const featureState = () => Object.fromEntries(FEATURES.map(f => [f.key, isOn(f.key)]));
 
 export function featureForPath(path) {
@@ -62,9 +66,9 @@ export function applyNav() {
   for (const f of FEATURES) for (const n of f.nav || []) {
     document.querySelectorAll(`#mainnav a[data-nav="${n}"]`).forEach(a => {
       const on = isOn(f.key);
-      a.classList.toggle('hidden', !on && !auth.isAdmin);
-      a.classList.toggle('nav-off', !on && !!auth.isAdmin);
-      a.title = !on && auth.isAdmin ? 'Für Spieler noch ausgeschaltet' : '';
+      a.classList.toggle('hidden', !on && !previewOn());
+      a.classList.toggle('nav-off', !on && previewOn());
+      a.title = !on && previewOn() ? 'Für Spieler noch ausgeschaltet (Vorschau)' : '';
     });
   }
 }
@@ -77,5 +81,5 @@ export function comingSoonHtml(f) {
 }
 export function adminOffBanner(f) {
   return `<div class="banner" style="background:rgba(242,194,48,.15);border:1px solid rgba(242,194,48,.5);color:var(--text);margin-bottom:12px">
-    🔒 <b>${f.label}</b> ist für Spieler noch ausgeschaltet – nur du als Admin siehst das. <a href="#/admin">Freischalten</a></div>`;
+    🔒 <b>${f.label}</b> ist für Spieler noch ausgeschaltet – du siehst es nur, weil die Admin-Vorschau an ist. <a href="#/admin">Einstellungen</a></div>`;
 }

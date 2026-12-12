@@ -11,6 +11,7 @@ import { db, refreshPlayers } from './store.js';
 // Ansichten werden erst geladen, wenn man sie öffnet (schnellerer Start)
 const lazy = (file, fn) => async (...a) => (await import(`./views/${file}.js`))[fn](...a);
 const routes = [
+  [/^\/turnier-live\/([\w-]+)$/, lazy('offlinelive', 'render'), 'ticker'],
   [/^\/?$/, lazy('home', 'render'), 'home'],
   [/^\/login$/, lazy('login', 'render'), ''],
   [/^\/ligen$/, lazy('leagues', 'renderList'), 'ligen'],

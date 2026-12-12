@@ -1,6 +1,8 @@
 // Offline-Turnier: Startseite (Verbindung, Boards, Daten), Spielerliste und PIN-Anmeldung
-import { db, auth, pname, players, lanApi, refreshPlayers, onTablets } from '../store.js';
+import { db, auth, pname, players, lanApi, refreshPlayers, onTablets, onOnlineStatus } from '../store.js';
 import { esc, $, $$, toast, fail, confirmBox, autoRefresh, badge, fmtDateLong } from '../ui.js';
+import { CONFIG } from '../config.js';
+const CONFIG_SITE = (CONFIG.siteUrl || 'DartPulse online').replace(/^https?:\/\//, '').replace(/\/$/, '');
 
 const BOARD_KEY = 'dartpulse:mein-board';
 export const myBoard = () => { try { return JSON.parse(localStorage.getItem(BOARD_KEY) || 'null'); } catch { return null; } };
@@ -23,6 +25,8 @@ export async function renderLogin(main) {
   };
 }
 
+const onlineLine = on => `<span class="dot ${on.lastError ? 'err' : on.lastOk ? 'on' : ''}"></span> ${on.lastError ? esc(on.lastError) : on.lastOk ? `Live – zuletzt gesendet ${new Date(on.lastOk).toLocaleTimeString('de-DE')}${on.tournament ? ` (${esc(on.tournament)})` : ''}` : 'Verbinde …'}`;
+
 export async function renderHome(main) {
   if (!auth.isAdmin) {
     const ts = (await db.list('tournaments')).filter(t => t.status !== 'done');
@@ -40,6 +44,8 @@ export async function renderHome(main) {
     const mb = myBoard();
     const gBoards = (await db.list('app_settings', { id: 'boards' }))[0]?.value || [];
     const st = await lanApi.status().catch(() => ({ boards: [], tablets: {} }));
+    const on = await lanApi.online().catch(() => ({}));
+    await loadQr();
     const adOk = b => st.boards.find(x => x.key === `${b.host}:${+b.port || 3180}`)?.status === 'connected';
     const tabOk = b => !!st.tablets?.[b.nr]?.online;
     const nPlayers = [...players.values()].filter(p => !p.is_team).length;
@@ -76,6 +82,17 @@ export async function renderHome(main) {
         </div>`;
     }).join('') : '<div class="empty">Noch kein Turnier. <a href="#/turniere">Turnier anlegen</a></div>'}
     ${done.length ? `<details class="card"><summary>Beendete Turniere (${done.length})</summary><ul class="list" style="margin-top:8px">${done.map(t => `<li><a href="#/turnier/${t.id}">${esc(t.name)}</a><span class="spacer"></span><small class="muted">${fmtDateLong(t.date)}${t.winner ? ` · 🏆 ${esc(pname(t.winner))}` : ''}</small></li>`).join('')}</ul></details>` : ''}
+    <div class="card"><h2>Live im Internet</h2>
+      ${on.configured === false ? '<p class="muted">Keine Online-Adresse hinterlegt (js/config.js).</p>' : `
+      <p class="muted">Spielstände, Gruppen und KO-Baum erscheinen live auf ${esc(CONFIG_SITE)} – für Zuschauer, Familie und alle, die nicht vor Ort sind. Dafür braucht <b>nur dieser PC</b> Internet, z. B. ein Handy per USB-Kabel („USB-Tethering“) oder einen Router mit Internet. Das Turnier selbst läuft auch ohne weiter; fehlt das Internet, wird später alles nachgeschickt.</p>
+      <form id="fonline" class="row" style="margin:8px 0"><input name="code" placeholder="Live-Code, z. B. ABCDE-FGH23" value="" maxlength="40" style="max-width:220px" autocomplete="off">
+        <button class="btn ${on.enabled ? 'ghost' : 'primary'}">${on.enabled ? 'Code ändern' : 'Übertragung starten'}</button>
+        ${on.enabled ? '<button type="button" class="btn ghost" id="onstop">Übertragung stoppen</button>' : ''}</form>
+      <p class="muted"><small>Den Live-Code erzeugst du einmal online unter Admin → „Offline-Turniere live übertragen“.${on.hasCode ? ` Eingetragen: <b>${esc(on.codeHint)}</b>` : ''}</small></p>
+      ${on.enabled ? `<p id="onstat">${onlineLine(on)}</p>` : ''}
+      ${on.publicUrl ? `<div class="row" style="align-items:center;gap:16px"><div class="qr-card" style="max-width:170px;padding:8px">${qrMod.qrSvg(on.publicUrl, { size: 150 })}</div>
+        <div><b>Link für Zuschauer:</b><br><span style="word-break:break-all">${esc(on.publicUrl)}</span><br><small class="muted">QR-Code auf den Fernseher oder ans Plakat – Zuschauer verfolgen alles am Handy.</small></div></div>` : ''}`}
+    </div>
     <div class="card"><h2>Daten</h2>
       <p class="muted">Alles wird laufend auf dem Turnier-PC gespeichert (Ordner <code>daten</code>), dazu alle 10 Minuten eine Sicherung.</p>
       <div class="row"><a class="btn" href="/api/export" download>Sicherung herunterladen</a>
@@ -84,6 +101,13 @@ export async function renderHome(main) {
 
     $$('[data-board]').forEach(b => b.onclick = () => { setMyBoard({ nr: +b.dataset.board }); location.hash = `#/brett/${b.dataset.board}`; });
     const ub = $('#unboard'); if (ub) ub.onclick = () => { setMyBoard(null); draw(); };
+    const fo = $('#fonline'); if (fo) fo.onsubmit = async e => {
+      e.preventDefault();
+      const code = e.target.code.value.trim();
+      if (!code && !on.hasCode) return toast('Bitte den Live-Code eintragen', true);
+      try { await lanApi.setOnline({ ...(code ? { code } : {}), enabled: true }); toast('Übertragung gestartet'); draw(); } catch (err) { fail(err); }
+    };
+    const os = $('#onstop'); if (os) os.onclick = async () => { try { await lanApi.setOnline({ enabled: false }); draw(); } catch (err) { fail(err); } };
     const lo = $('#logout'); if (lo) lo.onclick = () => { lanApi.logout(); location.hash = '#/'; };
     $('#imp').onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
@@ -103,8 +127,10 @@ export async function renderHome(main) {
   await draw();
   const stopR = autoRefresh(['tournaments', 'matches', 'profiles', 'app_settings'], draw, 600);
   const offT = onTablets(() => draw());
+  // Status der Übertragung nur in der Zeile aktualisieren (kommt alle paar Sekunden)
+  const offO = onOnlineStatus(st => { const el = $('#onstat'); if (el && st.enabled) el.innerHTML = onlineLine(st); });
   const poll = setInterval(draw, 15000);   // Ampeln aktuell halten
-  return () => { stopR(); offT(); clearInterval(poll); };
+  return () => { stopR(); offT(); offO(); clearInterval(poll); };
 }
 
 // Spieler anlegen: mehrere Namen auf einmal, gegen Doppelte geschützt

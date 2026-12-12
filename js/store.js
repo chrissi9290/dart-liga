@@ -207,6 +207,7 @@ function lanConnect() {
     let ev; try { ev = JSON.parse(e.data); } catch { return; }
     if (ev.reload) { location.reload(); return; }
     if (ev.tablets) { tabletListeners.forEach(cb => { try { cb(ev.tablets); } catch { } }); return; }
+    if (ev.online) { onlineListeners.forEach(cb => { try { cb(ev.online); } catch { } }); return; }
     if (ev.board) { (boardListeners.get(ev.board) || new Set()).forEach(cb => { try { cb(ev); } catch (err) { console.error(err); } }); return; }
     if (ev.hello) {
       setLanStatus(true);
@@ -253,6 +254,8 @@ export const lanApi = {
   scan: () => lanFetch('/api/scan', { method: 'POST', body: '{}' }).then(r => r.found),
   probe: (host, port) => lanFetch('/api/probe', { method: 'POST', body: JSON.stringify({ host, port }) }),
   status: () => lanFetch('/api/status'),
+  online: () => lanFetch('/api/online'),
+  setOnline: body => lanFetch('/api/online', { method: 'POST', body: JSON.stringify(body) }),
   hello: (nr, name) => lanFetch('/api/hello', { method: 'POST', body: JSON.stringify({ nr, name }) }).catch(() => {}),
   reset: keepPlayers => lanFetch('/api/reset', { method: 'POST', body: JSON.stringify({ keepPlayers }) }),
   import: data => lanFetch('/api/import', { method: 'POST', body: JSON.stringify(data) }),
@@ -261,6 +264,8 @@ export const lanApi = {
 const boardListeners = new Map();
 const tabletListeners = new Set();
 export const onTablets = cb => { tabletListeners.add(cb); return () => tabletListeners.delete(cb); };
+const onlineListeners = new Set();
+export const onOnlineStatus = cb => { onlineListeners.add(cb); return () => onlineListeners.delete(cb); };
 export const lanBoards = {
   subscribe(key, cb) {
     if (!boardListeners.has(key)) boardListeners.set(key, new Set());

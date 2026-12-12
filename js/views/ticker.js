@@ -49,9 +49,12 @@ export async function render(main, tid) {
         ${row(0)}${row(1)}<div class="tk-foot">${cr.darts.length ? cr.darts.map(dartLabel).join(' · ') : '&nbsp;'}${co ? `<b>${esc(co)}</b>` : ''}</div></a>`;
     };
 
-    main.innerHTML = `<div class="pagehead"><div><h1>🔴 Live${t ? ` · ${esc(t.name)}` : ''}</h1><div class="muted">${live.length} Spiel${live.length === 1 ? '' : 'e'} läuft gerade${live.length === 1 ? '' : 'en'} · aktualisiert sich automatisch</div></div>
+    const offl = tid ? [] : await import('./offlinelive.js').then(m => m.listOfflineEvents()).catch(() => []);
+    const offHtml = offl.length ? `<div class="card" style="margin-bottom:16px"><h2>Turniere vor Ort – live</h2><ul class="list">${offl.map(e => `<li><a href="#/turnier-live/${e.id}"><b>${esc(e.data.tournament.name)}</b></a>
+      <span class="spacer"></span><small class="muted">${(e.data.matches || []).filter(m => m.status === 'live').length} Spiele laufen · ${esc(fmtTime(e.pushed_at))}</small></li>`).join('')}</ul></div>` : '';
+    main.innerHTML = `<div class="pagehead"><div><h1>🔴 Live${t ? ` · ${esc(t.name)}` : ''}</h1><div class="muted">${live.length} Spiel${live.length === 1 ? ' läuft' : 'e laufen'} gerade · aktualisiert sich automatisch</div></div>
       <div class="row"><a class="btn" href="#/ticker${tid ? '/' + tid : ''}${tv ? '' : '?tv=1'}" id="tvbtn">${tv ? 'TV-Modus beenden' : '📺 TV-Modus'}</a></div></div>
-      ${live.length ? `<div class="tk-grid">${live.map(tile).join('')}</div>` : '<div class="empty" style="padding:40px">Gerade läuft kein Spiel. Sobald jemand startet, erscheint es hier.</div>'}
+      ${offHtml}${live.length ? `<div class="tk-grid">${live.map(tile).join('')}</div>` : '<div class="empty" style="padding:40px">Gerade läuft kein Spiel. Sobald jemand startet, erscheint es hier.</div>'}
       ${recent.length ? `<div class="card" style="margin-top:16px"><h2>Gerade beendet</h2><ul class="list">${recent.map(m => `<li><span class="muted" style="min-width:50px">${fmtTime(m.finished_at)}</span>
         <b style="${m.winner === m.p1 ? 'color:#7fe0aa' : ''}">${esc(pname(m.p1))}</b><span class="score-pill">${m.legs1} : ${m.legs2}</span><b style="${m.winner === m.p2 ? 'color:#7fe0aa' : ''}">${esc(pname(m.p2))}</b>
         <span class="spacer"></span><small class="muted">${esc(where(m))}</small></li>`).join('')}</ul></div>` : ''}`;

@@ -49,6 +49,18 @@ TURNIER
 9. Nach der Gruppenphase auf der Turnierseite "KO-Runde starten".
 10. Fernseher/Beamer: "Live-Ticker (Fernseher)" öffnen.
 
+LIVE IM INTERNET (optional)
+11. Online unter Admin -> "Offline-Turniere live übertragen" einen Live-Code
+    erzeugen (einmal pro Turnier oder dauerhaft für alle).
+12. Dem Turnier-PC Internet geben, z. B. Handy per USB-Kabel anschließen und
+    am Handy "USB-Tethering" einschalten. Das WLAN/Netzwerk für die Tablets
+    bleibt wie es ist.
+13. In der Zentrale unter "Live im Internet" den Code eintragen und
+    "Übertragung starten". Es erscheint ein Link mit QR-Code für Zuschauer.
+    Spielstände, Gruppen und KO-Baum sind dann live online zu sehen.
+    Fällt das Internet aus, läuft das Turnier weiter; der Stand wird
+    nachgeschickt, sobald es wieder da ist.
+
 Die Einrichtung bleibt gespeichert. Beim nächsten Turnier nur PC starten -
 die Tablets wissen noch, welches Board sie sind.
 

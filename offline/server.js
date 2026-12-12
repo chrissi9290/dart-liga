@@ -175,6 +175,7 @@ function autoFill() {
   }
 }
 function afterWrite(table) {
+  if (['tournaments', 'matches', 'profiles', 'tournament_members'].includes(table)) scheduleOnline();
   if (table === 'tournaments' || table === 'app_settings') syncBoards();
   if (table === 'tournaments' || table === 'matches') scheduleFill();
 }
@@ -233,6 +234,75 @@ setInterval(() => {
   for (const [, t] of tablets) { const on = Date.now() - t.at < TABLET_TTL; if (t.on !== on) { t.on = on; changed = true; } }
   if (changed) broadcast({ tablets: tabletStatus() });
 }, 5000);
+
+/* ---------------- Live ins Internet (DartPulse online) ---------------- */
+// Hat der Turnier-PC Internet (z. B. Handy per USB), schickt er den Turnierstand alle paar Sekunden an
+// DartPulse online. Fällt das Internet weg, läuft das Turnier offline weiter und holt später alles nach.
+function onlineConfig() {
+  let src = ''; try { src = fs.readFileSync(path.join(APP, 'js', 'config.js'), 'utf8'); } catch { }
+  const pick = k => (src.match(new RegExp(`${k}\\s*:\\s*['"]([^'"]*)['"]`)) || [])[1] || '';
+  return { url: process.env.DARTPULSE_ONLINE_URL || pick('supabaseUrl'), key: process.env.DARTPULSE_ONLINE_KEY || pick('supabaseAnonKey'),
+    site: process.env.DARTPULSE_SITE_URL || pick('siteUrl') || 'https://chrissi9290.github.io/dart-liga/' };
+}
+const onlineState = { lastOk: null, lastError: null, eventId: store.meta.online?.eventId || null, sending: false };
+let onlineTimer = null, onlineDirty = true, lastPush = 0;
+function liveTournament() {
+  const ts = store.tables.tournaments || [], want = store.meta.online?.tournamentId;
+  return ts.find(t => t.id === want) || ts.find(t => t.status === 'running') || [...ts].filter(t => t.status === 'signup').sort((a, b) => (a.date || '').localeCompare(b.date || ''))[0]
+    || [...ts].sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))[0] || null;
+}
+function snapshot() {
+  const t = liveTournament(); if (!t) return null;
+  const ms = (store.tables.matches || []).filter(m => m.tournament_id === t.id);
+  const members = (store.tables.tournament_members || []).filter(x => x.tournament_id === t.id).map(x => x.player_id);
+  const ids = new Set([...members, ...ms.flatMap(m => [m.p1, m.p2]).filter(Boolean)]);
+  const players = {}; for (const p of store.tables.profiles || []) if (ids.has(p.id)) players[p.id] = p.name;
+  const boards = (Array.isArray(t.boards) && t.boards.length ? t.boards : globalBoards()).map(b => ({ nr: b.nr, name: b.name }));
+  return { v: 1, sent_at: new Date().toISOString(),
+    tournament: { id: t.id, name: t.name, date: t.date, start_time: t.start_time, mode: t.mode, status: t.status, winner: t.winner, rules: t.rules, group_size: t.group_size, advance: t.advance, game_mode: t.game_mode, boards },
+    members, players,
+    matches: ms.map(m => ({ id: m.id, stage: m.stage, group_no: m.group_no, round: m.round, slot: m.slot, p1: m.p1, p2: m.p2, legs1: m.legs1, legs2: m.legs2,
+      winner: m.winner, status: m.status, board: m.board, bye: m.bye, game_mode: m.game_mode, finished_at: m.finished_at, live_state: m.status === 'live' ? m.live_state : null })),
+  };
+}
+function scheduleOnline() {
+  onlineDirty = true;
+  if (!store.meta.online?.enabled || !store.meta.online?.code || onlineTimer) return;
+  const wait = Math.max(500, 3000 - (Date.now() - lastPush));
+  onlineTimer = setTimeout(pushOnline, wait);
+}
+async function pushOnline() {
+  onlineTimer = null;
+  const o = store.meta.online, cfg = onlineConfig();
+  if (!o?.enabled || !o.code) return;
+  if (!cfg.url || !cfg.key) { onlineState.lastError = 'Keine Online-Adresse in js/config.js'; return; }
+  if (typeof fetch !== 'function') { onlineState.lastError = 'Node.js zu alt (fetch fehlt)'; return; }
+  const data = snapshot(); if (!data) { onlineState.lastError = 'Noch kein Turnier zum Übertragen'; return; }
+  onlineDirty = false; onlineState.sending = true; lastPush = Date.now();
+  try {
+    const r = await fetch(`${cfg.url.replace(/\/$/, '')}/rest/v1/rpc/offline_push`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', apikey: cfg.key },
+      body: JSON.stringify({ p_token: o.code, p_data: data }), signal: AbortSignal.timeout(15000) });
+    const txt = await r.text();
+    if (!r.ok) { let m = txt; try { m = JSON.parse(txt).message || txt; } catch { } throw new Error(m.slice(0, 200)); }
+    const id = JSON.parse(txt);
+    if (id && id !== onlineState.eventId) { onlineState.eventId = id; store.meta.online.eventId = id; save(); }
+    onlineState.lastOk = Date.now(); onlineState.lastError = null;
+  } catch (e) {
+    onlineDirty = true;
+    onlineState.lastError = /fetch failed|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ETIMEDOUT|aborted|timeout/i.test(e.message + (e.cause?.code || '')) ? 'Kein Internet – neuer Versuch …' : e.message;
+  } finally { onlineState.sending = false; }
+  broadcast({ online: onlineStatus() });
+  if (onlineDirty) { clearTimeout(onlineTimer); onlineTimer = setTimeout(pushOnline, onlineState.lastError ? 10000 : 1000); }
+}
+setInterval(() => { if (store.meta.online?.enabled && Date.now() - lastPush > 60000) scheduleOnline(); }, 15000);   // Lebenszeichen
+function onlineStatus() {
+  const o = store.meta.online || {}, cfg = onlineConfig();
+  return { configured: !!(cfg.url && cfg.key), enabled: !!o.enabled, hasCode: !!o.code, codeHint: o.code ? `${o.code.slice(0, 3)}…` : '',
+    lastOk: onlineState.lastOk, lastError: onlineState.lastError, eventId: onlineState.eventId,
+    publicUrl: onlineState.eventId ? `${cfg.site.replace(/\/?$/, '/')}#/turnier-live/${onlineState.eventId}` : null,
+    tournament: liveTournament()?.name || null };
+}
 
 /* ---------------- HTTP ---------------- */
 function httpError(code, msg) { const e = new Error(msg); e.code = code; return e; }
@@ -296,6 +366,18 @@ async function api(req, res, url) {
   }
   if (parts[1] === 'data' && method === 'GET') return send(res, 200, { seq, tables: store.tables });
   if (parts[1] === 'boards' && method === 'GET') return send(res, 200, [...boardConns].map(([key, c]) => ({ key, status: c.status, text: c.text, last: c.last })));
+  if (parts[1] === 'online' && method === 'GET') return send(res, 200, onlineStatus());
+  if (parts[1] === 'online' && method === 'POST') {
+    if (!canWrite(req)) throw httpError(403, 'Nur mit PIN der Turnierleitung');
+    const bb = await readBody(req);
+    store.meta.online ||= {};
+    if (typeof bb.code === 'string') { const c = bb.code.trim(); if (c !== store.meta.online.code) { store.meta.online.eventId = null; onlineState.eventId = null; } store.meta.online.code = c; }
+    if (typeof bb.enabled === 'boolean') store.meta.online.enabled = bb.enabled;
+    if ('tournamentId' in bb) store.meta.online.tournamentId = bb.tournamentId || null;
+    save(); onlineState.lastError = null;
+    if (store.meta.online.enabled) { clearTimeout(onlineTimer); onlineTimer = null; lastPush = 0; await pushOnline(); }
+    return send(res, 200, onlineStatus());
+  }
   if (parts[1] === 'status' && method === 'GET') return send(res, 200, { boards: [...boardConns].map(([key, c]) => ({ key, status: c.status, text: c.text })), tablets: tabletStatus() });
   if (parts[1] === 'hello' && method === 'POST') { const b = await readBody(req); if (+b.nr > 0) tabletHello(+b.nr, b.name); return send(res, 200, { ok: true }); }
   if (parts[1] === 'probe' && method === 'POST') {
@@ -364,6 +446,7 @@ async function api(req, res, url) {
       delete patch.id; Object.assign(row, patch);
       save(); broadcast({ table: t, eventType: 'UPDATE', new: row, old, keys: Object.keys(patch) });
       if (!(t === 'matches' && Object.keys(patch).every(k => k === 'live_state' || k === 'updated_at'))) afterWrite(t);
+      else scheduleOnline();   // Live-Spielstand: nur ins Internet, höchstens alle 3 Sekunden
       return send(res, 200, row);
     }
   }
@@ -419,6 +502,7 @@ listen();
 save(true);
 syncBoards();
 setTimeout(autoFill, 1500);
+setTimeout(scheduleOnline, 2000);
 
 function shutdown() { console.log('\n  Speichere und beende …'); save(true); backup('beendet'); process.exit(0); }
 process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown);

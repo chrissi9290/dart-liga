@@ -24,6 +24,8 @@ export async function render(main) {
     const plist = (await db.list('profiles')).filter(p => !p.is_team).sort((a, b) => a.name.localeCompare(b.name));
     const allMatches = await db.list('matches');
     const sanctions = await db.list('sanctions').catch(() => []);
+    const offEvents = (await db.list('offline_events').catch(() => [])).sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+    const offKeys = new Map((await db.list('offline_event_keys').catch(() => [])).map(k => [k.event_id, k.token]));
     const bugs = (await db.list('bug_reports').catch(() => [])).sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
     const openBugs = bugs.filter(b => b.status !== 'done');
     const ns = noShowCounts(allMatches);
@@ -48,6 +50,13 @@ export async function render(main) {
         <span><b>${esc(f.label)}</b><br><small class="muted">${esc(f.desc)}</small></span></label>`).join('')}</div>
       <div class="row" style="margin-top:12px"><button class="btn primary">Speichern</button>
         <button type="button" class="btn ghost" id="feat-start">Nur Ligen + Training</button><button type="button" class="btn ghost" id="feat-all">Alles an</button></div></form></details>
+    <div class="card"><h2>Offline-Turniere live übertragen</h2>
+      <p class="muted">Für Turniere mit dem Offline-Programm vor Ort: Live-Code erzeugen und in der Turnier-Zentrale eintragen. Sobald der Turnier-PC Internet hat (z. B. Handy per USB), erscheinen Spielstände, Gruppen und KO-Baum hier für alle – unter Live und über den Link.</p>
+      ${offEvents.length ? `<ul class="list">${offEvents.map(e => `<li style="flex-wrap:wrap"><div style="flex:1;min-width:200px"><b>${esc(e.name)}</b><br>
+        <small class="muted">${e.pushed_at ? `zuletzt gesendet ${fmtDT(e.pushed_at)}` : 'noch nichts empfangen'}</small></div>
+        <span>Live-Code: <code class="livecode">${esc(offKeys.get(e.id) || '–')}</code></span>
+        <a class="btn small" href="#/turnier-live/${e.id}">Live-Seite</a><button class="btn small ghost" data-offdel="${e.id}" title="Löschen">✕</button></li>`).join('')}</ul>` : ''}
+      <form id="foff" class="row" style="margin-top:10px"><input name="name" placeholder="Name, z. B. Kyritzer Winter-Cup" maxlength="60" style="max-width:300px"><button class="btn primary">Live-Code erzeugen</button></form></div>
     <div class="card"><h2>Fehlermeldungen ${openBugs.length ? `<span class="badge red">${openBugs.length}</span>` : ''}</h2>
       ${bugs.length ? `<ul class="list buglist">${bugs.slice(0, 30).map(b => `<li class="${b.status === 'done' ? 'done' : ''}">
         <div style="min-width:0;flex:1"><b>${esc(pname(b.user_id))}</b> <small class="muted">${fmtDT(b.created_at)} · ${esc(b.page || '')}</small>
@@ -121,6 +130,17 @@ export async function render(main) {
 
     $('#newt').onclick = createTournamentDialog;
     $('#preview').onchange = e => { setPreview(e.target.checked); toast(e.target.checked ? 'Vorschau an – gesperrte Bereiche siehst nur du' : 'Vorschau aus – du siehst die Seite wie die Spieler'); };
+    $('#foff').onsubmit = async e => {
+      e.preventDefault();
+      try {
+        const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', rnd = crypto.getRandomValues(new Uint8Array(10));
+        const token = [...rnd].map(x => abc[x % abc.length]).join('').replace(/(.{5})(.{5})/, '$1-$2');
+        const ev = await db.insert('offline_events', { name: e.target.name.value.trim() || 'Offline-Turnier', created_by: auth.user.id });
+        await db.insert('offline_event_keys', { event_id: ev.id, token });
+        toast(`Live-Code: ${token}`); draw();
+      } catch (err) { fail(/offline_event/.test(err.message || '') ? new Error('Bitte zuerst das neue SQL (Update 13) in Supabase ausführen.') : err); }
+    };
+    $$('[data-offdel]').forEach(b => b.onclick = async () => { if (await confirmBox('Übertragung löschen? Die Live-Seite ist dann weg.')) { try { await db.remove('offline_events', b.dataset.offdel); draw(); } catch (e) { fail(e); } } });
     const ff = $('#ffeat');
     ff.onsubmit = async e => {
       e.preventDefault();

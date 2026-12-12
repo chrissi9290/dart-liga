@@ -16,6 +16,7 @@ export const CONFIG = {
   aiReferee: false,
 
   siteName: 'DartPulse',   // Name der Seite (oben links und im Browser-Tab)
+  siteUrl: 'https://chrissi9290.github.io/dart-liga/',   // öffentliche Adresse (für Links aus dem Offline-Turnier)
   pointsWin: 2,             // Tabellenpunkte für einen Sieg
   pointsLoss: 0,
   defaultLeagueMonths: 3,   // Liga-Laufzeit

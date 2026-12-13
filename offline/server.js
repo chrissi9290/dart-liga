@@ -242,7 +242,7 @@ function onlineConfig() {
   let src = ''; try { src = fs.readFileSync(path.join(APP, 'js', 'config.js'), 'utf8'); } catch { }
   const pick = k => (src.match(new RegExp(`${k}\\s*:\\s*['"]([^'"]*)['"]`)) || [])[1] || '';
   return { url: process.env.DARTPULSE_ONLINE_URL || pick('supabaseUrl'), key: process.env.DARTPULSE_ONLINE_KEY || pick('supabaseAnonKey'),
-    site: process.env.DARTPULSE_SITE_URL || pick('siteUrl') || 'https://chrissi9290.github.io/dart-liga/' };
+    site: process.env.DARTPULSE_SITE_URL || pick('siteUrl') || 'https://dartpulse.de/' };
 }
 const onlineState = { lastOk: null, lastError: null, eventId: store.meta.online?.eventId || null, sending: false };
 let onlineTimer = null, onlineDirty = true, lastPush = 0;

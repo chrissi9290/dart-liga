@@ -57,7 +57,7 @@ function wireBase() {
   s += '</g>';
   ORDER.forEach((n, k) => {
     const t = (k * 18 - 90) * Math.PI / 180;
-    s += `<text x="${(188 * Math.cos(t)).toFixed(1)}" y="${(188 * Math.sin(t)).toFixed(1)}" fill="#fff" stroke="#000" stroke-width=".6" font-size="15" font-weight="800" text-anchor="middle" dominant-baseline="central" font-family="Barlow Condensed,sans-serif">${n}</text>`;
+    s += `<text x="${(188 * Math.cos(t)).toFixed(1)}" y="${(188 * Math.sin(t)).toFixed(1)}" fill="#fff" stroke="#000" stroke-width=".6" font-size="15" font-weight="800" text-anchor="middle" dominant-baseline="central" font-family="Unbounded,Inter,sans-serif">${n}</text>`;
   });
   return s;
 }
@@ -79,13 +79,13 @@ export function boardSvg(darts = [], { size = '100%', wire = false } = {}) {
   const marks = darts.map((d, i) => {
     const p = dartPos(d, i);
     if (!p) return '';
-    return `<g transform="translate(${p[0].toFixed(1)},${p[1].toFixed(1)})"><circle r="9" fill="#f2c230" stroke="#0a1431" stroke-width="3"/><text y="1" fill="#0a1431" font-size="11" font-weight="800" text-anchor="middle" dominant-baseline="central" font-family="Barlow Condensed,sans-serif">${i + 1}</text></g>`;
+    return `<g transform="translate(${p[0].toFixed(1)},${p[1].toFixed(1)})"><circle r="9" fill="#f2c230" stroke="#0a1431" stroke-width="3"/><text y="1" fill="#0a1431" font-size="11" font-weight="800" text-anchor="middle" dominant-baseline="central" font-family="Unbounded,Inter,sans-serif">${i + 1}</text></g>`;
   }).join('');
   const legend = darts.length ? darts.map((d, i) => `${i + 1}: ${dartLabel(d)}`).join('   ') : 'Noch keine Darts in dieser Aufnahme';
   if (wire) return `<svg class="board-svg" viewBox="-205 -205 410 410" width="100%" height="100%" role="img" aria-label="Draufsicht: ${legend}">${wireBase()}${marks}</svg>`;
   return `<svg class="board-svg" viewBox="-205 -205 410 440" width="${size}" role="img" aria-label="Board mit Treffern: ${legend}">
     ${boardBase()}${marks}
-    <text x="0" y="222" fill="#c9d1e6" font-size="15" text-anchor="middle" font-family="Barlow Condensed,sans-serif">${legend}</text></svg>`;
+    <text x="0" y="222" fill="#c9d1e6" font-size="15" text-anchor="middle" font-family="Unbounded,Inter,sans-serif">${legend}</text></svg>`;
 }
 
 // Trefferbild: Felder nach Häufigkeit einfärben, Punkte für Darts mit Koordinaten
@@ -113,5 +113,5 @@ export function heatmapSvg(darts) {
   const total = darts.length;
   return `<svg class="board-svg" viewBox="-205 -205 410 440" role="img" aria-label="Trefferbild aus ${total} Darts">
     ${boardBase()}<g opacity=".95">${over}</g>${dots}
-    <text x="0" y="222" fill="#c9d1e6" font-size="15" text-anchor="middle" font-family="Barlow Condensed,sans-serif">${total} Darts · ${miss} daneben</text></svg>`;
+    <text x="0" y="222" fill="#c9d1e6" font-size="15" text-anchor="middle" font-family="Unbounded,Inter,sans-serif">${total} Darts · ${miss} daneben</text></svg>`;
 }

@@ -6,7 +6,7 @@
 //   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY   (im Admin-Bereich der Seite erzeugen)
 //   VAPID_SUBJECT                         z. B. mailto:deine@email.de
 //   RESEND_API_KEY, MAIL_FROM             nur für E-Mails (resend.com), z. B. "DartPulse <info@deine-domain.de>"
-//   SITE_URL                              z. B. https://chrissi9290.github.io/dart-liga/
+//   SITE_URL                              z. B. https://dartpulse.de/
 // SUPABASE_URL und SUPABASE_SERVICE_ROLE_KEY stellt Supabase automatisch bereit.
 import webpush from 'npm:web-push@3.6.7';
 import { createClient } from 'npm:@supabase/supabase-js@2';

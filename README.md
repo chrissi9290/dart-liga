@@ -67,7 +67,7 @@ Im Ordner [`offline/`](offline/) liegt ein kleiner Server für den Turnier-PC (W
 
 ### 1. GitHub Pages einschalten
 Repository → **Settings → Pages** → *Source*: **Deploy from a branch** → Branch **main**, Ordner **/ (root)** → Save.
-Nach 1–2 Minuten läuft die Seite unter `https://chrissi9290.github.io/dart-liga/`.
+Nach 1–2 Minuten läuft die Seite unter `https://dartpulse.de/`.
 
 ### 2. Supabase anlegen (für echte Online-Ligen)
 1. Auf [supabase.com](https://supabase.com) kostenlos registrieren → **New project** (Region z. B. Frankfurt).
@@ -79,7 +79,7 @@ Nach 1–2 Minuten läuft die Seite unter `https://chrissi9290.github.io/dart-li
    supabaseAnonKey: 'eyJ...',
    ```
    Der anon-Key darf öffentlich sein, denn die Zugriffsrechte regeln die Regeln (Row Level Security) in der Datenbank.
-5. **Authentication → URL Configuration**: als *Site URL* `https://chrissi9290.github.io/dart-liga/` eintragen.
+5. **Authentication → URL Configuration**: als *Site URL* `https://dartpulse.de/` eintragen.
    Optional unter *Authentication → Providers → Email* „Confirm email“ ausschalten, dann entfällt die Bestätigungs-Mail.
 
 ### Updates der Datenbank
@@ -92,7 +92,7 @@ Wer die Datenbank schon vor dem Training-Update angelegt hat, führt einmal [`su
 Ohne diesen Schritt gibt es die Glocke und Hinweise, solange die Seite offen ist. Für Push aufs Handy bei geschlossener Seite und für E-Mails:
 1. **Schlüssel erzeugen:** Auf der Seite unter *Admin → Push & E-Mail einrichten → Schlüsselpaar erzeugen*. Den öffentlichen Schlüssel in `js/config.js` bei `vapidPublicKey` eintragen.
 2. **Edge Function anlegen:** Supabase → *Edge Functions → Deploy a new function → Via Editor*, Name `notify`, Inhalt von [`supabase/functions/notify/index.ts`](supabase/functions/notify/index.ts) einfügen, *Deploy*.
-3. **Secrets setzen** (*Edge Functions → Secrets*): `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (z. B. `mailto:deine@email.de`), `SITE_URL` (`https://chrissi9290.github.io/dart-liga/`). Für E-Mails zusätzlich `RESEND_API_KEY` und `MAIL_FROM` (kostenloses Konto bei resend.com; ohne eigene Domain gehen Test-Mails nur an die eigene Adresse).
+3. **Secrets setzen** (*Edge Functions → Secrets*): `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (z. B. `mailto:deine@email.de`), `SITE_URL` (`https://dartpulse.de/`). Für E-Mails zusätzlich `RESEND_API_KEY` und `MAIL_FROM` (kostenloses Konto bei resend.com; ohne eigene Domain gehen Test-Mails nur an die eigene Adresse).
 4. **Webhook:** *Database → Webhooks → Create a new hook*: Tabelle `notifications`, Ereignis *Insert*, Typ *Supabase Edge Functions*, Funktion `notify`.
 5. Auf dem Handy die Seite öffnen, *Einstellungen → Push einschalten*. Auf dem iPhone vorher *Teilen → Zum Home-Bildschirm* und die Seite von dort öffnen.
 

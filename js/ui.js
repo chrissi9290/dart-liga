@@ -59,12 +59,12 @@ export function matchCard(m, extra = '') {
   const score = (done || m.status === 'live') ? `${m.legs1 ?? 0} : ${m.legs2 ?? 0}` : 'vs';
   const when = m.scheduled_at ? fmtDT(m.scheduled_at) : (m.deadline ? `bis ${fmtDate(m.deadline)}` : '');
   const cd = m.status !== 'done' && m.p1 && m.p2 ? (m.scheduled_at && new Date(m.scheduled_at) > Date.now() ? countdownHtml(m.scheduled_at, 'Termin: ') : m.deadline && !m.scheduled_at ? countdownHtml(m.deadline, 'Spieltag endet: ') : '') : '';
-  return `<a class="match" href="#/spiel/${m.id}" style="color:inherit;text-decoration:none${me ? ';border-color:#1f6a43' : ''}">
+  return `<div class="match${me ? ' mine' : ''}"><a class="match-link" href="#/spiel/${m.id}" aria-label="${esc(pname(m.p1))} gegen ${esc(pname(m.p2))}"></a>
     <div class="p ${w1 ? 'win' : ''}">${esc(pname(m.p1))}</div>
     <div class="score">${score}</div>
     <div class="p r ${w2 ? 'win' : ''}">${esc(pname(m.p2))}</div>
     <div class="meta">${badge(m.status)}${m.pending_result ? ' <span class="badge gold">Ergebnis wartet auf Bestätigung</span>' : ''}${m.appeal?.status === 'open' ? ' <span class="badge red">Einspruch</span>' : ''}${m.decision && m.status === 'done' ? ' <span class="badge">kampflos</span>' : ''} ${when ? `<span>${esc(when)}</span>` : ''} ${cd} ${extra}</div>
-  </a>`;
+  </div>`;
 }
 
 export function needLogin(main) {

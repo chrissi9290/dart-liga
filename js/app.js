@@ -111,7 +111,7 @@ function renderUserbox() {
 
 import { CONFIG } from './config.js';
 async function start() {
-  document.title = CONFIG.siteName; const bn = document.getElementById('brandname'); if (bn) bn.textContent = CONFIG.siteName;
+  document.title = CONFIG.siteName; const bn = document.getElementById('brandname'); if (bn) { const m = String(CONFIG.siteName || '').match(/^(.+?)([A-ZÄÖÜ][^A-ZÄÖÜ]*)$/); bn.textContent = m ? m[1] : CONFIG.siteName; if (m) { const b = document.createElement('b'); b.textContent = m[2]; bn.append(b); } }
   $('#navtoggle').onclick = () => $('#mainnav').classList.toggle('open');
   if (isLan) {
     document.body.classList.add('lan');

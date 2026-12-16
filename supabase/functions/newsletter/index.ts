@@ -110,7 +110,7 @@ async function process(nl: NL) {
   await sb.from('newsletters').update({ status: 'sending', total: all.length, last_error: null }).eq('id', nl.id);
 
   const tokens = nl.audience === 'all' ? new Map<string, string>() : await tokenFor(todo.map(p => p.id));
-  let sent = sentIds.size;
+  let sent = sentIds.size, failed = 0, firstErr = '';
   for (let i = 0; i < todo.length; i += 100) {
     const chunk = todo.slice(i, i + 100);
     const mails = chunk.map(p => {
@@ -121,20 +121,40 @@ async function process(nl: NL) {
       };
     });
     const r = await sendBatch(mails);
+    let okIds: string[] = chunk.map(p => p.id);
     if (!r.ok) {
-      const limit = r.status === 429 || /quota|limit/i.test(r.txt);
-      await sb.from('newsletters').update({
-        status: limit ? 'sending' : 'error', sent_count: sent,
-        last_error: limit ? 'Tageslimit des Mail-Dienstes erreicht – geht automatisch weiter, sobald wieder Mails frei sind.' : `Mail-Dienst: ${r.status} ${r.txt.slice(0, 300)}`,
-      }).eq('id', nl.id);
-      return { sent, total: all.length, stopped: limit ? 'limit' : 'error' };
+      const limit = r.status === 429 || /quota|daily|rate limit/i.test(r.txt);
+      if (limit) {
+        await sb.from('newsletters').update({ status: 'sending', sent_count: sent,
+          last_error: 'Tageslimit des Mail-Dienstes erreicht – geht automatisch weiter, sobald wieder Mails frei sind.' }).eq('id', nl.id);
+        return { sent, total: all.length, stopped: 'limit' };
+      }
+      // Paket abgelehnt (z. B. eine ungültige Adresse) → einzeln senden, Fehlerhafte überspringen
+      okIds = [];
+      for (let k = 0; k < chunk.length; k++) {
+        const one = await sendBatch([mails[k]]);
+        if (one.ok) okIds.push(chunk[k].id);
+        else if (one.status === 429 || /quota|daily|rate limit/i.test(one.txt)) {
+          if (okIds.length) await sb.from('newsletter_log').upsert(okIds.map(id => ({ newsletter_id: nl.id, user_id: id })), { onConflict: 'newsletter_id,user_id', ignoreDuplicates: true });
+          sent += okIds.length;
+          await sb.from('newsletters').update({ status: 'sending', sent_count: sent,
+            last_error: 'Tageslimit des Mail-Dienstes erreicht – geht automatisch weiter, sobald wieder Mails frei sind.' }).eq('id', nl.id);
+          return { sent, total: all.length, stopped: 'limit' };
+        } else { failed++; if (!firstErr) firstErr = `${one.status} ${one.txt.slice(0, 200)}`; }
+        await new Promise(res => setTimeout(res, 120)); // Resend: höchstens ~10 Anfragen pro Sekunde
+      }
     }
-    await sb.from('newsletter_log').upsert(chunk.map(p => ({ newsletter_id: nl.id, user_id: p.id })), { onConflict: 'newsletter_id,user_id', ignoreDuplicates: true });
-    sent += chunk.length;
+    if (okIds.length) await sb.from('newsletter_log').upsert(okIds.map(id => ({ newsletter_id: nl.id, user_id: id })), { onConflict: 'newsletter_id,user_id', ignoreDuplicates: true });
+    sent += okIds.length;
     await sb.from('newsletters').update({ sent_count: sent }).eq('id', nl.id);
   }
-  await sb.from('newsletters').update({ status: 'sent', sent_count: sent, sent_at: new Date().toISOString(), last_error: null }).eq('id', nl.id);
-  return { sent, total: all.length };
+  if (!sent && failed) {
+    await sb.from('newsletters').update({ status: 'error', sent_count: 0, last_error: `Mail-Dienst: ${firstErr}` }).eq('id', nl.id);
+    return { sent, total: all.length, stopped: 'error' };
+  }
+  await sb.from('newsletters').update({ status: 'sent', sent_count: sent, sent_at: new Date().toISOString(),
+    last_error: failed ? `${failed} Adresse(n) hat der Mail-Dienst abgelehnt: ${firstErr}` : null }).eq('id', nl.id);
+  return { sent, total: all.length, failed };
 }
 
 Deno.serve(async req => {

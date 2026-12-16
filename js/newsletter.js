@@ -7,7 +7,9 @@ const STATUS = { draft: ['Entwurf', ''], scheduled: ['geplant', 'blue'], sending
 // Meldungen des Mail-Dienstes verständlich machen
 function niceError(t) {
   t = String(t || '');
-  if (/testing email address|verify a domain|not verified|own email address/i.test(t)) return 'Die Absender-Domain ist bei Resend noch nicht bestätigt. In Resend unter „Domains“ auf „Verify“ tippen und danach erneut senden.';
+  if (/Adresse\(n\) hat/.test(t)) return t.replace(/:.*$/, '.') + ' Alle anderen haben den Newsletter bekommen.';
+  if (/verify a domain|not verified|own email address/i.test(t)) return 'Die Absender-Domain ist bei Resend noch nicht bestätigt. In Resend unter „Domains“ auf „Verify“ tippen und danach erneut senden.';
+  if (/testing email address/i.test(t)) return 'Resend hat Empfänger-Adressen abgelehnt. Bitte erneut senden – ungültige Adressen werden jetzt übersprungen.';
   if (/Invalid `from`/i.test(t)) return 'Der Absender (MAIL_FROM) hat ein ungültiges Format.';
   return t;
 }
@@ -140,7 +142,7 @@ function editor(nl, redraw, counts) {
       if (!await confirmBox(`Newsletter „${s.subject}“ jetzt${cnt != null ? ` an ${cnt} Spieler` : ''} senden? Das lässt sich nicht rückgängig machen.`)) { redraw(); return; }
       toast('Newsletter wird gesendet …');
       const r = await callFn({ action: 'send', id: s.id });
-      toast(r.stopped === 'limit' ? `${r.sent} von ${r.total} verschickt – der Rest folgt automatisch` : r.stopped === 'error' ? 'Versand abgebrochen – Fehler steht in der Liste' : `An ${r.sent} Spieler verschickt`, r.stopped === 'error');
+      toast(r.stopped === 'limit' ? `${r.sent} von ${r.total} verschickt – der Rest folgt automatisch` : r.stopped === 'error' ? 'Versand abgebrochen – Fehler steht in der Liste' : `An ${r.sent} Spieler verschickt${r.failed ? ` (${r.failed} Adresse(n) abgelehnt)` : ''}`, r.stopped === 'error');
       close(); redraw();
     } catch (err) { fail(err); redraw(); }
   };

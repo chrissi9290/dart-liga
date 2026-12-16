@@ -9,6 +9,7 @@ import { reviewQueue } from '../fairplay.js';
 import { activeBan, warnings, noShowCounts, isActiveBan } from '../sanctions.js';
 import { createBackup, downloadJson, backupName, restoreBackup, validateBackup, summarize } from '../backup.js';
 import { pname } from '../store.js';
+import { mountNewsletterAdmin } from '../newsletter.js';
 
 export async function render(main) {
   if (!auth.isAdmin) {
@@ -106,6 +107,8 @@ export async function render(main) {
       </div>
     </div>
 
+    <div class="card" id="nlcard"></div>
+
     <div class="card"><h2>Push & E-Mail einrichten</h2>
       <p class="muted" style="margin-top:0">Damit Push-Nachrichten auch bei geschlossener Seite aufs Handy kommen, braucht es ein Schlüsselpaar und die Edge Function „notify“ (Anleitung im README).</p>
       <button class="btn" id="vapid">Schlüsselpaar erzeugen</button><div id="vapidout"></div></div>
@@ -191,6 +194,7 @@ export async function render(main) {
         await refreshPlayers(); toast('Sicherung eingespielt');
       } catch (err) { fail(err); }
     };
+    mountNewsletterAdmin($('#nlcard')).catch(fail);
     $('#vapid').onclick = async () => {
       const k = await generateVapidKeys();
       $('#vapidout').innerHTML = `<div class="field" style="margin-top:12px"><label>Öffentlicher Schlüssel → in js/config.js bei vapidPublicKey und als Secret VAPID_PUBLIC_KEY</label><input readonly value="${k.publicKey}" onclick="this.select()"></div>

@@ -301,3 +301,16 @@ body.tvmode .tk-rest{font-size:2.8rem}
 .plc-card .plc-ico{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;font-size:1.6rem;background:linear-gradient(135deg,rgba(255,77,94,.18),rgba(255,138,91,.1))}
 .plc-card.done{padding:14px 20px}
 .plc-card.done .plc-ico{width:42px;height:42px;font-size:1.25rem}
+
+/* Newsletter */
+.nl-ask{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:16px 20px}
+.nl-mail{border-radius:18px;overflow:hidden;background:#f2f3f6;color:#1b1d24;padding:14px}
+.nl-mail-h{background:#090a0e;color:#f2f4f8;font-family:var(--cond);font-weight:700;padding:12px 18px;border-radius:14px 14px 0 0;letter-spacing:-.02em}
+.nl-mail-h b{color:#ff4d5e;font-weight:700}
+.nl-mail-b{background:#fff;padding:18px;border-radius:0 0 14px 14px;font-size:.95rem;line-height:1.55}
+.nl-mail-b h3{margin:0 0 12px;font-family:var(--font);font-weight:700;font-size:1.15rem;letter-spacing:0;color:#1b1d24}
+.nl-mail-b p{margin:0 0 12px}
+.nl-mail-b a{color:#e0364a}
+.nl-mail-btn{display:inline-block;background:linear-gradient(135deg,#ff4d5e,#ff8a5b);color:#fff;font-weight:700;padding:10px 20px;border-radius:999px}
+.nl-mail-f{margin:10px 4px 0;font-size:.78rem;color:#8b93a3}
+textarea{width:100%;font:inherit;line-height:1.5;resize:vertical}

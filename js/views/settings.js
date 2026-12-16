@@ -3,6 +3,7 @@ import { isActiveBan } from '../sanctions.js';
 import { CONFIG } from '../config.js';
 import { enablePush, disablePush, hasPushSubscription, pushSupported } from '../notify.js';
 import { esc, $, toast, fail, confirmBox, needLogin, fmtDate } from '../ui.js';
+import { newsletterSettingHtml, bindNewsletterSetting } from '../newsletter.js';
 
 export async function render(main) {
   if (needLogin(main)) return;
@@ -44,6 +45,7 @@ async function drawNotify() {
         ${pushOn ? '<button class="btn small" id="poff">Ausschalten</button>' : '<button class="btn small primary" id="pon">Einschalten</button>'}</div>
       <label class="row" style="color:var(--white);padding:6px 0"><input type="checkbox" id="np" ${me.notify_push !== false ? 'checked' : ''}> Push-Nachrichten senden (alle meine Geräte)</label>
       <label class="row" style="color:var(--white);padding:6px 0"><input type="checkbox" id="ne" ${me.notify_email ? 'checked' : ''} ${isOnline ? '' : 'disabled'}> Zusätzlich per E-Mail${auth.user.email ? ` an ${esc(auth.user.email)}` : ''}</label>
+      ${newsletterSettingHtml(me)}
     </div>
     <div class="row" style="margin-top:10px"><button class="btn small" id="ntest">Test-Benachrichtigung</button><a class="btn small ghost" href="#/nachrichten">Alle Benachrichtigungen</a></div>
     ${isOnline && !CONFIG.vapidPublicKey ? '<p class="muted"><small>Hinweis: Push aufs Handy bei geschlossener Seite ist noch nicht eingerichtet (Admin-Bereich → Push & E-Mail). Bis dahin kommen Hinweise, solange die Seite offen ist.</small></p>' : ''}`;
@@ -52,5 +54,6 @@ async function drawNotify() {
   const poff = $('#poff'); if (poff) poff.onclick = run(async () => { await disablePush(); toast('Push ausgeschaltet'); });
   $('#np').onchange = run(() => db.update('profiles', auth.user.id, { notify_push: $('#np').checked }));
   $('#ne').onchange = run(() => db.update('profiles', auth.user.id, { notify_email: $('#ne').checked }));
+  bindNewsletterSetting(drawNotify);
   $('#ntest').onclick = run(() => db.insert('notifications', { user_id: auth.user.id, kind: 'test', title: 'Test-Benachrichtigung', body: 'So sieht eine Benachrichtigung aus 🎯', url: '#/nachrichten' }));
 }

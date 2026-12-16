@@ -158,3 +158,11 @@ Es gibt keinen Build-Schritt: Dateien ändern, committen, fertig.
 - **Im Spiel** (nur Online-Spiele): Knopf „💬 Chat“ unten links, mit Schnell-Nachrichten und eigenem Text. Neue Nachrichten zeigen einen Zähler und eine kurze Vorschau. Schreiben dürfen beide Spieler und die Orga, Zuschauer lesen nur mit.
 - **Liga-Chat**: Reiter „💬 Chat“ in jeder Liga, sobald sie gestartet ist. Nur Mitglieder der Liga und Admins sehen ihn. Geschrieben werden kann, solange die Liga läuft; danach ist er nur noch lesbar.
 - Einrichtung: `supabase/update-16-chat.sql` im SQL-Editor ausführen.
+
+## Urkunden (Update 17)
+Nach dem Ende eines Turniers (Finale gespielt) oder einer Liga („Liga abschließen“) bekommen **Platz 1–3** automatisch eine PDF-Urkunde per E-Mail (Gold, Silber, Bronze).
+- Turnier: Sieger, Finalverlierer, Spiel um Platz 3 bzw. beide Halbfinal-Verlierer.
+- Liga: die ersten drei der Tabelle. Bei Teams bekommt jedes Mitglied eine Urkunde.
+- Auf der Turnier- bzw. Liga-Seite gibt es danach den Bereich „🏅 Urkunden“ zum Herunterladen; Admins können dort erneut senden.
+- Im Admin-Bereich: Beispiel-Urkunden ansehen.
+- Einrichtung: `supabase/update-17-urkunden.sql` ausführen und die Edge Function `supabase/functions/certificates` (index.ts + cert.js) anlegen, „Verify JWT“ aus. Sie nutzt dieselben Secrets wie der Newsletter. Die Schrift liegt in `fonts/cert-glyphs.json`.

@@ -377,3 +377,15 @@ body:has(.facechat) .gchat{bottom:240px}
 @media (max-width:600px){.gchat{left:10px;bottom:10px}.gchat-box{width:calc(100vw - 20px)}.gc-list{max-height:46vh}}
 .lchat .gc-list{max-height:55vh;min-height:200px}
 .gchat-n[hidden]{display:none}
+
+/* ---------- Urkunden ---------- */
+.certs .cert-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:12px}
+.cert-item{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:var(--bg2);border:1px solid var(--line2);color:var(--white);text-decoration:none;transition:border-color .15s}
+.cert-item:hover{border-color:rgba(255,181,71,.6)}
+.cert-item.p1{border-color:rgba(233,196,106,.45)}
+.cert-medal{font-size:1.8rem;line-height:1}
+.cert-who{flex:1;min-width:0;display:flex;flex-direction:column}
+.cert-who b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cert-who small{color:var(--muted)}
+.cert-dl{font-weight:600;font-size:.85rem;color:var(--amb)}
+.cert-note{margin:10px 0 0;font-size:.88rem}

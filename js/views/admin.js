@@ -108,6 +108,7 @@ export async function render(main) {
     </div>
 
     <div class="card" id="nlcard"></div>
+    <div class="card" id="certcard"></div>
 
     <div class="card"><h2>Push & E-Mail einrichten</h2>
       <p class="muted" style="margin-top:0">Damit Push-Nachrichten auch bei geschlossener Seite aufs Handy kommen, braucht es ein Schlüsselpaar und die Edge Function „notify“ (Anleitung im README).</p>
@@ -195,6 +196,7 @@ export async function render(main) {
       } catch (err) { fail(err); }
     };
     mountNewsletterAdmin($('#nlcard')).catch(fail);
+    import('../certificates.js').then(m => m.mountCertificateAdmin($('#certcard'))).catch(fail);
     $('#vapid').onclick = async () => {
       const k = await generateVapidKeys();
       $('#vapidout').innerHTML = `<div class="field" style="margin-top:12px"><label>Öffentlicher Schlüssel → in js/config.js bei vapidPublicKey und als Secret VAPID_PUBLIC_KEY</label><input readonly value="${k.publicKey}" onclick="this.select()"></div>

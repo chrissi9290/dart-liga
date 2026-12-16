@@ -59,6 +59,7 @@ async function draw_(main) {
     <div class="oche" aria-hidden="true"></div>
   </section>
   <div id="nlask"></div>
+  <div id="polls"></div>
   <div class="grid c2">
     <div class="card"><h2>Meine nächsten Spiele</h2>
       ${me && canSee('training') ? duels.filter(d => d.p2 === me && d.status === 'invited').map(d => `<a class="match" href="#/training" style="color:inherit;text-decoration:none;border-color:var(--gold)"><div class="p" style="grid-column:1/-1">⚔️ ${esc(pname(d.p1))} fordert dich zum Trainings-Duell heraus</div></a>`).join('') : ''}
@@ -79,5 +80,6 @@ async function draw_(main) {
   </div>
   ${!isOnline && !auth.user ? '<p class="muted">Tipp: Unter „Anmelden“ kannst du Demo-Daten laden.</p>' : ''}`;
   import('../newsletter.js').then(m => m.newsletterAsk($('#nlask'))).catch(() => {});
+  import('../polls.js').then(m => m.mountPolls($('#polls'))).catch(() => {});
 
 }

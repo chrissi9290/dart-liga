@@ -1,3 +1,4 @@
+import { CONFIG } from '../config.js';
 import { db, auth, pname, players, isOnline } from '../store.js';
 import { canSee } from '../features.js';
 import { esc, $, $$, toast, fail, choose, matchCard, badge, num, autoRefresh, confirmBox, query } from '../ui.js';
@@ -397,11 +398,14 @@ export async function renderGame(main, id, opts = {}) {
       ${(isPlayer || isOrga) ? `<div class="actionbar">
         <button class="btn" id="corr" ${f ? 'disabled' : ''}>✎ Korrigieren</button>
         <button class="btn" id="undo" ${!game.log.length || f ? 'disabled' : ''}>↶ Rückgängig</button>
+        ${allowed && CONFIG.offline ? `<button class="btn ${manual ? 'primary' : ''}" id="man">⌨ Manuell eingeben</button>` : ''}
         ${game.mode === 'online' && isPlayer ? `<select id="camsrc" class="btn" style="width:auto"><option value="">📷 Kamera für Gegner …</option>${cam?.local ? '<option value="stop">Teilen beenden</option>' : ''}
           <option value="ad0">Autodarts-Kamera 1</option><option value="ad1">Autodarts-Kamera 2</option><option value="ad2">Autodarts-Kamera 3</option><option value="web">Webcam</option><option value="phone">Handy als Kamera …</option></select>` : ''}
         <button class="btn danger" id="forfeit">Spiel abbrechen</button></div>
         ${camMsg ? `<p class="muted" style="text-align:center"><small>${esc(camMsg)}</small></p>` : ''}
-        ${allowed && boardState[0] !== 'connected' ? `<div class="ad-need"><b>Autodarts ist nicht verbunden.</b> Gezählt wird bei DartPulse nur mit Autodarts – verbinde dein Board, dann geht es los. Erkannte Würfe kannst du danach jederzeit korrigieren.${board ? '' : ' <button class="btn small primary" id="bcon2">Autodarts verbinden</button>'}</div>` : ''}` : ''}` : ''}
+        ${allowed && CONFIG.offline && manual ? `<div class="card">${padHtml(mod)}
+          <form id="fsum" class="row" style="margin-top:10px"><input name="v" type="number" min="0" max="180" inputmode="numeric" placeholder="Ganze Aufnahme als Summe, z. B. 60" style="flex:1"><button class="btn">Eintragen</button></form></div>` : ''}
+        ${allowed && !CONFIG.offline && boardState[0] !== 'connected' ? `<div class="ad-need"><b>Autodarts ist nicht verbunden.</b> Gezählt wird bei DartPulse nur mit Autodarts – verbinde dein Board, dann geht es los. Erkannte Würfe kannst du danach jederzeit korrigieren.${board ? '' : ' <button class="btn small primary" id="bcon2">Autodarts verbinden</button>'}</div>` : ''}` : ''}` : ''}
     <div class="card"><h3>Verlauf</h3><div class="history">${history || '<span class="muted">Noch keine Würfe.</span>'}</div></div>`;
 
     bindPad(main, { mod: { get: () => mod, set: v => mod = v }, onDart: d => act({ t: 'd', d }), onUndo: undo,
@@ -413,6 +417,8 @@ export async function renderGame(main, id, opts = {}) {
     on('#aicheck', () => { const v = lastDartVisit(replay(game)); if (!v) return; const owner = game.players[v.p].id;
       aiCheck({ darts: v.darts, stream: owner === me ? cam?.local : remote.get(owner), cam: 0 }); });
     on('#bcon2', connectBoard);
+    on('#man', () => { manual = !manual; draw(); });
+    const fs = $('#fsum', main); if (fs) fs.onsubmit = e => { e.preventDefault(); const v = e.target.v.value; if (v === '') return; act({ t: 'v', total: +v }); };
     on('#bdis', () => { board.disconnect(); board = null; draw(); });
     on('#fixok', () => answerFix(true)); on('#fixno', () => answerFix(false));
     const cs = $('#camsrc', main); if (cs) cs.onchange = () => { const v = cs.value; if (v === 'stop') { cam.stopSharing(); camMsg = ''; draw(); } else if (v) shareCam(v); };

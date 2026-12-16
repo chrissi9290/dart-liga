@@ -1,5 +1,6 @@
 // Lokales X01-Spiel am eigenen Board: mit Gästen (ohne Konto) oder gegen den Computer.
 // Läuft nur in diesem Browser; wenn du selbst mitspielst, landet das Ergebnis in deinem Trainingsverlauf.
+import { CONFIG } from '../config.js';
 import { db, auth, refreshPlayers } from '../store.js';
 import { esc, $, $$, toast, fail, confirmBox, num, needLogin } from '../ui.js';
 import { newGame, replay, validateAction, currentRest, computeStats, dartLabel, dartValue, fixVisit, matchTarget, modeLabel, progressLabel } from '../x01.js';
@@ -147,8 +148,9 @@ export async function render(main, optStr) {
       ${(() => { let v = null; for (let i = st.visits.length - 1; i >= 0; i--) if (st.visits[i].darts?.length) { v = st.visits[i]; break; }
         return v && (v.leg === st.legNo || v.finish) ? refereeHtml(checkVisit(v, { finishDart: v.finish }), { canAi: aiAvailable() }) : ''; })()}
       <div class="actionbar"><button class="btn" id="corr">✎ Korrigieren</button><button class="btn" id="undo">↶ Rückgängig</button>
-        <button class="btn danger" id="abort">Spiel abbrechen</button></div>
-      ${allowed && bstate[0] !== 'connected' && !isBotTurn(st) ? `<div class="ad-need"><b>Autodarts ist nicht verbunden.</b> Gezählt wird bei DartPulse nur mit Autodarts${placement ? ' – so ist auch dein Einstufungs-Average echt' : ''}. Erkannte Würfe kannst du jederzeit korrigieren.${board ? '' : ' <button class="btn small primary" id="bcon2">Autodarts verbinden</button>'}</div>` : ''}` : ''}
+        ${allowed && CONFIG.offline ? `<button class="btn ${manual ? 'primary' : ''}" id="man">⌨ Manuell eingeben</button>` : ''}<button class="btn danger" id="abort">Spiel abbrechen</button></div>
+      ${allowed && CONFIG.offline && manual ? `<div class="card">${padHtml(mod)}</div>` : ''}
+      ${allowed && !CONFIG.offline && bstate[0] !== 'connected' && !isBotTurn(st) ? `<div class="ad-need"><b>Autodarts ist nicht verbunden.</b> Gezählt wird bei DartPulse nur mit Autodarts${placement ? ' – so ist auch dein Einstufungs-Average echt' : ''}. Erkannte Würfe kannst du jederzeit korrigieren.${board ? '' : ' <button class="btn small primary" id="bcon2">Autodarts verbinden</button>'}</div>` : ''}` : ''}
     <div class="card"><h3>Verlauf</h3><div class="history">${st.visits.slice(-20).reverse().map(v => `<div><span>${esc(names[v.p])} · Leg ${v.leg + 1}</span><span>${v.darts ? v.darts.map(dartLabel).join(' ') : ''}</span><b>${v.bust ? 'Bust' : v.total}</b></div>`).join('') || '<span class="muted">Noch keine Würfe.</span>'}</div></div>`;
     bindPad(main, { mod: { get: () => mod, set: v => mod = v }, onDart: d => act({ t: 'd', d }), onUndo: undo,
       onSkip: () => { const s = replay(game); if (canInput(s) && currentRest(s).darts.length) act({ t: 'skip' }); }, redraw: () => draw(replay(game)) });
@@ -158,6 +160,7 @@ export async function render(main, optStr) {
     on('#refcorr', correct);
     on('#aicheck', () => { let v = null; const s2 = replay(game); for (let i = s2.visits.length - 1; i >= 0; i--) if (s2.visits[i].darts?.length) { v = s2.visits[i]; break; } if (v) aiCheck({ darts: v.darts, cam: 0 }); });
     on('#bcon2', connect);
+    on('#man', () => { manual = !manual; draw(replay(game)); });
     on('#again', () => { stop(); render(main, optStr).then(fn => { inner = fn; }); });
     pip.update({ darts: boardDarts(st) });
   };

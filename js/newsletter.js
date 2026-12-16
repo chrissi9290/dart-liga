@@ -127,14 +127,15 @@ function editor(nl, redraw, counts) {
         await save({ status: 'scheduled', send_at: at.toISOString() });
         toast(`Geplant für ${fmtDT(at.toISOString())}`); close(); redraw(); return;
       }
+      // Erst speichern (das Bestätigungsfenster ersetzt das Bearbeitungsfenster), dann fragen, dann senden
       const cnt = counts ? (f.audience.value === 'all' ? counts.all : counts.newsletter) : null;
-      if (!await confirmBox(`Newsletter jetzt${cnt != null ? ` an ${cnt} Spieler` : ''} senden? Das lässt sich nicht rückgängig machen.`)) return;
       const s = await save({ status: 'draft' });
-      $('#nlgo').disabled = true; $('#nlgo').textContent = 'Wird gesendet …';
+      if (!await confirmBox(`Newsletter „${s.subject}“ jetzt${cnt != null ? ` an ${cnt} Spieler` : ''} senden? Das lässt sich nicht rückgängig machen.`)) { redraw(); return; }
+      toast('Newsletter wird gesendet …');
       const r = await callFn({ action: 'send', id: s.id });
-      toast(r.stopped === 'limit' ? `${r.sent} von ${r.total} verschickt – Rest folgt automatisch` : `An ${r.sent} Spieler verschickt`);
+      toast(r.stopped === 'limit' ? `${r.sent} von ${r.total} verschickt – der Rest folgt automatisch` : r.stopped === 'error' ? 'Versand abgebrochen – Fehler steht in der Liste' : `An ${r.sent} Spieler verschickt`, r.stopped === 'error');
       close(); redraw();
-    } catch (err) { fail(err); const b = $('#nlgo'); if (b) { b.disabled = false; sync(); } redraw(); }
+    } catch (err) { fail(err); redraw(); }
   };
 }
 

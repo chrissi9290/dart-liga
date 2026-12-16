@@ -48,7 +48,7 @@ export async function render(main, id) {
         ${m.scheduled_at && m.status === 'scheduled' && canEdit ? ' <button class="btn small danger" id="cancelterm">Termin absagen</button>' : ''}</p>
       ${m.bye ? '<p>Freilos – kampflos weiter.</p>' : ''}
       <div class="row" style="justify-content:center">
-        ${ready && m.status !== 'done' && canEdit && !isTeamMatch ? `<a class="btn primary" href="#/live/${id}">🎯 Spiel starten (Autodarts)</a>${m.pending_result ? '' : `<button class="btn" id="manual">${auth.isAdmin ? 'Ergebnis eintragen' : 'Ergebnis melden'}</button>`}` : ''}
+        ${ready && m.status !== 'done' && canEdit && !isTeamMatch ? `<a class="btn primary" href="#/live/${id}">🎯 Spiel starten (Autodarts)</a>${m.pending_result || !auth.isAdmin ? '' : '<button class="btn" id="manual" title="Nur für Notfälle, z. B. wenn Autodarts ausfällt">Ergebnis eintragen (Admin)</button>'}` : ''}
         ${ready && m.status !== 'done' && m.status !== 'live' && isPlayer && m.kind !== 'friendly' ? '<button class="btn ghost danger" id="decline">Spiel abgeben</button>' : ''}
         ${m.status === 'live' && !canEdit ? `<a class="btn primary" href="#/live/${id}">Live zuschauen</a>` : ''}
         ${ready && !isTeamMatch && m.status !== 'done' && canSee('overlay') ? '<button class="btn ghost" id="ovl" title="Scoreboard als Einblendung für OBS, YouTube oder Twitch">🎥 Stream-Overlay</button>' : ''}

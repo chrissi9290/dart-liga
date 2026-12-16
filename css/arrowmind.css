@@ -336,3 +336,8 @@ textarea{width:100%;font:inherit;line-height:1.5;resize:vertical}
 .poll-view .btn{margin-top:8px}
 .poll-admin{margin:-6px 0 16px}
 .poll-adm-res{margin-top:10px}
+
+/* Hinweis: nur mit Autodarts */
+.ad-need{margin:10px 0;padding:14px 16px;border-radius:16px;background:rgba(255,181,71,.1);border:1px solid rgba(255,181,71,.35);color:var(--white);text-align:center;line-height:1.5}
+.ad-need .btn{margin:8px auto 0;display:flex;width:max-content}
+p.ad-need{font-size:.95rem}

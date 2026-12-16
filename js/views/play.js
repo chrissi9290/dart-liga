@@ -149,9 +149,7 @@ export async function renderGame(main, id, opts = {}) {
         <div class="bo-grid">${cell(0)}${cell(1)}</div>
         ${S.hist.length ? `<p class="muted"><small>${S.hist.map(h => `Runde ${h.round}: ${esc(bullText(h.a))} gegen ${esc(bullText(h.c))} – unentschieden, nochmal`).join('<br>')}</small></p>` : ''}
         ${S.winner != null ? `<div class="bo-win">🎯 ${esc(names2[S.winner])} beginnt</div><p class="muted" style="text-align:center">Das Spiel startet …</p>`
-          : mine != null && !S.mine(mine) ? `<details class="bo-manual" ${manualOpen ? 'open' : ''}><summary class="muted">Per Hand eintragen</summary><div class="row" style="margin-top:8px">
-              <button class="btn small" data-hand="50">Bullseye 50</button><button class="btn small" data-hand="25">Bull 25</button>
-              <button class="btn small" data-hand="in">im Board</button><button class="btn small" data-hand="out">daneben</button></div></details>` : ''}
+          : mine != null && !S.mine(mine) && bstate[0] !== 'connected' && bstate[0] !== 'on' ? `<p class="ad-need">Verbinde Autodarts, damit dein Bull-Wurf erkannt wird.</p>` : ''}
         ${auth.isAdmin && S.winner == null ? `<details class="bo-manual"><summary class="muted">Turnierleitung: direkt festlegen</summary><div class="row" style="margin-top:8px">
             <button class="btn small ghost" data-pick="0">${esc(names2[0])} beginnt</button><button class="btn small ghost" data-pick="1">${esc(names2[1])} beginnt</button></div></details>` : ''}
       </div>`;
@@ -399,13 +397,11 @@ export async function renderGame(main, id, opts = {}) {
       ${(isPlayer || isOrga) ? `<div class="actionbar">
         <button class="btn" id="corr" ${f ? 'disabled' : ''}>✎ Korrigieren</button>
         <button class="btn" id="undo" ${!game.log.length || f ? 'disabled' : ''}>↶ Rückgängig</button>
-        ${allowed ? `<button class="btn ${manual ? 'primary' : ''}" id="man">⌨ Manuell eingeben</button>` : ''}
         ${game.mode === 'online' && isPlayer ? `<select id="camsrc" class="btn" style="width:auto"><option value="">📷 Kamera für Gegner …</option>${cam?.local ? '<option value="stop">Teilen beenden</option>' : ''}
           <option value="ad0">Autodarts-Kamera 1</option><option value="ad1">Autodarts-Kamera 2</option><option value="ad2">Autodarts-Kamera 3</option><option value="web">Webcam</option><option value="phone">Handy als Kamera …</option></select>` : ''}
         <button class="btn danger" id="forfeit">Spiel abbrechen</button></div>
         ${camMsg ? `<p class="muted" style="text-align:center"><small>${esc(camMsg)}</small></p>` : ''}
-        ${allowed && manual ? `<div class="card">${padHtml(mod)}
-          <form id="fsum" class="row" style="margin-top:10px"><input name="v" type="number" min="0" max="180" inputmode="numeric" placeholder="Ganze Aufnahme als Summe, z. B. 60" style="flex:1"><button class="btn">Eintragen</button></form></div>` : ''}` : ''}` : ''}
+        ${allowed && boardState[0] !== 'connected' ? `<div class="ad-need"><b>Autodarts ist nicht verbunden.</b> Gezählt wird bei DartPulse nur mit Autodarts – verbinde dein Board, dann geht es los. Erkannte Würfe kannst du danach jederzeit korrigieren.${board ? '' : ' <button class="btn small primary" id="bcon2">Autodarts verbinden</button>'}</div>` : ''}` : ''}` : ''}
     <div class="card"><h3>Verlauf</h3><div class="history">${history || '<span class="muted">Noch keine Würfe.</span>'}</div></div>`;
 
     bindPad(main, { mod: { get: () => mod, set: v => mod = v }, onDart: d => act({ t: 'd', d }), onUndo: undo,
@@ -416,10 +412,9 @@ export async function renderGame(main, id, opts = {}) {
     on('#refcorr', correct);
     on('#aicheck', () => { const v = lastDartVisit(replay(game)); if (!v) return; const owner = game.players[v.p].id;
       aiCheck({ darts: v.darts, stream: owner === me ? cam?.local : remote.get(owner), cam: 0 }); });
-    on('#man', () => { manual = !manual; draw(); });
+    on('#bcon2', connectBoard);
     on('#bdis', () => { board.disconnect(); board = null; draw(); });
     on('#fixok', () => answerFix(true)); on('#fixno', () => answerFix(false));
-    const fs = $('#fsum', main); if (fs) fs.onsubmit = e => { e.preventDefault(); const v = e.target.v.value; if (v === '') return; act({ t: 'v', total: +v }); };
     const cs = $('#camsrc', main); if (cs) cs.onchange = () => { const v = cs.value; if (v === 'stop') { cam.stopSharing(); camMsg = ''; draw(); } else if (v) shareCam(v); };
 
     // Bild-in-Bild: Board-Ansicht der laufenden Aufnahme, Gegner-Kamera wenn vorhanden

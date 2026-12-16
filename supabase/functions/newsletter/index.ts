@@ -116,7 +116,7 @@ async function process(nl: NL) {
     const mails = chunk.map(p => {
       const unsub = tokens.get(p.id) ? `${SITE}#/newsletter-abmelden/${tokens.get(p.id)}` : null;
       return {
-        from: FROM, to: [emails.get(p.id)], subject: nl.subject, html: mailHtml(nl, p.name || 'Dartspieler', unsub),
+        from: FROM, to: [String(emails.get(p.id)).trim()], subject: nl.subject, html: mailHtml(nl, p.name || 'Dartspieler', unsub),
         ...(unsub ? { headers: { 'List-Unsubscribe': `<${unsub}>` } } : {}),
       };
     });

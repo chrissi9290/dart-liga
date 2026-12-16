@@ -1,4 +1,5 @@
 import { db, auth, pname, players } from '../store.js';
+import { mountLeagueChat } from '../chat.js';
 import { esc, $, $$, toast, fail, openModal, confirmBox, choose, fmtDate, fmtDateLong, badge, matchCard, num, autoRefresh } from '../ui.js';
 import { standings, startSeason, fitsFormat, FORMAT_LABEL, myTeamsFor } from '../competition.js';
 import { aggregate } from '../statsagg.js';
@@ -121,7 +122,7 @@ export const readGameMode = (f, p = '') => {
 
 /* ---------------- Detail ---------------- */
 export async function renderDetail(main, id) {
-  let tab = 'tabelle';
+  let tab = 'tabelle', chatOff = null;
   const draw = async () => {
     const league = await db.get('leagues', id);
     if (!league) { main.innerHTML = '<div class="card">Liga nicht gefunden.</div>'; return; }
@@ -142,10 +143,12 @@ export async function renderDetail(main, id) {
       ${league.description ? `<p>${esc(league.description)}</p>` : ''}
       ${matches.length ? `<div class="card"><div class="row between"><span>Fortschritt: ${done} von ${matches.length} Spielen</span><small class="muted">${Math.round(done / matches.length * 100)} %</small></div>
         <div style="height:8px;background:var(--bg2);border-radius:9px;margin-top:6px"><div style="height:100%;width:${done / matches.length * 100}%;background:var(--green);border-radius:9px"></div></div></div>` : ''}
-      <div class="tabs">${[['tabelle', 'Tabelle'], ['plan', 'Spielplan'], ['berichte', 'Spieltag-Berichte'], ['spieler', `Teilnehmer (${ids.length})`], ['stats', 'Statistik']].map(([k, t]) => `<button data-tab="${k}" class="${tab === k ? 'active' : ''}">${t}</button>`).join('')}</div>
+      <div class="tabs">${[['tabelle', 'Tabelle'], ['plan', 'Spielplan'], ['berichte', 'Spieltag-Berichte'], ['spieler', `Teilnehmer (${ids.length})`], ['stats', 'Statistik'], ...(league.status !== 'signup' && (ids.includes(me) || auth.isAdmin) ? [['chat', '💬 Chat']] : [])].map(([k, t]) => `<button data-tab="${k}" class="${tab === k ? 'active' : ''}">${t}</button>`).join('')}</div>
       <div id="tabc"></div>`;
 
     const tc = $('#tabc');
+    chatOff?.(); chatOff = null;
+    if (tab === 'chat') chatOff = mountLeagueChat(tc, { league, isMember: ids.includes(me) });
     if (tab === 'tabelle') tc.innerHTML = tableHtml(standings(matches, ids), agg, me);
     if (tab === 'plan') tc.innerHTML = planHtml(matches, me, league.double_round);
     if (tab === 'spieler') tc.innerHTML = `<div class="card"><ul class="list">${ids.map(pid => `<li><a href="#/statistik/${pid}">${esc(pname(pid))}</a></li>`).join('')}</ul></div>`;
@@ -166,7 +169,9 @@ export async function renderDetail(main, id) {
     on('#endl', async () => { if (await confirmBox('Liga abschließen? Danach werden keine Ergebnisse mehr erwartet.')) await db.update('leagues', id, { status: 'done' }); });
   };
   await draw();
-  return autoRefresh(['leagues', 'league_members', 'matches', 'player_stats'], draw);
+  // Im Chat-Reiter nicht neu zeichnen (sonst ginge ein angefangener Text verloren); der Chat aktualisiert sich selbst
+  const stopRefresh = autoRefresh(['leagues', 'league_members', 'matches', 'player_stats'], () => tab === 'chat' ? Promise.resolve() : draw());
+  return () => { stopRefresh(); chatOff?.(); };
 }
 
 // Spieltag-Bericht als Text zum Teilen

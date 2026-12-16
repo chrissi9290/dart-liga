@@ -4,6 +4,7 @@ import { canSee } from '../features.js';
 import { esc, $, $$, toast, fail, choose, matchCard, badge, num, autoRefresh, confirmBox, query } from '../ui.js';
 import { sideBySide, boardDarts, announceFlash } from '../scoreboard.js';
 import { Pip } from '../pip.js';
+import { mountGameChat } from '../chat.js';
 import { editVisit } from '../correct.js';
 import { callVisit } from '../caller.js';
 import { checkVisit, checkMatch, refereeHtml } from '../referee.js';
@@ -206,6 +207,8 @@ export async function renderGame(main, id, opts = {}) {
   const opp = isPlayer ? (mySide === 0 ? m.p2 : m.p1) : null;
   const pip = new Pip({ remoteOption: game.mode === 'online' });
   main.classList.add('has-pip');
+  // Chat mit dem Gegner (nur bei Online-Spielen)
+  const chatOff = game.mode === 'online' ? mountGameChat({ matchId: id, canWrite: isPlayer || isOrga }) : null;
 
   const canInput = st => {
     if (finished || st.winner != null) return false;
@@ -469,7 +472,7 @@ export async function renderGame(main, id, opts = {}) {
       draw();
     } else if (row.status === 'done') draw();
   });
-  return () => { unsub(); document.removeEventListener('keydown', onKey); if (board) board.disconnect(); if (cam) cam.close(); face?.destroy(); clearInterval(snapTimer); pip.destroy(); main.classList.remove('has-pip'); };
+  return () => { unsub(); document.removeEventListener('keydown', onKey); if (board) board.disconnect(); if (cam) cam.close(); face?.destroy(); clearInterval(snapTimer); pip.destroy(); chatOff?.(); main.classList.remove('has-pip'); };
 }
 
 /* ---------------- Handy als Board-Kamera ---------------- */

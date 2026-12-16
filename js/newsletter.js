@@ -15,7 +15,7 @@ async function callFn(body) {
     body: JSON.stringify(body),
   });
   let r = {}; try { r = await res.json(); } catch { }
-  if (res.status === 404) throw new Error('Die Edge Function „newsletter“ ist noch nicht eingerichtet (Anleitung im README).');
+  if (res.status === 404 && !r.error) throw new Error('Die Edge Function „newsletter“ ist noch nicht eingerichtet (Anleitung im README).');
   if (!res.ok || r.error) throw new Error(r.error || `Fehler ${res.status}`);
   return r;
 }

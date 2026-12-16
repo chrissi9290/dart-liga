@@ -153,3 +153,8 @@ Es gibt keinen Build-Schritt: Dateien ändern, committen, fertig.
 - Saisons, Ligen und Turniere legen nur Admins an und verwalten sie. Spieler melden sich selbst an und ab, solange die Anmeldung offen ist.
 - Das Admin-Recht kann sich niemand selbst geben; das prüft die Datenbank.
 - Ergebnisse, Termine und Live-Stände dürfen die beiden Spieler, der Veranstalter und die Mitglieder der Liga bzw. des Turniers eintragen. Das ist für eine Runde unter Bekannten gedacht.
+
+## Chat (Update 16)
+- **Im Spiel** (nur Online-Spiele): Knopf „💬 Chat“ unten links, mit Schnell-Nachrichten und eigenem Text. Neue Nachrichten zeigen einen Zähler und eine kurze Vorschau. Schreiben dürfen beide Spieler und die Orga, Zuschauer lesen nur mit.
+- **Liga-Chat**: Reiter „💬 Chat“ in jeder Liga, sobald sie gestartet ist. Nur Mitglieder der Liga und Admins sehen ihn. Geschrieben werden kann, solange die Liga läuft; danach ist er nur noch lesbar.
+- Einrichtung: `supabase/update-16-chat.sql` im SQL-Editor ausführen.

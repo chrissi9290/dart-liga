@@ -314,3 +314,25 @@ body.tvmode .tk-rest{font-size:2.8rem}
 .nl-mail-btn{display:inline-block;background:linear-gradient(135deg,#ff4d5e,#ff8a5b);color:#fff;font-weight:700;padding:10px 20px;border-radius:999px}
 .nl-mail-f{margin:10px 4px 0;font-size:.78rem;color:#8b93a3}
 textarea{width:100%;font:inherit;line-height:1.5;resize:vertical}
+
+/* Umfragen */
+.poll-q{margin:8px 0 2px;font-size:1.25rem}
+.poll-form{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.poll-opt{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:var(--bg2);border:1px solid var(--line);color:var(--white);font-size:1rem;font-weight:500;cursor:pointer;transition:border-color .15s}
+.poll-opt:hover{border-color:var(--line2)}
+.poll-opt:has(input:checked){border-color:rgba(255,77,94,.6);background:rgba(255,77,94,.08)}
+.poll-res{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.poll-bar{position:relative;display:flex;justify-content:space-between;gap:12px;align-items:center;padding:11px 14px;border-radius:14px;background:var(--bg2);border:1px solid var(--line);overflow:hidden}
+.poll-fill{position:absolute;inset:0 auto 0 0;background:rgba(255,255,255,.07);border-radius:inherit;transition:width .5s}
+.poll-bar.top .poll-fill{background:linear-gradient(90deg,rgba(255,77,94,.35),rgba(255,138,91,.25))}
+.poll-bar.mine{border-color:rgba(47,220,152,.45)}
+.poll-t,.poll-n{position:relative}
+.poll-n{font-family:var(--cond);font-weight:600;white-space:nowrap}
+.poll-n small,.poll-t small{font-family:var(--font);font-weight:500;color:var(--muted)}
+.poll-meta{margin:8px 0 0;font-size:.88rem}
+.poll .poll-edit{display:none}
+.poll.editing .poll-edit{display:block}
+.poll.editing .poll-view{display:none}
+.poll-view .btn{margin-top:8px}
+.poll-admin{margin:-6px 0 16px}
+.poll-adm-res{margin-top:10px}

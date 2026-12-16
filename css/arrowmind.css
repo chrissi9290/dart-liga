@@ -376,3 +376,4 @@ body:has(.facechat) .gchat{bottom:240px}
 @keyframes peekIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @media (max-width:600px){.gchat{left:10px;bottom:10px}.gchat-box{width:calc(100vw - 20px)}.gc-list{max-height:46vh}}
 .lchat .gc-list{max-height:55vh;min-height:200px}
+.gchat-n[hidden]{display:none}

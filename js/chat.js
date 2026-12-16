@@ -63,7 +63,7 @@ export function mountGameChat({ matchId, canWrite }) {
   let open = false, unread = 0, peekT;
   const setOpen = v => {
     open = v; box.hidden = !v; btn.setAttribute('aria-expanded', v);
-    if (v) { unread = 0; cnt.hidden = true; const l = $('.gc-list', wrap); if (l) l.scrollTop = l.scrollHeight; }
+    if (v) { unread = 0; cnt.hidden = true; $('.gchat-peek', wrap)?.remove(); const l = $('.gc-list', wrap); if (l) l.scrollTop = l.scrollHeight; }
   };
   btn.onclick = () => setOpen(!open);
   $('.gchat-x', wrap).onclick = () => setOpen(false);

@@ -295,3 +295,9 @@ body.tvmode .tk-rest{font-size:2.8rem}
 /* Druck bleibt hell */
 @media print{body::before{display:none}.card{background:#fff!important;box-shadow:none}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Einstufungsspiel-Karte */
+.plc-card{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.plc-card .plc-ico{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;font-size:1.6rem;background:linear-gradient(135deg,rgba(255,77,94,.18),rgba(255,138,91,.1))}
+.plc-card.done{padding:14px 20px}
+.plc-card.done .plc-ico{width:42px;height:42px;font-size:1.25rem}

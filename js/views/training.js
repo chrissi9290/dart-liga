@@ -1,4 +1,5 @@
 import { db, auth, pname, players } from '../store.js';
+import { placementCard, myPlacement } from '../placement.js';
 import { esc, $, $$, toast, fail, openModal, fmtDT, num, autoRefresh, confirmBox, needLogin } from '../ui.js';
 import { MODES, newTraining, replay, optsText, compare, DAILY_PLAN, newSeed } from '../training.js';
 import { AutodartsBoard, getBoardSettings } from '../autodarts.js';
@@ -46,6 +47,7 @@ export async function renderHome(main) {
     const lb = [...lbRows.values()].sort((a, b) => compare(lbMode, +b.score, +a.score)).slice(0, 10);
 
     main.innerHTML = `<div class="pagehead"><h1>Training</h1><div class="row" id="bstat"><span class="dot"></span> Prüfe Autodarts …</div></div>
+    ${myPlacement() == null ? placementCard() : ''}
     ${invites.length ? `<div class="card" style="border-color:var(--gold)"><h2>⚔️ Duell-Einladungen</h2><ul class="list">${invites.map(d => `<li>
       <div><b>${esc(pname(d.p1))}</b> fordert dich heraus: <b>${esc(MODES[d.mode].name)}</b><br><small class="muted">${esc(optsText(d.mode, d.opts))}</small></div><span class="spacer"></span>
       <button class="btn primary small" data-acc="${d.id}">Annehmen</button><button class="btn small" data-dec="${d.id}">Ablehnen</button></li>`).join('')}</ul></div>` : ''}

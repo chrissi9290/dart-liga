@@ -3,6 +3,7 @@ import { esc, $, $$, toast, fail, openModal, confirmBox, choose, fmtDate, fmtDat
 import { standings, startSeason, fitsFormat, FORMAT_LABEL, myTeamsFor } from '../competition.js';
 import { aggregate } from '../statsagg.js';
 import { banGuard } from '../sanctions.js';
+import { placementCard } from '../placement.js';
 
 export const modeText = gm => gm?.type && gm.type !== 'x01' ? `${({ cricket: 'Cricket', cutthroat: 'Cricket Cut-Throat' })[gm.type] || gm.type} · First to ${gm.legs || 3} Legs`
   : `${gm?.start || 501}${gm?.in === 'double' ? ' · Double-In' : ''} · ${({ double: 'Double-Out', single: 'Single-Out', master: 'Master-Out' })[gm?.out || 'double']} · ${+gm?.sets ? `First to ${gm.sets} Sets (je ${gm?.legs || 3} Legs)` : `First to ${gm?.legs || 3} Legs`}`;
@@ -38,7 +39,7 @@ export async function renderList(main) {
               ? `${myEntries.map(t => `<button class="btn" data-leave="${se.id}" data-entry="${t}">${esc(pname(t))} abmelden</button>`).join('')}
                  ${teamsFree.length ? `<button class="btn primary" data-jointeam="${se.id}">Team anmelden</button>` : !joined ? `<a class="btn primary" href="#/teams">${fmt === 'double' ? 'Doppel' : 'Mannschaft'} gründen</a>` : ''}`
               : joined ? `<button class="btn" data-leave="${se.id}" data-entry="${me}">Abmelden</button>`
-              : se.ranked !== false && myPlacement == null && !auth.isAdmin ? `<a class="btn primary" href="#/lokal/placement=1">Einstufungsspiel spielen</a>` : `<button class="btn primary" data-join="${se.id}">Anmelden</button>`) : ''}
+              : se.ranked !== false && myPlacement == null ? `<a class="btn primary" href="#/lokal/placement=1">Einstufungsspiel spielen</a>` : `<button class="btn primary" data-join="${se.id}">Anmelden</button>`) : ''}
             ${se.status === 'signup' && auth.isAdmin ? `<button class="btn primary" data-start="${se.id}">Auslosen & starten</button>` : ''}
             ${auth.isAdmin ? `<button class="btn ghost" data-del="${se.id}" title="Saison löschen">🗑</button>` : ''}</div></div>
         ${se.description ? `<p>${esc(se.description)}</p>` : ''}
@@ -55,7 +56,8 @@ export async function renderList(main) {
     };
     const loose = leagues.filter(l => !l.season_id);
     main.innerHTML = `<div class="pagehead"><h1>Ligen</h1>${auth.isAdmin ? '<a class="btn primary" href="#/admin">+ Neue Saison (Admin)</a>' : ''}</div>
-      <p class="muted">Melde dich für eine Saison an. Beim Start werden alle Angemeldeten zufällig auf Ligen mit max. 8 Spielern verteilt – jeder gegen jeden, mit Rückspiel.</p>
+    ${placementCard()}
+      <p class="muted">Melde dich für eine Saison an. Beim Start teilt die Seite alle Angemeldeten nach Stärke auf Ligen auf (Einstufungsspiel bzw. Ergebnis der Vorsaison) – jeder gegen jeden, mit Rückspiel.</p>
       ${seasons.length ? seasons.map(seasonHtml).join('') : '<div class="empty">Noch keine Saison angelegt.</div>'}
       ${loose.length ? `<h2>Weitere Ligen</h2><div class="grid c3">${loose.map(leagueCard).join('')}</div>` : ''}`;
 

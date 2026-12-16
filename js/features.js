@@ -12,7 +12,7 @@ export const FEATURES = [
   { key: 'statistik', label: 'Statistik', desc: 'Statistik-Seite mit Verlauf, direktem Vergleich und Export', nav: ['statistik'], routes: [/^\/statistik/] },
   { key: 'rangliste', label: 'Rangliste', desc: 'Order of Merit und Ehrenhalle', nav: ['ehrenhalle'], routes: [/^\/ehrenhalle$/] },
   { key: 'freundschaft', label: 'Freundschaftsspiele online', desc: 'Freie Spiele gegen andere Spieler über das Internet', routes: [] },
-  { key: 'gastspiel', label: 'Spiele mit Gästen', desc: 'Am eigenen Board gegen Gäste ohne Konto', routes: [/^\/lokal/] },
+  { key: 'gastspiel', label: 'Spiele mit Gästen', desc: 'Am eigenen Board gegen Gäste ohne Konto', routes: [/^\/lokal(?!\/(?:[^/]*&)?(?:bot|placement)=)/] },
   { key: 'party', label: 'Partymodus', desc: 'Bis 8 Spieler, Cricket, Shanghai', routes: [/^\/party/] },
   { key: 'freunde', label: 'Freunde', desc: 'Freundesliste und Einladungen', nav: ['freunde'], routes: [/^\/freunde$/] },
   { key: 'teams', label: 'Doppel & Mannschaften', desc: 'Teams gründen, Doppel- und Team-Ligen', nav: ['teams'], routes: [/^\/teams$/] },

@@ -7,7 +7,7 @@ let sb = null;
 export const getSupabase = () => sb;
 
 const TABLES = ['app_settings', 'bug_reports', 'visit_snaps', 'sanctions', 'profiles', 'seasons', 'season_members', 'leagues', 'league_members', 'tournaments', 'tournament_members',
-  'matches', 'proposals', 'messages', 'player_stats', 'training_results', 'training_duels', 'friendships', 'ratings', 'notifications', 'push_subscriptions', 'newsletters', 'polls', 'poll_votes', 'league_messages'];
+  'matches', 'proposals', 'messages', 'player_stats', 'training_results', 'training_duels', 'friendships', 'ratings', 'notifications', 'push_subscriptions', 'newsletters', 'polls', 'poll_votes', 'league_messages', 'certificates'];
 
 /* ---------------- lokales Backend ---------------- */
 const LS = 'dartliga:';

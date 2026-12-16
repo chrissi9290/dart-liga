@@ -1,0 +1,3 @@
+cert-glyphs.json enthält Buchstabenformen der Schriften „Unbounded“ (Copyright The Unbounded Project Authors)
+und „Inter“ (Copyright The Inter Project Authors), beide unter der SIL Open Font License 1.1 (https://openfontlicense.org).
+Sie werden für die PDF-Urkunden verwendet.

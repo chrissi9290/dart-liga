@@ -1,4 +1,5 @@
 import { db, auth, pname, players, isLan } from '../store.js';
+import { certificatesHtml, mountCertificates } from '../certificates.js';
 import { esc, $, $$, toast, fail, openModal, confirmBox, choose, fmtDateLong, badge, matchCard, isoDate, autoRefresh } from '../ui.js';
 import { startTournament, startKOFromGroups, standings, groupsOf, roundName, fitsFormat, FORMAT_LABEL, myTeamsFor, rulesOf, koModeFor, standingsOpts, qualifiers, TIEBREAK_LABEL, KO_ROUND_KEYS } from '../competition.js';
 import { aggregate } from '../statsagg.js';
@@ -99,11 +100,13 @@ export async function renderDetail(main, id) {
       ${t.description ? `<p>${esc(t.description)}</p>` : ''}
       ${rulesSummary(t)}
       ${t.winner ? `<div class="hero" style="text-align:center"><div style="font-size:3rem">🏆</div><h1>${esc(pname(t.winner))}</h1><p class="muted mb0">gewinnt ${esc(t.name)}</p></div>` : ''}
+      ${t.status === 'done' ? certificatesHtml() : ''}
       ${+t.entry_fee > 0 ? feeHtml(t, members, matches, me, isOwner) : ''}
       ${t.status === 'signup' ? signupHtml(t, ids, isOwner, +t.entry_fee > 0 ? members : null) : ''}
       ${koM.length ? `<h2>KO-Runde</h2><div class="card">${bracketHtml(koM)}</div>` : ''}
       ${groupM.length ? `<h2>Gruppenphase ${groupsDone ? '<span class="badge green">abgeschlossen</span>' : ''}</h2>${groupsHtml(t, groupM, agg, avgMap, me)}` : ''}`;
 
+    if (t.status === 'done') mountCertificates('tournament', t.id);
     const on = (sel, fn) => { const el = $(sel); if (el) el.onclick = () => fn().catch(fail); };
     on('#join', async () => {
       banGuard();

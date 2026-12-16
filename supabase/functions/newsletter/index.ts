@@ -22,10 +22,12 @@ const sb = createClient(Deno.env.get('SUPABASE_URL')!, serviceKey(), { auth: { p
 const SITE = (Deno.env.get('SITE_URL') || 'https://dartpulse.de/').replace(/\/?$/, '/');
 // Absender bereinigen (iPhone-Anführungszeichen, fehlende Klammern …) → „Name <mail@domain>“
 const TEST_FROM = 'DartPulse <onboarding@resend.dev>';
+// Ohne gültiges MAIL_FROM: news@<Domain der Webseite> (muss bei Resend bestätigt sein)
+const DEFAULT_FROM = `DartPulse <news@${new URL(SITE).hostname.replace(/^www\./, '')}>`;
 function cleanFrom(raw: string | undefined) {
   const s = String(raw || '').replace(/[\u201C\u201D\u201E\u00AB\u00BB"']/g, '').replace(/[\u2039\u00AB]/g, '<').replace(/[\u203A\u00BB]/g, '>').trim();
   const mail = s.match(/[^\s<>]+@[^\s<>]+\.[^\s<>]+/)?.[0];
-  if (!mail) return TEST_FROM;
+  if (!mail || /@resend\.dev$/i.test(mail)) return DEFAULT_FROM;
   const name = s.split(/[<]|[^\s<>]+@/)[0].trim() || 'DartPulse';
   return `${name} <${mail}>`;
 }

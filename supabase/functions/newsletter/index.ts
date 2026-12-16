@@ -20,7 +20,16 @@ function serviceKey() {
 }
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, serviceKey(), { auth: { persistSession: false, autoRefreshToken: false } });
 const SITE = (Deno.env.get('SITE_URL') || 'https://dartpulse.de/').replace(/\/?$/, '/');
-const FROM = Deno.env.get('MAIL_FROM') || 'DartPulse <onboarding@resend.dev>';
+// Absender bereinigen (iPhone-Anführungszeichen, fehlende Klammern …) → „Name <mail@domain>“
+const TEST_FROM = 'DartPulse <onboarding@resend.dev>';
+function cleanFrom(raw: string | undefined) {
+  const s = String(raw || '').replace(/[\u201C\u201D\u201E\u00AB\u00BB"']/g, '').replace(/[\u2039\u00AB]/g, '<').replace(/[\u203A\u00BB]/g, '>').trim();
+  const mail = s.match(/[^\s<>]+@[^\s<>]+\.[^\s<>]+/)?.[0];
+  if (!mail) return TEST_FROM;
+  const name = s.split(/[<]|[^\s<>]+@/)[0].trim() || 'DartPulse';
+  return `${name} <${mail}>`;
+}
+const FROM = cleanFrom(Deno.env.get('MAIL_FROM'));
 const KEY = Deno.env.get('RESEND_API_KEY');
 
 const CORS = {
@@ -161,9 +170,16 @@ Deno.serve(async req => {
 
     if (body.action === 'test') {
       if (!u.user.email) return json({ error: 'Dein Konto hat keine E-Mail-Adresse.' }, 400);
-      const r = await sendBatch([{ from: FROM, to: [u.user.email], subject: `[Test] ${nl.subject}`, html: mailHtml(nl as NL, me.name || 'Admin', nl.audience === 'all' ? null : `${SITE}#/newsletter-abmelden/test`) }]);
+      const mail = { to: [u.user.email], subject: `[Test] ${nl.subject}`, html: mailHtml(nl as NL, me.name || 'Admin', nl.audience === 'all' ? null : `${SITE}#/newsletter-abmelden/test`) };
+      let r = await sendBatch([{ from: FROM, ...mail }]);
+      let note = '';
+      // Domain bei Resend noch nicht bestätigt → Test über den Resend-Testabsender (geht nur an die eigene Adresse)
+      if (!r.ok && /not verified|verify a domain|domain/i.test(r.txt) && FROM !== TEST_FROM) {
+        r = await sendBatch([{ from: TEST_FROM, ...mail }]);
+        note = 'Absender-Domain bei Resend noch nicht bestätigt – Test kam vom Resend-Testabsender.';
+      }
       if (!r.ok) return json({ error: `Mail-Dienst: ${r.status} ${r.txt.slice(0, 300)}` }, 502);
-      return json({ ok: true, to: u.user.email });
+      return json({ ok: true, to: u.user.email, from: note ? TEST_FROM : FROM, note });
     }
     if (body.action === 'send') {
       if (nl.status === 'sent') return json({ error: 'Dieser Newsletter wurde schon verschickt.' }, 400);

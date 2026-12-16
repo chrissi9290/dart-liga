@@ -115,7 +115,7 @@ function editor(nl, redraw, counts) {
   };
   $('#nlsave').onclick = async () => { try { await save({ status: 'draft', send_at: null }); toast('Entwurf gespeichert'); close(); redraw(); } catch (e) { fail(e); } };
   $('#nltest').onclick = async () => {
-    try { const s = await save(saved?.status === 'scheduled' ? {} : { status: 'draft' }); const r = await callFn({ action: 'test', id: s.id }); toast(`Test-Mail an ${r.to} geschickt`); }
+    try { const s = await save(saved?.status === 'scheduled' ? {} : { status: 'draft' }); const r = await callFn({ action: 'test', id: s.id }); toast(r.note ? `Test-Mail an ${r.to} geschickt. Hinweis: ${r.note}` : `Test-Mail an ${r.to} geschickt (Absender: ${r.from})`); }
     catch (e) { fail(e); }
   };
   f.onsubmit = async e => {

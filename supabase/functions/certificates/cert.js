@@ -99,7 +99,6 @@ export async function buildCertificate(lib, glyphs, data) {
   for (let i = 0; i <= 12; i++) circle(BX - i * .35, BY + i * .35, MR - 11 - i * 1.3, mix(M.mid, M.hi, i / 12 * .8));
   circle(BX, BY, MR - 9, null, 1, [M.lo, 1.2, .9]);
   circle(BX, BY, MR, null, 1, [M.hi, .8, .8]);
-  // Glanzlicht
   const pn = String(data.place);
   text(pn, BX, BY - 19, 'ub', 54, mix(M.lo, INK, .45), { align: 'center' });
   text('PLATZ', BX, BY - 33, 'is', 8, mix(M.lo, INK, .4), { align: 'center', track: 2.2 });

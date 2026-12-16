@@ -4,6 +4,13 @@ import { CONFIG } from './config.js';
 import { esc, $, $$, toast, fail, confirmBox, openModal, fmtDT } from './ui.js';
 
 const STATUS = { draft: ['Entwurf', ''], scheduled: ['geplant', 'blue'], sending: ['wird gesendet', 'gold'], sent: ['verschickt', 'green'], error: ['Fehler', 'red'] };
+// Meldungen des Mail-Dienstes verständlich machen
+function niceError(t) {
+  t = String(t || '');
+  if (/testing email address|verify a domain|not verified|own email address/i.test(t)) return 'Die Absender-Domain ist bei Resend noch nicht bestätigt. In Resend unter „Domains“ auf „Verify“ tippen und danach erneut senden.';
+  if (/Invalid `from`/i.test(t)) return 'Der Absender (MAIL_FROM) hat ein ungültiges Format.';
+  return t;
+}
 const AUD = { newsletter: 'Newsletter-Abonnenten', all: 'Alle Spieler (nur wichtige Liga-Infos)' };
 
 async function callFn(body) {
@@ -43,16 +50,16 @@ export async function mountNewsletterAdmin(el) {
       <p class="muted" style="margin-top:0">${counts ? `<b style="color:var(--white)">${counts.newsletter}</b> von ${counts.all} Spielern haben den Newsletter abonniert.` : 'Abonnenten werden nach dem Datenbank-Update angezeigt.'}
         Neue Spieler werden beim ersten Besuch gefragt, ob sie ihn möchten.</p>
       <div class="row"><button class="btn primary" id="nlnew">Neuer Newsletter</button></div>
-      ${list.length ? `<div class="tablewrap" style="margin-top:12px"><table><tbody>${list.map(n => {
+      ${list.length ? `<div class="nl-list">${list.map(n => {
         const [st, col] = STATUS[n.status] || [n.status, ''];
         const when = n.status === 'sent' ? fmtDT(n.sent_at) : n.status === 'scheduled' ? `am ${fmtDT(n.send_at)}` : fmtDT(n.created_at);
-        return `<tr><td><b>${esc(n.subject)}</b><br><small class="muted">${esc(AUD[n.audience] || '')} · ${when}</small>
-          ${n.last_error ? `<br><small style="color:${n.status === 'error' ? 'var(--red)' : 'var(--gold)'}">${esc(n.last_error)}</small>` : ''}</td>
-          <td><span class="badge ${col}">${st}</span>${n.status === 'sent' || n.status === 'sending' ? `<br><small class="muted">${n.sent_count || 0}${n.total != null ? ` / ${n.total}` : ''}</small>` : ''}</td>
-          <td class="num" style="white-space:nowrap">${['draft', 'scheduled', 'error'].includes(n.status) ? `<button class="btn small" data-nled="${n.id}">Bearbeiten</button>` : `<button class="btn small ghost" data-nlview="${n.id}">Ansehen</button>`}
-            ${n.status !== 'sending' ? `<button class="btn small ghost" data-nlcopy="${n.id}" title="Als Vorlage für einen neuen Newsletter">Kopie</button>` : ''}
-            ${n.status !== 'sending' && n.status !== 'sent' ? `<button class="btn small ghost" data-nldel="${n.id}" title="Löschen">🗑</button>` : ''}</td></tr>`;
-      }).join('')}</tbody></table></div>` : ''}`;
+        return `<div class="nl-item"><div class="row between" style="align-items:flex-start;gap:10px"><b>${esc(n.subject)}</b><span class="badge ${col}">${st}${n.status === 'sent' || n.status === 'sending' ? ` · ${n.sent_count || 0}${n.total != null ? `/${n.total}` : ''}` : ''}</span></div>
+          <small class="muted">${esc(AUD[n.audience] || '')} · ${when}</small>
+          ${n.last_error ? `<div class="nl-err ${n.status === 'error' ? '' : 'warn'}">${esc(niceError(n.last_error))}</div>` : ''}
+          <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">${['draft', 'scheduled', 'error'].includes(n.status) ? `<button class="btn small" data-nled="${n.id}">${n.status === 'error' ? 'Bearbeiten / erneut senden' : 'Bearbeiten'}</button>` : `<button class="btn small ghost" data-nlview="${n.id}">Ansehen</button>`}
+            ${n.status !== 'sending' ? `<button class="btn small ghost" data-nlcopy="${n.id}">Kopie</button>` : ''}
+            ${n.status !== 'sending' && n.status !== 'sent' ? `<button class="btn small ghost" data-nldel="${n.id}" title="Löschen">🗑 Löschen</button>` : ''}</div></div>`;
+      }).join('')}</div>` : ''}`;
     $('#nlnew', el).onclick = () => editor(null, draw, counts);
     $$('[data-nled]', el).forEach(b => b.onclick = () => editor(list.find(n => n.id === b.dataset.nled), draw, counts));
     $$('[data-nlcopy]', el).forEach(b => b.onclick = () => { const n = list.find(x => x.id === b.dataset.nlcopy); editor({ subject: n.subject, body: n.body, cta_label: n.cta_label, cta_url: n.cta_url, audience: n.audience }, draw, counts); });

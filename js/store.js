@@ -7,7 +7,7 @@ let sb = null;
 export const getSupabase = () => sb;
 
 const TABLES = ['app_settings', 'bug_reports', 'visit_snaps', 'sanctions', 'profiles', 'seasons', 'season_members', 'leagues', 'league_members', 'tournaments', 'tournament_members',
-  'matches', 'proposals', 'messages', 'player_stats', 'training_results', 'training_duels', 'friendships', 'ratings', 'notifications', 'push_subscriptions'];
+  'matches', 'proposals', 'messages', 'player_stats', 'training_results', 'training_duels', 'friendships', 'ratings', 'notifications', 'push_subscriptions', 'newsletters'];
 
 /* ---------------- lokales Backend ---------------- */
 const LS = 'dartliga:';
@@ -377,5 +377,7 @@ export function resetLocalData() {
 export async function rpc(name, args) {
   if (isOnline) { const { data, error } = await sb.rpc(name, args); if (error) throw new Error(error.message); return data; }
   if (name === 'admin_delete_player') { await db.remove('profiles', args.pid); return null; }
+  if (name === 'newsletter_counts') { const ps = (await db.list('profiles')).filter(p => !p.managed && !p.is_team); return { newsletter: ps.filter(p => p.newsletter).length, all: ps.length }; }
+  if (name === 'newsletter_unsubscribe') return false;
   throw new Error('Unbekannte Funktion ' + name);
 }

@@ -12,6 +12,7 @@ import { db, refreshPlayers } from './store.js';
 const lazy = (file, fn) => async (...a) => (await import(`./views/${file}.js`))[fn](...a);
 const routes = [
   [/^\/turnier-live\/([\w-]+)$/, lazy('offlinelive', 'render'), 'ticker'],
+  [/^\/newsletter-abmelden\/([\w-]+)$/, async (main, t) => (await import('./newsletter.js')).renderUnsubscribe(main, t), ''],
   [/^\/?$/, lazy('home', 'render'), 'home'],
   [/^\/login$/, lazy('login', 'render'), ''],
   [/^\/ligen$/, lazy('leagues', 'renderList'), 'ligen'],

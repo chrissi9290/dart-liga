@@ -341,3 +341,8 @@ textarea{width:100%;font:inherit;line-height:1.5;resize:vertical}
 .ad-need{margin:10px 0;padding:14px 16px;border-radius:16px;background:rgba(255,181,71,.1);border:1px solid rgba(255,181,71,.35);color:var(--white);text-align:center;line-height:1.5}
 .ad-need .btn{margin:8px auto 0;display:flex;width:max-content}
 p.ad-need{font-size:.95rem}
+
+.nl-list{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.nl-item{padding:14px 16px;border-radius:16px;background:var(--bg2);border:1px solid var(--line)}
+.nl-err{margin-top:8px;padding:10px 12px;border-radius:12px;background:rgba(255,77,94,.1);color:#ffb3bb;font-size:.9rem;overflow-wrap:anywhere}
+.nl-err.warn{background:rgba(255,181,71,.1);color:var(--amb)}

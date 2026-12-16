@@ -13,7 +13,12 @@
 // Beim Anlegen der Funktion „Verify JWT“ AUSSCHALTEN (die Funktion prüft Admin bzw. Zeitplan selbst).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+// Server-Schlüssel: alte Form (SUPABASE_SERVICE_ROLE_KEY) oder neue Form (SUPABASE_SECRET_KEYS = {"default":"sb_secret_..."})
+function serviceKey() {
+  try { const k = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}'); const v = k.default || Object.values(k)[0]; if (v) return String(v); } catch { }
+  return Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+}
+const sb = createClient(Deno.env.get('SUPABASE_URL')!, serviceKey(), { auth: { persistSession: false, autoRefreshToken: false } });
 const SITE = (Deno.env.get('SITE_URL') || 'https://dartpulse.de/').replace(/\/?$/, '/');
 const FROM = Deno.env.get('MAIL_FROM') || 'DartPulse <onboarding@resend.dev>';
 const KEY = Deno.env.get('RESEND_API_KEY');
@@ -129,6 +134,7 @@ Deno.serve(async req => {
     if (!KEY) return json({ error: 'RESEND_API_KEY ist nicht gesetzt (Edge Functions → Secrets).' }, 500);
     const body = await req.json().catch(() => ({}));
 
+    // Kurzer Selbsttest ohne Daten: läuft der Server-Zugriff?
     // Zeitplan
     const cron = req.headers.get('x-cron-secret');
     if (cron) {
@@ -145,10 +151,12 @@ Deno.serve(async req => {
     const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
     const { data: u } = await sb.auth.getUser(token);
     if (!u?.user) return json({ error: 'Bitte anmelden.' }, 401);
-    const { data: me } = await sb.from('profiles').select('is_admin, name').eq('id', u.user.id).maybeSingle();
+    const { data: me, error: meErr } = await sb.from('profiles').select('is_admin, name').eq('id', u.user.id).maybeSingle();
+    if (meErr) return json({ error: `Server-Zugriff fehlgeschlagen: ${meErr.message}` }, 500);
     if (!me?.is_admin) return json({ error: 'Nur für Admins.' }, 403);
 
-    const { data: nl } = await sb.from('newsletters').select('*').eq('id', body.id).maybeSingle();
+    const { data: nl, error: nlErr } = await sb.from('newsletters').select('*').eq('id', body.id).maybeSingle();
+    if (nlErr) return json({ error: `Server-Zugriff fehlgeschlagen: ${nlErr.message}` }, 500);
     if (!nl) return json({ error: 'Newsletter nicht gefunden.' }, 404);
 
     if (body.action === 'test') {

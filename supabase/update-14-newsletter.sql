@@ -79,6 +79,15 @@ begin
 end $$;
 grant execute on function public.newsletter_unsubscribe(uuid) to anon, authenticated;
 
+-- Server-Rolle braucht Rechte auf die Tabellen (neuere Supabase-Projekte vergeben sie nicht mehr automatisch)
+grant usage on schema public to service_role;
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+grant execute on all functions in schema public to service_role;
+alter default privileges in schema public grant all on tables to service_role;
+alter default privileges in schema public grant all on sequences to service_role;
+alter default privileges in schema public grant execute on functions to service_role;
+
 -- ---- Geplante Newsletter alle 10 Minuten anstoßen (pg_cron + pg_net) ----
 -- Falls hier ein Fehler kommt: im Dashboard unter Database → Extensions „pg_cron“ und „pg_net“
 -- aktivieren und diesen Teil erneut ausführen. „Jetzt senden“ funktioniert auch ohne.

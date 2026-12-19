@@ -2,6 +2,18 @@ import { auth, isOnline, db } from '../store.js';
 import { $, esc, toast, fail } from '../ui.js';
 import { loadDemo } from '../demo.js';
 
+// Fehlermeldungen von Supabase auf Deutsch
+function german(err) {
+  const m = err?.message || String(err);
+  if (/rate limit/i.test(m)) return new Error('Gerade werden sehr viele E-Mails verschickt. Bitte versuch es in ein paar Minuten noch einmal.');
+  if (/invalid login credentials/i.test(m)) return new Error('E-Mail oder Passwort stimmt nicht. Passwort vergessen? Dann klick unten auf „Passwort vergessen?“.');
+  if (/already registered|already exists/i.test(m)) return new Error('Mit dieser E-Mail gibt es schon ein Konto. Bitte melde dich an – oder nutze „Passwort vergessen?“.');
+  if (/email not confirmed/i.test(m)) return new Error('Deine E-Mail ist noch nicht bestätigt. Schau in dein Postfach (auch im Spam-Ordner).');
+  if (/password should be at least|weak password/i.test(m)) return new Error('Das Passwort ist zu kurz oder zu einfach (mindestens 6 Zeichen).');
+  if (/invalid.*email|email address .* invalid/i.test(m)) return new Error('Diese E-Mail-Adresse ist ungültig.');
+  return err;
+}
+
 export async function render(main) {
   if (auth.user) { location.hash = '#/'; return; }
   if (!isOnline) return renderLocal(main);
@@ -10,7 +22,11 @@ export async function render(main) {
     <div class="card"><h2>Anmelden</h2>
       <form id="fin"><div class="field"><label>E-Mail</label><input name="email" type="email" required autocomplete="email"></div>
       <div class="field"><label>Passwort</label><input name="pw" type="password" required autocomplete="current-password"></div>
-      <button class="btn primary">Anmelden</button></form></div>
+      <button class="btn primary">Anmelden</button></form>
+      <p style="margin:14px 0 0"><a href="#" id="forgot">Passwort vergessen?</a></p>
+      <form id="fpw" hidden style="margin-top:12px"><p class="muted">Gib deine E-Mail ein. Du bekommst einen Link, mit dem du ein neues Passwort festlegst.</p>
+        <div class="field"><label>E-Mail</label><input name="email" type="email" required autocomplete="email"></div>
+        <button class="btn">Link schicken</button></form></div>
     <div class="card"><h2>Neu registrieren</h2>
       <form id="fup"><div class="field"><label>Spielername (wird in Tabellen angezeigt)</label><input name="name" required maxlength="30"></div>
       <div class="field"><label>E-Mail</label><input name="email" type="email" required autocomplete="email"></div>
@@ -18,7 +34,13 @@ export async function render(main) {
       <button class="btn primary">Konto anlegen</button></form></div></div>`;
   $('#fin').onsubmit = async e => {
     e.preventDefault(); const f = e.target;
-    try { await auth.signIn(f.email.value.trim(), f.pw.value); toast('Willkommen!'); } catch (err) { fail(err); }
+    try { await auth.signIn(f.email.value.trim(), f.pw.value); toast('Willkommen!'); } catch (err) { fail(german(err)); }
+  };
+  $('#forgot').onclick = e => { e.preventDefault(); const p = $('#fpw'); p.hidden = !p.hidden; if (!p.hidden) { p.email.value = $('#fin').email.value; p.email.focus(); } };
+  $('#fpw').onsubmit = async e => {
+    e.preventDefault(); const f = e.target, b = f.querySelector('button'); b.disabled = true;
+    try { await auth.resetPassword(f.email.value.trim()); toast('Wenn es ein Konto mit dieser E-Mail gibt, kommt gleich ein Link. Schau auch im Spam-Ordner nach.'); f.hidden = true; }
+    catch (err) { fail(german(err)); } finally { b.disabled = false; }
   };
   $('#fup').onsubmit = async e => {
     e.preventDefault(); const f = e.target;
@@ -27,8 +49,7 @@ export async function render(main) {
       if (res.session) toast('Willkommen bei DartPulse! 🎯');
       else toast('Fast fertig: Bitte bestätige die E-Mail, die du gerade bekommen hast.');
     } catch (err) {
-      if (/rate limit/i.test(err?.message || '')) fail(new Error('Gerade melden sich sehr viele an. Bitte versuch es in ein paar Minuten noch einmal.'));
-      else fail(err);
+      fail(german(err));
     }
   };
 }
@@ -51,4 +72,21 @@ async function renderLocal(main) {
   main.querySelectorAll('[data-id]').forEach(b => b.onclick = () => auth.localLogin(b.dataset.id));
   $('#fnew').onsubmit = e => { e.preventDefault(); auth.localLogin(e.target.name.value.trim()); };
   $('#demo').onclick = async () => { try { const me = await loadDemo(); await auth.localLogin(me); toast('Demo-Daten geladen'); } catch (e) { fail(e); } };
+}
+
+// Neues Passwort festlegen (nach Klick auf den Link aus der „Passwort vergessen“-Mail)
+export async function renderNewPassword(main) {
+  if (!auth.user) {
+    main.innerHTML = `<div class="card" style="max-width:520px"><h2>Link abgelaufen</h2><p class="muted">Dieser Link ist nicht mehr gültig. Fordere auf der Anmeldeseite unter „Passwort vergessen?“ einfach einen neuen an.</p><a class="btn primary" href="#/login">Zur Anmeldung</a></div>`;
+    return;
+  }
+  main.innerHTML = `<div class="card" style="max-width:520px"><h2>Neues Passwort festlegen</h2>
+    <form id="fnp"><div class="field"><label>Neues Passwort (mind. 6 Zeichen)</label><input name="pw" type="password" minlength="6" required autocomplete="new-password"></div>
+    <div class="field"><label>Noch einmal</label><input name="pw2" type="password" minlength="6" required autocomplete="new-password"></div>
+    <button class="btn primary">Passwort speichern</button></form></div>`;
+  $('#fnp').onsubmit = async e => {
+    e.preventDefault(); const f = e.target;
+    if (f.pw.value !== f.pw2.value) return fail(new Error('Die beiden Passwörter sind nicht gleich.'));
+    try { await auth.setPassword(f.pw.value); toast('Passwort gespeichert. Gut Dart! 🎯'); location.hash = '#/'; } catch (err) { fail(german(err)); }
+  };
 }

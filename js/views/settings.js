@@ -16,7 +16,7 @@ export async function render(main) {
     <div class="card"><h2>Profil</h2>
       <form id="fp" class="row"><input name="name" value="${esc(auth.user.name)}" maxlength="30" style="flex:1"><button class="btn">Speichern</button></form>
       ${auth.user.email ? `<p class="muted">${esc(auth.user.email)}</p>` : ''}
-      <div class="row" style="margin-top:12px"><button class="btn" id="logout">Abmelden</button>
+      <div class="row" style="margin-top:12px">${isOnline ? '<a class="btn" href="#/passwort-neu">Passwort ändern</a>' : ''}<button class="btn" id="logout">Abmelden</button>
       ${!isOnline ? '<button class="btn danger" id="reset">Alle Demo-Daten löschen</button>' : ''}</div>
     </div>
 

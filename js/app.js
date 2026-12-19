@@ -15,6 +15,7 @@ const routes = [
   [/^\/newsletter-abmelden\/([\w-]+)$/, async (main, t) => (await import('./newsletter.js')).renderUnsubscribe(main, t), ''],
   [/^\/?$/, lazy('home', 'render'), 'home'],
   [/^\/login$/, lazy('login', 'render'), ''],
+  [/^\/passwort-neu$/, lazy('login', 'renderNewPassword'), ''],
   [/^\/ligen$/, lazy('leagues', 'renderList'), 'ligen'],
   [/^\/liga\/([\w-]+)$/, lazy('leagues', 'renderDetail'), 'ligen'],
   [/^\/turniere$/, lazy('tournaments', 'renderList'), 'turniere'],

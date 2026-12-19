@@ -58,6 +58,7 @@ async function draw_(main) {
     </div>
     <div class="oche" aria-hidden="true"></div>
   </section>
+  <div id="onb"></div>
   <div id="nlask"></div>
   <div id="polls"></div>
   <div class="grid c2">
@@ -79,6 +80,7 @@ async function draw_(main) {
     </div>
   </div>
   ${!isOnline && !auth.user ? '<p class="muted">Tipp: Unter „Anmelden“ kannst du Demo-Daten laden.</p>' : ''}`;
+  import('../onboarding.js').then(m => m.mountOnboarding($('#onb'))).catch(() => {});
   import('../newsletter.js').then(m => m.newsletterAsk($('#nlask'))).catch(() => {});
   import('../polls.js').then(m => m.mountPolls($('#polls'))).catch(() => {});
 

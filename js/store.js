@@ -295,6 +295,12 @@ export const auth = {
   async signIn(email, password) {
     check(await sb.auth.signInWithPassword({ email, password }));
   },
+  async resetPassword(email) {
+    check(await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }));
+  },
+  async setPassword(password) {
+    check(await sb.auth.updateUser({ password }));
+  },
   async signUp(email, password, name) {
     const data = check(await sb.auth.signUp({ email, password, options: { data: { name }, emailRedirectTo: location.href.split('#')[0] } }));
     return data;
@@ -342,10 +348,12 @@ export async function initStore() {
     auth.user = info.write ? LAN_ADMIN() : null;
   } else if (isOnline) {
     const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+    const recovery = /type=recovery/.test(location.hash);   // Link aus „Passwort vergessen“-Mail
     sb = createClient(CONFIG.supabaseUrl, CONFIG.supabaseAnonKey);
     db = remote;
     const { data } = await sb.auth.getSession();
     await loadOnlineProfile(data.session);
+    if (recovery && data.session) setTimeout(() => { location.hash = '#/passwort-neu'; }, 0);
     sb.auth.onAuthStateChange((_e, session) => {
       if ((session?.user?.id || null) !== (auth.user?.id || null)) loadOnlineProfile(session);
     });

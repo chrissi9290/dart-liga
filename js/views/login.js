@@ -24,8 +24,12 @@ export async function render(main) {
     e.preventDefault(); const f = e.target;
     try {
       const res = await auth.signUp(f.email.value.trim(), f.pw.value, f.name.value.trim());
-      if (!res.session) toast('Fast fertig: Bitte bestätige die E-Mail, die du gerade bekommen hast.');
-    } catch (err) { fail(err); }
+      if (res.session) toast('Willkommen bei DartPulse! 🎯');
+      else toast('Fast fertig: Bitte bestätige die E-Mail, die du gerade bekommen hast.');
+    } catch (err) {
+      if (/rate limit/i.test(err?.message || '')) fail(new Error('Gerade melden sich sehr viele an. Bitte versuch es in ein paar Minuten noch einmal.'));
+      else fail(err);
+    }
   };
 }
 

@@ -389,3 +389,23 @@ body:has(.facechat) .gchat{bottom:240px}
 .cert-who small{color:var(--muted)}
 .cert-dl{font-weight:600;font-size:.85rem;color:var(--amb)}
 .cert-note{margin:10px 0 0;font-size:.88rem}
+
+/* Listen auf dem Handy: Knöpfe und Badges umbrechen statt aus der Karte zu ragen */
+@media (max-width:600px){
+  .list li{flex-wrap:wrap;row-gap:8px}
+  .list li > div:first-child{flex:1 1 100%;min-width:0}
+  .list li .spacer{display:none}
+  .list li .badge{white-space:nowrap}
+}
+
+/* ---------- Startseite: So kommst du in die Liga ---------- */
+.onb-list{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:10px}
+.onb-list li{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:16px;background:var(--bg2);border:1px solid var(--line)}
+.onb-list li.next{border-color:rgba(255,77,94,.55);box-shadow:0 0 0 1px rgba(255,77,94,.15) inset}
+.onb-dot{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:2px solid var(--line2);font-weight:700;font-size:.85rem}
+.onb-list li.done .onb-dot{background:rgba(47,220,152,.16);border-color:var(--green2);color:var(--green2)}
+.onb-list li.next .onb-dot{border-color:var(--red)}
+.onb-list li.done .onb-txt b{color:var(--muted);text-decoration:line-through;text-decoration-color:rgba(255,255,255,.25)}
+.onb-txt{flex:1;min-width:0;display:flex;flex-direction:column}
+.onb-txt small{color:var(--muted)}
+@media (max-width:600px){.onb-list li{flex-wrap:wrap}.onb-txt{flex:1 1 calc(100% - 46px)}.onb-list li .btn{margin-left:42px}}

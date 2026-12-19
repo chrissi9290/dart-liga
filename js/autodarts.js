@@ -63,7 +63,7 @@ export class AutodartsBoard {
     try { this.ws = new WebSocket(this.url); }
     catch (e) { this.onStatus('error', this.explain(e)); return; }
     this.onStatus('connecting', `Verbinde mit ${this.url} …`);
-    this.ws.onopen = () => { this.retry = 0; this.seen = null; this.onStatus('connected', 'Autodarts verbunden'); };
+    this.ws.onopen = () => { this.retry = 0; this.seen = null; try { localStorage.setItem('dartliga:ad-ok', '1'); } catch { } this.onStatus('connected', 'Autodarts verbunden'); };
     this.ws.onerror = () => this.onStatus('error', this.explain());
     this.ws.onclose = () => {
       if (this.closedByUser) return;
@@ -123,7 +123,7 @@ export class AutodartsBoard {
     this.onStatus('connecting', 'Verbinde mit der Cloud-Brücke …');
     this.cloud = getSupabase().channel(`ad-${code}`, { config: { broadcast: { self: false } } })
       .on('broadcast', { event: 'state' }, ({ payload }) => {
-        if (!this.gotCloud) { this.gotCloud = true; this.onStatus('connected', `${src} (Brücke) verbunden`); }
+        if (!this.gotCloud) { this.gotCloud = true; try { localStorage.setItem('dartliga:ad-ok', '1'); } catch { } this.onStatus('connected', `${src} (Brücke) verbunden`); }
         this.handle(payload);
       })
       .subscribe(st => { if (st === 'SUBSCRIBED' && !this.gotCloud) this.onStatus('connected', `Cloud-Brücke bereit (Code ${code}) – warte auf den ${src}-Tab`); });

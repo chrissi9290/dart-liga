@@ -45,7 +45,8 @@ export async function render(main) {
     <ol>
       <li><b>Autodarts läuft auf demselben PC</b> wie der Browser (Autodarts Desktop): IP <code>127.0.0.1</code>, Port <code>3180</code>.</li>
       <li><b>Board Manager auf eigenem Gerät</b> (z. B. Raspberry Pi / Mini-PC): dessen IP im Heimnetz eintragen, z. B. <code>192.168.178.50</code> (steht in der Autodarts-Oberfläche oder im Router).</li>
-      <li>Die Seite läuft über <b>https</b>, der Board Manager über <code>ws://</code>. Bei einer Heimnetz-IP blockiert der Browser das evtl. Dann in Chrome/Edge: Schloss links neben der Adresse → <i>Website-Einstellungen</i> → <b>„Unsicherer Inhalt“ → Zulassen</b>, Seite neu laden. Fragt der Browser nach „Geräte im lokalen Netzwerk“: <b>Zulassen</b>.</li>
+      <li><b>Lokal verbinden</b> klappt mit <b>Chrome oder Edge</b>. Als Adresse die <b>IP</b> des Board Managers eintragen (z. B. 192.168.178.40), keinen Gerätenamen. Beim ersten Verbinden fragt der Browser nach <b>„Geräte im lokalen Netzwerk“ → Zulassen</b>. Aus Versehen blockiert? Symbol links neben der Adresse → <i>Website-Einstellungen</i> → <i>Lokales Netzwerk</i> → Zulassen, Seite neu laden.</li>
+      <li><b>Firefox, Safari oder es klappt trotzdem nicht?</b> Dann die <b>Cloud-Brücke</b> nehmen: Sie läuft auch direkt auf der Seite des Board Managers (<code>http://IP:3180</code>) – ohne play.autodarts.io und ohne Browser-Sperre.</li>
       <li>In Autodarts muss die Erkennung laufen (Board „Started“).</li>
     </ol>
     <p class="muted">Die Seite liest nur mit – sie startet, stoppt oder kalibriert dein Board nicht.</p>
@@ -104,7 +105,7 @@ export async function render(main) {
           <div class="hint">Chrome/Edge: Erweiterungen → Tampermonkey → <b>Details</b> → <b>„Nutzerskripts zulassen“</b> einschalten. Ohne diesen Schalter läuft das Skript nicht.</div></li>
         <li><a class="btn small primary" href="${installUrl}" target="_blank" rel="noopener">Brücke installieren</a> → im Tampermonkey-Fenster auf <i>Installieren</i> (bzw. <i>Aktualisieren</i>).
           <div class="hint">Klappt das nicht: <button type="button" class="btn small ghost" id="copyscript">Skript kopieren</button> → Tampermonkey → <i>Neues Skript</i> → alles ersetzen → speichern. Updates kommen danach automatisch.</div></li>
-        <li><b>play.autodarts.io neu laden</b> und das Board starten. Den Tab offen lassen – er darf im Hintergrund sein.
+        <li><b>play.autodarts.io neu laden</b> und das Board starten – <i>oder</i> die Seite deines Board Managers öffnen (<code>http://IP:3180</code>). Den Tab offen lassen – er darf im Hintergrund sein.
           <div class="hint">Chrome: Einstellungen → Leistung → „Diese Websites immer aktiv lassen“ → <code>play.autodarts.io</code> hinzufügen. Sonst legt Chrome den Tab nach einiger Zeit schlafen.</div></li>
         <li>Hier auf <i>Verbinden</i> klicken und einen Dart werfen. Dein Code gilt auf allen deinen Geräten.</li>
       </ol>`}

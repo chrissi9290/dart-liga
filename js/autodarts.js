@@ -61,22 +61,62 @@ export class AutodartsBoard {
     if (!this.host && getBoardSettings().mode === 'own') return this.connectOwn();
     if (!this.host && ['cloud', 'scolia'].includes(getBoardSettings().mode)) return this.connectCloud();
     this.closedByUser = false;
+    this.connectLocal();
+  }
+
+  // Lokal: direkt zum Board Manager im Heimnetz (ws://IP:3180)
+  async connectLocal() {
+    const problem = await this.localCheck();
+    if (this.closedByUser) return;
+    if (problem) { this.onStatus('error', problem); return; }
     try { this.ws = new WebSocket(this.url); }
-    catch (e) { this.onStatus('error', this.explain(e)); return; }
-    this.onStatus('connecting', `Verbinde mit ${this.url} …`);
-    this.ws.onopen = () => { this.retry = 0; this.seen = null; this.lastSeq = -1; this.boardId = null; this.lens = {}; try { localStorage.setItem('dartliga:ad-ok', '1'); } catch { } this.onStatus('connected', 'Autodarts verbunden'); };
+    catch (e) { this.onStatus('error', this.explain()); return; }
+    this.onStatus('connecting', `Verbinde mit ${this.url} …${this.needsLna() ? ' Fragt der Browser nach „Geräte im lokalen Netzwerk“: bitte Zulassen.' : ''}`);
+    this.ws.onopen = () => { this.openedAt = Date.now(); this.retry = 0; this.seen = null; this.lastSeq = -1; this.boardId = null; this.lens = {}; try { localStorage.setItem('dartliga:ad-ok', '1'); } catch { } this.onStatus('connected', 'Autodarts verbunden'); };
     this.ws.onerror = () => this.onStatus('error', this.explain());
     this.ws.onclose = () => {
       if (this.closedByUser) return;
       this.onStatus('error', 'Verbindung getrennt – neuer Versuch …');
-      clearTimeout(this.t); this.t = setTimeout(() => this.connect(), Math.min(10000, 1500 * (++this.retry)));
+      clearTimeout(this.t); this.t = setTimeout(() => { if (!this.closedByUser) this.connectLocal(); }, Math.min(10000, 1500 * (++this.retry)));
     };
     this.ws.onmessage = ev => { try { this.handle(JSON.parse(ev.data)); } catch (e) { /* ignorieren */ } };
   }
 
+  get hostName() { return String(this.host || getBoardSettings().host || '').trim(); }
+  isLoopback() { return /^(127\.\d+\.\d+\.\d+|localhost|\[?::1\]?)$/i.test(this.hostName); }
+  // braucht die Freigabe „Geräte im lokalen Netzwerk“ (https-Seite → Heimnetz)
+  needsLna() { return location.protocol === 'https:' && !this.isLoopback(); }
+
+  // Vorab prüfen, was eine lokale Verbindung sicher verhindern würde – mit genauer Anleitung
+  async localCheck() {
+    if (location.protocol !== 'https:') return null;
+    const h = this.hostName;
+    const ip = /^(10|127|192\.168|172\.(1[6-9]|2\d|3[01]))\.\d+\.\d+(\.\d+)?$/.test(h) || /^\d+\.\d+\.\d+\.\d+$/.test(h);
+    const loop = this.isLoopback();
+    const chromium = !!navigator.userAgentData?.brands?.some(b => /Chromium|Google Chrome|Microsoft Edge|Opera|Brave/i.test(b.brand));
+    if (!loop && !ip && !/\.local$/i.test(h)) {
+      return `Bitte als Adresse die IP-Adresse des Board Managers eintragen (z. B. 192.168.178.40), nicht „${h}“. Nur mit einer IP lässt der Browser die Verbindung von dartpulse.de ins Heimnetz zu.`;
+    }
+    if (!loop && !chromium) {
+      return 'Dieser Browser (z. B. Firefox oder Safari) lässt von einer https-Seite keine Verbindung zum Board Manager im Heimnetz zu. Nimm Chrome oder Edge – oder die Cloud-Brücke, die auch direkt über die Board-Manager-Seite läuft (Board-Check → Cloud-Brücke).';
+    }
+    const st = await this.lnaPermission(loop);
+    if (st === 'denied') {
+      return 'Der Browser hat den Zugriff aufs lokale Netzwerk für dartpulse.de gesperrt. So erlaubst du ihn: auf das Symbol links neben der Adresse (dartpulse.de) klicken → Website-Einstellungen → „Lokales Netzwerk“ bzw. „Geräte im lokalen Netzwerk“ auf Zulassen → Seite neu laden.';
+    }
+    return null;
+  }
+  async lnaPermission(loop) {
+    if (!navigator.permissions?.query) return null;
+    for (const name of loop ? ['loopback-network', 'local-network-access'] : ['local-network', 'local-network-access']) {
+      try { return (await navigator.permissions.query({ name })).state; } catch { /* Name unbekannt */ }
+    }
+    return null;
+  }
+
   explain() {
-    if (location.protocol === 'https:' && !/^(127\.0\.0\.1|localhost)$/.test(this.host || getBoardSettings().host)) {
-      return 'Keine Verbindung. Die Seite läuft über https, der Board Manager über ws:// im Heimnetz – der Browser blockt das ggf. (siehe Einstellungen → Hilfe).';
+    if (this.needsLna()) {
+      return `Keine Verbindung zu ${this.hostName}. Prüfe: Läuft der Board Manager (im Browser http://${this.hostName}:${this.port || getBoardSettings().port} öffnen)? Hast du „Geräte im lokalen Netzwerk“ zugelassen? Sonst: Symbol links neben der Adresse → Website-Einstellungen → „Lokales Netzwerk“ → Zulassen.`;
     }
     return 'Keine Verbindung zum Board Manager. Läuft er, und stimmen IP und Port?';
   }
@@ -116,7 +156,8 @@ export class AutodartsBoard {
     if (this.seen === null) {
       // Ausgangslage. Ist die erste Nachricht selbst ein neuer Wurf („Throw detected“),
       // gehört der letzte Dart schon dazu – sonst ginge der erste Dart nach dem Verbinden verloren.
-      if (!d.hb && /throw/.test(ev) && !/takeout/.test(ev) && throws.length > 0) this.seen = throws.length - 1;
+      const snapshot = this.openedAt && Date.now() - this.openedAt < 1500;   // Stand direkt nach dem Verbinden
+      if (!d.hb && !snapshot && /throw/.test(ev) && !/takeout/.test(ev) && throws.length > 0) this.seen = throws.length - 1;
       else { this.seen = throws.length; return; }
     }
     if (throws.length < this.seen) this.takeout();

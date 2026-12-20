@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name         DartPulse – Autodarts-Brücke (__CODE__)
 // @namespace    dartpulse
-// @version      2.0.0
+// @version      2.1.0
 // @description  Schickt die von Autodarts erkannten Darts an DartPulse (nur lesen, Code __CODE__)
 // @match        https://play.autodarts.io/*
 // @match        https://play.autodarts.com/*
+// @include      http://*:3180/*
 // @run-at       document-start
 // @grant        GM_xmlhttpRequest
 // @grant        unsafeWindow
@@ -65,7 +66,7 @@
     if (typeof txt !== 'string' || (txt.indexOf('throws') < 0 && txt.indexOf('board') < 0)) return;
     try {
       const m = JSON.parse(txt);
-      if (String(m.channel || '').includes('board') || Array.isArray((m.data || {}).throws)) handle(m);
+      if (String(m.channel || '').includes('board') || Array.isArray((m.data || {}).throws) || Array.isArray(m.throws)) handle(m);
     } catch (e) { /* ignorieren */ }
   }
 
@@ -100,6 +101,20 @@
     ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'].forEach(k => { Patched[k] = Orig[k]; });
     W.WebSocket = Patched;
   } catch (e) { console.warn('[DartPulse] WebSocket-Hook nicht möglich', e); }
+
+  /* ---------- Board-Manager-Seite (http://IP:3180) ----------
+     Läuft das Skript direkt auf der Seite des Board Managers, verbinden wir uns selbst mit
+     dessen Schnittstelle – ganz ohne play.autodarts.io und ohne Browser-Sperre fürs Heimnetz. */
+  if (location.port === '3180') {
+    const own = () => {
+      let ws;
+      try { ws = new W.WebSocket(`ws://${location.host}/api/events`); } catch (e) { return setTimeout(own, 3000); }
+      ws.addEventListener('message', ev => { void ev.data; });
+      ws.addEventListener('close', () => setTimeout(own, 2000));
+    };
+    own();
+    console.log('[DartPulse] Brücke liest direkt am Board Manager mit');
+  }
 
   /* ---------- Lebenszeichen alle 15 s ----------
      DartPulse merkt so, ob der Autodarts-Tab noch offen ist, und holt verpasste Darts nach. */

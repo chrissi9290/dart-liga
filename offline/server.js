@@ -265,42 +265,93 @@ function snapshot() {
       winner: m.winner, status: m.status, board: m.board, bye: m.bye, game_mode: m.game_mode, finished_at: m.finished_at, live_state: m.status === 'live' ? m.live_state : null })),
   };
 }
+// Sicherheit: Senden darf nur ein gekoppelter PC. Er hat einen geheimen Schlüssel, der den PC nie verlässt;
+// online liegt nur dessen Prüfsumme. Gekoppelt wird mit einem kurzen Code, den der freigegebene Verein
+// auf dartpulse.de bestätigt – angemeldet mit seinem Konto. Der Code allein nützt niemandem.
+if (store.meta.online?.code) { delete store.meta.online.code; store.meta.online.enabled = false; }   // alter Live-Code: abgeschafft
+const sha256 = t => crypto.createHash('sha256').update(String(t), 'utf8').digest('hex');
+async function onlineRpc(name, body) {
+  const cfg = onlineConfig();
+  if (!cfg.url || !cfg.key) throw new Error('Keine Online-Adresse in js/config.js');
+  if (typeof fetch !== 'function') throw new Error('Node.js zu alt (fetch fehlt)');
+  let r;
+  try {
+    r = await fetch(`${cfg.url.replace(/\/$/, '')}/rest/v1/rpc/${name}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', apikey: cfg.key },
+      body: JSON.stringify(body), signal: AbortSignal.timeout(15000) });
+  } catch (e) { const err = new Error('Kein Internet – bitte Internet für diesen PC einschalten'); err.offline = true; throw err; }
+  const txt = await r.text();
+  if (!r.ok) { let m = txt; try { m = JSON.parse(txt).message || txt; } catch { } throw new Error(String(m).slice(0, 200)); }
+  return txt ? JSON.parse(txt) : null;
+}
+const isPaired = () => !!(store.meta.online?.paired && store.meta.online?.secret);
 function scheduleOnline() {
   onlineDirty = true;
-  if (!store.meta.online?.enabled || !store.meta.online?.code || onlineTimer) return;
+  if (!store.meta.online?.enabled || !isPaired() || onlineTimer) return;
   const wait = Math.max(500, 3000 - (Date.now() - lastPush));
   onlineTimer = setTimeout(pushOnline, wait);
 }
 async function pushOnline() {
   onlineTimer = null;
-  const o = store.meta.online, cfg = onlineConfig();
-  if (!o?.enabled || !o.code) return;
-  if (!cfg.url || !cfg.key) { onlineState.lastError = 'Keine Online-Adresse in js/config.js'; return; }
-  if (typeof fetch !== 'function') { onlineState.lastError = 'Node.js zu alt (fetch fehlt)'; return; }
+  const o = store.meta.online;
+  if (!o?.enabled || !isPaired()) return;
   const data = snapshot(); if (!data) { onlineState.lastError = 'Noch kein Turnier zum Übertragen'; return; }
   onlineDirty = false; onlineState.sending = true; lastPush = Date.now();
   try {
-    const r = await fetch(`${cfg.url.replace(/\/$/, '')}/rest/v1/rpc/offline_push`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', apikey: cfg.key },
-      body: JSON.stringify({ p_token: o.code, p_data: data }), signal: AbortSignal.timeout(15000) });
-    const txt = await r.text();
-    if (!r.ok) { let m = txt; try { m = JSON.parse(txt).message || txt; } catch { } throw new Error(m.slice(0, 200)); }
-    const id = JSON.parse(txt);
+    const id = await onlineRpc('offline_push_device', { p_secret: o.secret, p_data: data });
     if (id && id !== onlineState.eventId) { onlineState.eventId = id; store.meta.online.eventId = id; save(); }
     onlineState.lastOk = Date.now(); onlineState.lastError = null;
   } catch (e) {
-    onlineDirty = true;
-    onlineState.lastError = /fetch failed|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ETIMEDOUT|aborted|timeout/i.test(e.message + (e.cause?.code || '')) ? 'Kein Internet – neuer Versuch …' : e.message;
+    if (/nicht \(mehr\) verbunden|nicht verbunden/i.test(e.message)) {
+      // Kopplung online entfernt (vom Verein oder weil die Freigabe beendet wurde): nicht weiter versuchen
+      Object.assign(store.meta.online, { paired: false, enabled: false }); save();
+      onlineState.lastError = 'Dieser PC ist nicht mehr verbunden – bitte neu koppeln';
+    } else {
+      onlineDirty = true;
+      onlineState.lastError = e.offline ? 'Kein Internet – neuer Versuch …' : e.message;
+    }
   } finally { onlineState.sending = false; }
   broadcast({ online: onlineStatus() });
-  if (onlineDirty) { clearTimeout(onlineTimer); onlineTimer = setTimeout(pushOnline, onlineState.lastError ? 10000 : 1000); }
+  if (onlineDirty && isPaired() && store.meta.online.enabled) { clearTimeout(onlineTimer); onlineTimer = setTimeout(pushOnline, onlineState.lastError ? 10000 : 1000); }
 }
-setInterval(() => { if (store.meta.online?.enabled && Date.now() - lastPush > 60000) scheduleOnline(); }, 15000);   // Lebenszeichen
+setInterval(() => { if (store.meta.online?.enabled && isPaired() && Date.now() - lastPush > 60000) scheduleOnline(); }, 15000);   // Lebenszeichen
+
+// Koppeln: Code holen, dann warten, bis er auf dartpulse.de bestätigt ist
+let pairTimer = null;
+async function startPairing() {
+  store.meta.online ||= {};
+  if (!store.meta.online.secret) store.meta.online.secret = crypto.randomBytes(32).toString('hex');
+  const label = `Turnier-PC ${os.hostname()}`.slice(0, 80);
+  const r = await onlineRpc('offline_pair_start', { p_secret_hash: sha256(store.meta.online.secret), p_label: label });
+  store.meta.online.pair = { code: r.code, expires: Date.parse(r.expires_at) || Date.now() + 10 * 60e3 };
+  save(); onlineState.lastError = null; pollPairing();
+}
+function pollPairing() {
+  clearTimeout(pairTimer);
+  const o = store.meta.online, pr = o?.pair;
+  if (!pr) return;
+  if (Date.now() > pr.expires) { o.pair = null; save(); broadcast({ online: onlineStatus() }); return; }
+  pairTimer = setTimeout(async () => {
+    try {
+      const r = await onlineRpc('offline_device_check', { p_secret: o.secret });
+      if (r?.paired) {
+        Object.assign(o, { paired: true, pair: null, eventId: r.event_id, enabled: true });
+        onlineState.eventId = r.event_id; onlineState.lastError = null; save();
+        broadcast({ online: onlineStatus() });
+        lastPush = 0; return pushOnline();
+      }
+    } catch { }
+    pollPairing();
+  }, 3000);
+}
+if (store.meta.online?.pair) pollPairing();
 function onlineStatus() {
-  const o = store.meta.online || {}, cfg = onlineConfig();
-  return { configured: !!(cfg.url && cfg.key), enabled: !!o.enabled, hasCode: !!o.code, codeHint: o.code ? `${o.code.slice(0, 3)}…` : '',
+  const o = store.meta.online || {}, cfg = onlineConfig(), site = cfg.site.replace(/\/?$/, '/');
+  const pr = o.pair && Date.now() < o.pair.expires ? o.pair : null;
+  return { configured: !!(cfg.url && cfg.key), enabled: !!o.enabled && isPaired(), paired: isPaired(),
+    pairCode: pr?.code || null, pairExpires: pr?.expires || null, pairUrl: pr ? `${site}#/offline-modus?koppeln=${encodeURIComponent(pr.code)}` : null,
     lastOk: onlineState.lastOk, lastError: onlineState.lastError, eventId: onlineState.eventId,
-    publicUrl: onlineState.eventId ? `${cfg.site.replace(/\/?$/, '/')}#/turnier-live/${onlineState.eventId}` : null,
+    publicUrl: onlineState.eventId && isPaired() ? `${site}#/turnier-live/${onlineState.eventId}` : null,
     tournament: liveTournament()?.name || null };
 }
 
@@ -371,8 +422,13 @@ async function api(req, res, url) {
     if (!canWrite(req)) throw httpError(403, 'Nur mit PIN der Turnierleitung');
     const bb = await readBody(req);
     store.meta.online ||= {};
-    if (typeof bb.code === 'string') { const c = bb.code.trim(); if (c !== store.meta.online.code) { store.meta.online.eventId = null; onlineState.eventId = null; } store.meta.online.code = c; }
-    if (typeof bb.enabled === 'boolean') store.meta.online.enabled = bb.enabled;
+    if (bb.action === 'pair') await startPairing();
+    if (bb.action === 'cancelPair') { store.meta.online.pair = null; clearTimeout(pairTimer); }
+    if (bb.action === 'unpair') {   // Verbindung trennen: neuer Schlüssel, der alte ist damit wertlos
+      Object.assign(store.meta.online, { secret: crypto.randomBytes(32).toString('hex'), paired: false, enabled: false, eventId: null, pair: null });
+      onlineState.eventId = null; onlineState.lastOk = null; clearTimeout(pairTimer);
+    }
+    if (typeof bb.enabled === 'boolean') store.meta.online.enabled = bb.enabled && isPaired();
     if ('tournamentId' in bb) store.meta.online.tournamentId = bb.tournamentId || null;
     save(); onlineState.lastError = null;
     if (store.meta.online.enabled) { clearTimeout(onlineTimer); onlineTimer = null; lastPush = 0; await pushOnline(); }

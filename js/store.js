@@ -7,7 +7,7 @@ let sb = null;
 export const getSupabase = () => sb;
 
 const TABLES = ['app_settings', 'bug_reports', 'visit_snaps', 'sanctions', 'profiles', 'seasons', 'season_members', 'leagues', 'league_members', 'tournaments', 'tournament_members',
-  'matches', 'proposals', 'messages', 'player_stats', 'training_results', 'training_duels', 'friendships', 'ratings', 'notifications', 'push_subscriptions', 'newsletters', 'polls', 'poll_votes', 'league_messages', 'certificates', 'offline_requests'];
+  'matches', 'proposals', 'messages', 'player_stats', 'training_results', 'training_duels', 'friendships', 'ratings', 'notifications', 'push_subscriptions', 'newsletters', 'polls', 'poll_votes', 'league_messages', 'certificates', 'offline_requests', 'offline_devices'];
 
 /* ---------------- lokales Backend ---------------- */
 const LS = 'dartliga:';
@@ -416,8 +416,19 @@ export async function rpc(name, args) {
   if (name === 'offline_mark_download') return null;
   if (name === 'offline_decide') {
     const st = { approve: 'approved', reject: 'rejected', revoke: 'revoked' }[args.p_action];
-    const tok = args.p_action === 'approve' ? Math.random().toString(36).slice(2, 7).toUpperCase() + '-' + Math.random().toString(36).slice(2, 7).toUpperCase() : null;
-    return db.update('offline_requests', args.p_id, { status: st, admin_note: args.p_note || null, decided_at: new Date().toISOString(), ...(tok ? { live_token: tok } : args.p_action === 'revoke' ? { live_token: null } : {}) });
+    const r = await db.get('offline_requests', args.p_id);
+    const event_id = args.p_action === 'approve' ? (r?.event_id || crypto.randomUUID()) : r?.event_id;
+    if (args.p_action === 'revoke') for (const d of await db.list('offline_devices', { event_id })) await db.remove('offline_devices', d.id);
+    return db.update('offline_requests', args.p_id, { status: st, admin_note: args.p_note || null, decided_at: new Date().toISOString(), event_id });
+  }
+  if (name === 'offline_pair_confirm') {   // Demo: jeder 8-stellige Code koppelt einen Beispiel-PC
+    const c = String(args.p_code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (c.length !== 8) throw new Error('Code unbekannt oder abgelaufen – am Turnier-PC einen neuen Code anzeigen lassen');
+    const r = (await db.list('offline_requests', { user_id: auth.user?.id })).find(x => x.status === 'approved');
+    if (!r && !args.p_event) throw new Error('Für dein Konto ist der Offline-Modus nicht freigegeben');
+    const event_id = args.p_event || r.event_id;
+    await db.insert('offline_devices', { event_id, label: 'Turnier-PC (Demo)', secret_hash: '0'.repeat(64) });
+    return { event_id, label: 'Turnier-PC (Demo)' };
   }
   throw new Error('Unbekannte Funktion ' + name);
 }

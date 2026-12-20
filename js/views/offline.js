@@ -86,11 +86,18 @@ export async function renderHome(main) {
     <div class="card"><h2>Live im Internet</h2>
       ${on.configured === false ? '<p class="muted">Keine Online-Adresse hinterlegt (js/config.js).</p>' : `
       <p class="muted">Spielstände, Gruppen und KO-Baum erscheinen live auf ${esc(CONFIG_SITE)} – für Zuschauer, Familie und alle, die nicht vor Ort sind. Dafür braucht <b>nur dieser PC</b> Internet, z. B. ein Handy per USB-Kabel („USB-Tethering“) oder einen Router mit Internet. Das Turnier selbst läuft auch ohne weiter; fehlt das Internet, wird später alles nachgeschickt.</p>
-      <form id="fonline" class="row" style="margin:8px 0"><input name="code" placeholder="Live-Code, z. B. ABCDE-FGH23" value="" maxlength="40" style="max-width:220px" autocomplete="off">
-        <button class="btn ${on.enabled ? 'ghost' : 'primary'}">${on.enabled ? 'Code ändern' : 'Übertragung starten'}</button>
-        ${on.enabled ? '<button type="button" class="btn ghost" id="onstop">Übertragung stoppen</button>' : ''}</form>
-      <p class="muted"><small>Den Live-Code findest du online auf dartpulse.de unter „Offline-Modus“ (nach der Freigabe).${on.hasCode ? ` Eingetragen: <b>${esc(on.codeHint)}</b>` : ''}</small></p>
-      ${on.enabled ? `<p id="onstat">${onlineLine(on)}</p>` : ''}
+      ${on.paired ? `<p><span class="badge green">✓ Dieser PC ist mit DartPulse verbunden</span></p>
+        <div class="row" style="margin:8px 0">${on.enabled ? '<button class="btn ghost" id="onstop">Übertragung stoppen</button>' : '<button class="btn primary" id="onstart">Übertragung starten</button>'}
+          <button class="btn ghost small" id="unpair">Verbindung trennen</button></div>
+        ${on.enabled ? `<p id="onstat">${onlineLine(on)}</p>` : ''}`
+      : on.pairCode ? `<div class="pair-box"><p style="margin-top:0"><b>Jetzt bestätigen:</b> Auf <b>dartpulse.de → Offline-Modus</b> anmelden (mit dem freigegebenen Konto) und diesen Code eingeben – oder den QR-Code mit dem Handy scannen.</p>
+          <div class="row" style="align-items:center;gap:20px"><div class="qr-card" style="max-width:170px;padding:8px">${qrMod.qrSvg(on.pairUrl, { size: 150 })}</div>
+            <div><div class="pair-code">${esc(on.pairCode)}</div><small class="muted" id="pairleft">gültig bis ${new Date(on.pairExpires).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr · wartet auf Bestätigung …</small></div></div>
+          <div class="row" style="margin-top:10px"><button class="btn ghost small" id="paircancel">Abbrechen</button></div></div>`
+      : `<p>Einmalig diesen PC mit eurem DartPulse-Konto verbinden. Danach kann <b>nur dieser PC</b> euer Turnier übertragen – niemand sonst.</p>
+        <div class="row" style="margin:8px 0"><button class="btn primary" id="pairstart">Mit DartPulse verbinden</button></div>
+        ${on.lastError ? `<p class="fix-banner">${esc(on.lastError)}</p>` : ''}
+        <p class="muted"><small>Dafür braucht der PC kurz Internet. Der Code, der dann erscheint, wird auf dartpulse.de bestätigt – angemeldet mit dem Konto, für das der Offline-Modus freigegeben ist. Ohne diese Bestätigung kann niemand etwas mit dem Code anfangen.</small></p>`}
       ${on.publicUrl ? `<div class="row" style="align-items:center;gap:16px"><div class="qr-card" style="max-width:170px;padding:8px">${qrMod.qrSvg(on.publicUrl, { size: 150 })}</div>
         <div><b>Link für Zuschauer:</b><br><span style="word-break:break-all">${esc(on.publicUrl)}</span><br><small class="muted">QR-Code auf den Fernseher oder ans Plakat – Zuschauer verfolgen alles am Handy.</small></div></div>` : ''}`}
     </div>
@@ -102,13 +109,12 @@ export async function renderHome(main) {
 
     $$('[data-board]').forEach(b => b.onclick = () => { setMyBoard({ nr: +b.dataset.board }); location.hash = `#/brett/${b.dataset.board}`; });
     const ub = $('#unboard'); if (ub) ub.onclick = () => { setMyBoard(null); draw(); };
-    const fo = $('#fonline'); if (fo) fo.onsubmit = async e => {
-      e.preventDefault();
-      const code = e.target.code.value.trim();
-      if (!code && !on.hasCode) return toast('Bitte den Live-Code eintragen', true);
-      try { await lanApi.setOnline({ ...(code ? { code } : {}), enabled: true }); toast('Übertragung gestartet'); draw(); } catch (err) { fail(err); }
-    };
-    const os = $('#onstop'); if (os) os.onclick = async () => { try { await lanApi.setOnline({ enabled: false }); draw(); } catch (err) { fail(err); } };
+    const onBtn = (sel, body, msg) => { const b = $(sel); if (b) b.onclick = async () => { b.disabled = true; try { await lanApi.setOnline(body); if (msg) toast(msg); draw(); } catch (err) { fail(err); b.disabled = false; } }; };
+    onBtn('#pairstart', { action: 'pair' });
+    onBtn('#paircancel', { action: 'cancelPair' });
+    onBtn('#onstart', { enabled: true }, 'Übertragung gestartet');
+    onBtn('#onstop', { enabled: false });
+    const up = $('#unpair'); if (up) up.onclick = async () => { if (await confirmBox('Verbindung trennen? Dieser PC kann dann nicht mehr übertragen, bis er neu gekoppelt ist.')) { try { await lanApi.setOnline({ action: 'unpair' }); draw(); } catch (err) { fail(err); } } };
     const lo = $('#logout'); if (lo) lo.onclick = () => { lanApi.logout(); location.hash = '#/'; };
     $('#imp').onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
@@ -129,7 +135,14 @@ export async function renderHome(main) {
   const stopR = autoRefresh(['tournaments', 'matches', 'profiles', 'app_settings'], draw, 600);
   const offT = onTablets(() => draw());
   // Status der Übertragung nur in der Zeile aktualisieren (kommt alle paar Sekunden)
-  const offO = onOnlineStatus(st => { const el = $('#onstat'); if (el && st.enabled) el.innerHTML = onlineLine(st); });
+  const on0 = await lanApi.online().catch(() => ({}));
+  let lastPaired = !!on0.paired, lastCode = on0.pairCode || null;
+  const offO = onOnlineStatus(st => {
+    // Kopplung bestätigt oder abgelaufen: Karte neu zeichnen
+    if (!!st.paired !== lastPaired || (st.pairCode || null) !== lastCode) { lastPaired = st.paired; lastCode = st.pairCode; if (st.paired) toast('Verbunden – die Übertragung läuft'); return draw(); }
+    lastPaired = st.paired; lastCode = st.pairCode;
+    const el = $('#onstat'); if (el && st.enabled) el.innerHTML = onlineLine(st);
+  });
   const poll = setInterval(draw, 15000);   // Ampeln aktuell halten
   return () => { stopR(); offT(); offO(); clearInterval(poll); };
 }

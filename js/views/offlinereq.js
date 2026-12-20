@@ -1,6 +1,6 @@
 // Offline-Modus für Vereine: Anfrage stellen → Freigabe durch den Admin → Paket herunterladen
 import { db, auth, isOnline, getSupabase, rpc } from '../store.js';
-import { esc, $, toast, fail, confirmBox, fmtDate, openModal } from '../ui.js';
+import { esc, $, $$, toast, fail, confirmBox, fmtDate, openModal } from '../ui.js';
 import { CONFIG } from '../config.js';
 
 export const PKG = 'DartPulse-Turnier.zip';
@@ -13,10 +13,13 @@ const intro = `<div class="card ofr-intro">
     <li><b>Bis zu 8 Boards</b> – gezählt mit Autodarts oder per Hand</li>
     <li><b>Turnierleitung per PIN</b> – freie Boards werden automatisch mit dem nächsten Spiel belegt</li>
     <li><b>Alles bleibt vor Ort</b> im eigenen WLAN, mit automatischen Sicherungen</li>
-    <li><b>Live ins Netz</b> – sobald Internet da ist, steht der Stand mit eurem Live-Code auf dartpulse.de</li>
+    <li><b>Live ins Netz</b> – sobald Internet da ist, steht der Stand auf dartpulse.de (nur von eurem gekoppelten PC)</li>
   </ul>
-  <p class="muted" style="margin-bottom:0">Den Offline-Modus gibt es auf Anfrage. Nach der Freigabe kannst du das Paket hier herunterladen und bekommst euren Live-Code.</p>
+  <p class="muted" style="margin-bottom:0">Den Offline-Modus gibt es auf Anfrage. Nach der Freigabe kannst du das Paket hier herunterladen und euren Turnier-PC für die Live-Übertragung verbinden.</p>
 </div>`;
+
+// Code aus dem QR-Code des Turnier-PCs: #/offline-modus?koppeln=K7QM-4XPA
+const pairParam = () => { const q = location.hash.split('?')[1] || ''; return (new URLSearchParams(q).get('koppeln') || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12); };
 
 const statusBadge = s => ({ pending: '<span class="badge gold">wartet auf Freigabe</span>', approved: '<span class="badge green">freigegeben</span>',
   rejected: '<span class="badge red">abgelehnt</span>', revoked: '<span class="badge">Freigabe beendet</span>' }[s] || '');
@@ -31,6 +34,7 @@ export async function render(main) {
     try { list = (await db.list('offline_requests', { user_id: auth.user.id })).sort((a, b) => (b.created_at || '').localeCompare(a.created_at || '')); }
     catch { main.innerHTML = `${intro}<div class="card"><p class="muted">Die Anfrage ist gleich verfügbar.${auth.isAdmin ? ' (Admin: supabase/update-20-offline-freigabe.sql ausführen.)' : ''}</p></div>`; return; }
     const cur = list.find(r => r.status === 'pending' || r.status === 'approved');
+    const devices = cur?.status === 'approved' && cur.event_id ? await db.list('offline_devices', { event_id: cur.event_id }).catch(() => []) : [];
     const last = list[0];
     let box = '';
     if (cur?.status === 'approved') {
@@ -39,11 +43,19 @@ export async function render(main) {
         <div class="ofr-steps">
           <div><b>1. Paket herunterladen</b><p class="muted">Das Turnierprogramm für Windows (ZIP).</p>
             <button class="btn primary" id="ofdl" ${isOnline ? '' : 'disabled'}>⬇ DartPulse-Turnier herunterladen</button></div>
-          <div><b>2. Euer Live-Code</b><p class="muted">Im Turnierprogramm unter „Live im Internet“ eintragen und „Übertragung starten“ – dann sieht man euer Turnier auf dartpulse.de.</p>
-            <div class="ofr-code">${esc(cur.live_token || '–')}</div>${cur.event_id ? `<a href="#/turnier-live/${cur.event_id}">Zur Live-Seite</a>` : ''}</div>
-          <div><b>3. Loslegen</b><p class="muted">ZIP entpacken, „DartPulse Turnier starten“ doppelklicken. Die genaue Anleitung liegt im Paket (ANLEITUNG.txt).</p></div>
-        </div>
-        <p class="muted" style="margin-bottom:0"><small>Den Live-Code bitte nicht öffentlich teilen – wer ihn hat, kann den Stand eurer Live-Seite überschreiben.</small></p></div>`;
+          <div><b>2. Loslegen</b><p class="muted">ZIP entpacken, „DartPulse Turnier starten“ doppelklicken. Die genaue Anleitung liegt im Paket (ANLEITUNG.txt).</p></div>
+          <div><b>3. Live im Internet (optional)</b><p class="muted">Im Turnierprogramm unter „Live im Internet“ auf „Mit DartPulse verbinden“ klicken und den angezeigten Code hier bestätigen.</p>
+            ${cur.event_id ? `<a href="#/turnier-live/${cur.event_id}">Zur Live-Seite</a>` : ''}</div>
+        </div></div>
+      <div class="card" id="ofpair"><h2>Turnier-PC verbinden</h2>
+        <p class="muted" style="margin-top:0">Senden darf nur ein PC, den du hier bestätigt hast. Der Code vom Turnier-PC gilt 10 Minuten und funktioniert nur zusammen mit deinem Konto – mit dem Code allein kann niemand etwas anfangen.</p>
+        <form id="fpair" class="row"><input name="code" value="${esc(pairParam())}" placeholder="Code vom Turnier-PC, z. B. K7QM-4XPA" maxlength="12" autocomplete="off" style="max-width:280px;text-transform:uppercase;letter-spacing:.06em">
+          <button class="btn primary">Verbinden</button></form>
+        ${devices.length ? `<h3 style="margin-top:16px">Verbundene PCs</h3><ul class="list">${devices.map(d => `<li><div><b>${esc(d.label || 'Turnier-PC')}</b><br>
+          <small class="muted">verbunden am ${fmtDate(d.created_at)}${d.last_push_at ? ` · zuletzt gesendet ${fmtDate(d.last_push_at)}` : ''}</small></div>
+          <span class="spacer"></span><button class="btn small ghost" data-devdel="${d.id}">Entfernen</button></li>`).join('')}</ul>`
+        : '<p class="muted"><small>Noch kein PC verbunden.</small></p>'}
+        <p class="muted" style="margin-bottom:0"><small>Einen PC, den du nicht kennst, sofort entfernen – er kann dann nichts mehr senden.</small></p></div>`;
     } else if (cur?.status === 'pending') {
       box = `<div class="card"><div class="row between"><h2 class="mb0">Deine Anfrage</h2>${statusBadge(cur.status)}</div>
         <p><b>${esc(cur.club)}</b>${cur.place ? ` · ${esc(cur.place)}` : ''}${cur.boards ? ` · ${cur.boards} Boards` : ''}<br><small class="muted">gestellt am ${fmtDate(cur.created_at)}</small></p>
@@ -73,6 +85,23 @@ export async function render(main) {
     };
     const del = $('#ofdel');
     if (del) del.onclick = async () => { if (await confirmBox('Anfrage zurückziehen?')) { try { await db.remove('offline_requests', cur.id); draw(); } catch (e) { fail(e); } } };
+    const fp = $('#fpair');
+    if (fp) fp.onsubmit = async e => {
+      e.preventDefault();
+      const code = fp.code.value.trim(); if (!code) return toast('Bitte den Code vom Turnier-PC eingeben', true);
+      const btn = fp.querySelector('button'); btn.disabled = true;
+      try {
+        const r = await rpc('offline_pair_confirm', { p_code: code });
+        toast(`${r?.label || 'Turnier-PC'} ist verbunden`);
+        if (pairParam()) history.replaceState(null, '', '#/offline-modus');
+        draw();
+      } catch (err) { btn.disabled = false; fail(err); }
+    };
+    $$('[data-devdel]').forEach(b => b.onclick = async () => {
+      if (!await confirmBox('Diesen PC entfernen? Er kann dann nichts mehr senden, bis er neu verbunden wird.')) return;
+      try { await db.remove('offline_devices', b.dataset.devdel); toast('PC entfernt'); draw(); } catch (err) { fail(err); }
+    });
+    if (pairParam() && fp) fp.scrollIntoView({ block: 'center' });
     const dl = $('#ofdl');
     if (dl) dl.onclick = async () => {
       dl.disabled = true;
@@ -118,13 +147,13 @@ export async function mountOfflineAdmin(el) {
     const open = list.filter(r => r.status === 'pending'), done = list.filter(r => r.status !== 'pending');
     const row = r => `<li class="ofr-item">
       <div><b>${esc(r.club)}</b>${r.place ? ` · ${esc(r.place)}` : ''}${r.boards ? ` · ${r.boards} Boards` : ''} ${statusBadge(r.status)}<br>
-        <small class="muted">${esc(profs.get(r.user_id) || 'Spieler')} · ${fmtDate(r.created_at)}${r.downloads ? ` · ${r.downloads}× heruntergeladen` : ''}${r.live_token ? ` · Live-Code ${esc(r.live_token)}` : ''}</small>
+        <small class="muted">${esc(profs.get(r.user_id) || 'Spieler')} · ${fmtDate(r.created_at)}${r.downloads ? ` · ${r.downloads}× heruntergeladen` : ''}</small>
         ${r.message ? `<p class="ofr-msg">${esc(r.message)}</p>` : ''}</div>
       <div class="row">${r.status === 'pending' ? `<button class="btn small primary" data-ofa="${r.id}">Freigeben</button><button class="btn small ghost" data-ofr="${r.id}">Ablehnen</button>`
         : r.status === 'approved' ? `<button class="btn small ghost" data-ofx="${r.id}">Freigabe entziehen</button>`
         : `<button class="btn small ghost" data-ofa="${r.id}">Doch freigeben</button>`}</div></li>`;
     el.innerHTML = `<h2>Offline-Modus – Freigaben</h2>
-      <p class="muted" style="margin-top:0">Spieler fragen unter <a href="#/offline-modus">Offline-Modus</a> an. Nach deiner Freigabe können sie das Paket herunterladen und bekommen automatisch einen Live-Code.</p>
+      <p class="muted" style="margin-top:0">Spieler fragen unter <a href="#/offline-modus">Offline-Modus</a> an. Nach deiner Freigabe können sie das Paket herunterladen und ihren Turnier-PC für die Live-Übertragung verbinden.</p>
       <div class="ofr-pkg"><div><b>Paket:</b> ${pkg ? `${esc(PKG)} · ${(pkg.metadata?.size / 1048576 || 0).toFixed(1).replace('.', ',')} MB · hochgeladen ${fmtDate(pkg.updated_at || pkg.created_at)}` : '<span class="badge red">noch nicht hochgeladen</span>'}</div>
         ${isOnline ? `<span class="row" style="gap:6px;flex-wrap:wrap"><button class="btn small ${pkg ? 'ghost' : 'primary'}" id="ofbuild" title="Baut das Paket aus dem aktuellen Stand der Webseite">${pkg ? 'Paket neu bauen' : 'Paket bauen'}</button><label class="btn small ghost" style="cursor:pointer">Eigene ZIP hochladen …<input type="file" id="ofpkg" accept=".zip,application/zip" hidden></label></span>` : '<small class="muted">nur online</small>'}</div>
       <h3>Offene Anfragen (${open.length})</h3>${open.length ? `<ul class="ofr-ul">${open.map(row).join('')}</ul>` : '<p class="muted">Keine offenen Anfragen.</p>'}
@@ -137,7 +166,7 @@ export async function mountOfflineAdmin(el) {
     };
     el.querySelectorAll('[data-ofa]').forEach(b => b.onclick = () => act(b.dataset.ofa, 'approve', 'Freigeben – Nachricht an den Spieler (optional)'));
     el.querySelectorAll('[data-ofr]').forEach(b => b.onclick = () => act(b.dataset.ofr, 'reject', 'Ablehnen – Grund für den Spieler (optional)'));
-    el.querySelectorAll('[data-ofx]').forEach(b => b.onclick = async () => { if (await confirmBox('Freigabe entziehen? Der Download wird gesperrt und der Live-Code ungültig.')) act(b.dataset.ofx, 'revoke'); });
+    el.querySelectorAll('[data-ofx]').forEach(b => b.onclick = async () => { if (await confirmBox('Freigabe entziehen? Der Download wird gesperrt und alle verbundenen Turnier-PCs werden getrennt.')) act(b.dataset.ofx, 'revoke'); });
     const bb = $('#ofbuild', el);
     if (bb) bb.onclick = async () => {
       bb.disabled = true; bb.textContent = 'Wird gebaut …';

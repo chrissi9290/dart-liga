@@ -461,3 +461,5 @@ body:has(.facechat) .gchat{bottom:240px}
 .wz-hand{margin-top:16px;padding:14px 16px;border-radius:14px;border:1px dashed var(--line,#2a2f3b);background:rgba(255,255,255,.02)}
 .sumform input{font-size:1.5rem;padding:14px 16px}
 .sumform .btn{font-size:1.15rem;padding:14px 22px}
+.pair-box{padding:16px;border-radius:16px;border:1px solid rgba(47,220,152,.35);background:rgba(47,220,152,.05);margin:8px 0}
+.pair-code{font-family:var(--cond);font-weight:800;font-size:clamp(2rem,5vw,3rem);letter-spacing:.08em;line-height:1.1}

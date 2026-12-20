@@ -59,17 +59,23 @@ TURNIER
 10. Fernseher/Beamer: "Live-Ticker (Fernseher)" öffnen.
 
 LIVE IM INTERNET (optional)
-11. Den Live-Code findest du online auf dartpulse.de unter "Offline-Modus"
-    (nach der Freigabe). Im Turnierprogramm unter "Live im Internet"
-    eintragen und "Übertragung starten".
-12. Dem Turnier-PC Internet geben, z. B. Handy per USB-Kabel anschließen und
+11. Dem Turnier-PC Internet geben, z. B. Handy per USB-Kabel anschließen und
     am Handy "USB-Tethering" einschalten. Das WLAN/Netzwerk für die Tablets
     bleibt wie es ist.
-13. In der Zentrale unter "Live im Internet" den Code eintragen und
-    "Übertragung starten". Es erscheint ein Link mit QR-Code für Zuschauer.
+12. EINMALIG KOPPELN: In der Zentrale unter "Live im Internet" auf
+    "Mit DartPulse verbinden" klicken. Es erscheint ein Code (z. B. K7QM-4XPA)
+    und ein QR-Code. Auf dartpulse.de mit dem Konto anmelden, für das der
+    Offline-Modus freigegeben ist, unter "Offline-Modus" den Code eingeben
+    (oder den QR-Code mit dem Handy scannen) und "Verbinden" klicken.
+    Der Code gilt 10 Minuten und funktioniert NUR zusammen mit diesem Konto -
+    mit dem Code allein kann niemand etwas anfangen.
+13. Danach kann nur DIESER PC euer Turnier übertragen. Die Übertragung startet
+    von selbst; es erscheint ein Link mit QR-Code für Zuschauer.
     Spielstände, Gruppen und KO-Baum sind dann live online zu sehen.
     Fällt das Internet aus, läuft das Turnier weiter; der Stand wird
     nachgeschickt, sobald es wieder da ist.
+    Die Kopplung bleibt gespeichert. Einen PC, den ihr nicht mehr nutzt,
+    auf dartpulse.de unter "Offline-Modus" entfernen.
 
 Die Einrichtung bleibt gespeichert. Beim nächsten Turnier nur PC starten -
 die Tablets wissen noch, welches Board sie sind.

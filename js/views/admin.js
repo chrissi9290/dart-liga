@@ -26,7 +26,8 @@ export async function render(main) {
     const allMatches = await db.list('matches');
     const sanctions = await db.list('sanctions').catch(() => []);
     const offEvents = (await db.list('offline_events').catch(() => [])).sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
-    const offKeys = new Map((await db.list('offline_event_keys').catch(() => [])).map(k => [k.event_id, k.token]));
+    const offDevs = await db.list('offline_devices').catch(() => []);
+    const devsOf = id => offDevs.filter(d => d.event_id === id);
     const bugs = (await db.list('bug_reports').catch(() => [])).sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
     const openBugs = bugs.filter(b => b.status !== 'done');
     const ns = noShowCounts(allMatches);
@@ -52,12 +53,13 @@ export async function render(main) {
       <div class="row" style="margin-top:12px"><button class="btn primary">Speichern</button>
         <button type="button" class="btn ghost" id="feat-start">Nur Ligen + Training</button><button type="button" class="btn ghost" id="feat-all">Alles an</button></div></form></details>
     <div class="card"><h2>Offline-Turniere live übertragen</h2>
-      <p class="muted">Für Turniere mit dem Offline-Programm vor Ort: Live-Code erzeugen und in der Turnier-Zentrale eintragen. Sobald der Turnier-PC Internet hat (z. B. Handy per USB), erscheinen Spielstände, Gruppen und KO-Baum hier für alle – unter Live und über den Link.</p>
+      <p class="muted">Für eigene Turniere mit dem Offline-Programm: Übertragung anlegen, dann in der Turnier-Zentrale „Mit DartPulse verbinden“ klicken und den angezeigten Code hier mit „PC verbinden“ bestätigen. Nur gekoppelte PCs können senden. (Vereine mit Freigabe verbinden ihren PC selbst unter „Offline-Modus“.)</p>
       ${offEvents.length ? `<ul class="list">${offEvents.map(e => `<li style="flex-wrap:wrap"><div style="flex:1;min-width:200px"><b>${esc(e.name)}</b><br>
         <small class="muted">${e.pushed_at ? `zuletzt gesendet ${fmtDT(e.pushed_at)}` : 'noch nichts empfangen'}</small></div>
-        <span>Live-Code: <code class="livecode">${esc(offKeys.get(e.id) || '–')}</code></span>
+        <span class="muted">${devsOf(e.id).length ? `${devsOf(e.id).length} PC${devsOf(e.id).length > 1 ? 's' : ''} verbunden` : 'kein PC verbunden'}</span>
+        <button class="btn small" data-offpair="${e.id}">PC verbinden</button>${devsOf(e.id).length ? `<button class="btn small ghost" data-offunpair="${e.id}">PCs trennen</button>` : ''}
         <a class="btn small" href="#/turnier-live/${e.id}">Live-Seite</a><button class="btn small ghost" data-offdel="${e.id}" title="Löschen">✕</button></li>`).join('')}</ul>` : ''}
-      <form id="foff" class="row" style="margin-top:10px"><input name="name" placeholder="Name, z. B. Musterstädter Winter-Cup" maxlength="60" style="max-width:300px"><button class="btn primary">Live-Code erzeugen</button></form></div>
+      <form id="foff" class="row" style="margin-top:10px"><input name="name" placeholder="Name, z. B. Musterstädter Winter-Cup" maxlength="60" style="max-width:300px"><button class="btn primary">Übertragung anlegen</button></form></div>
     <div class="card"><h2>Fehlermeldungen ${openBugs.length ? `<span class="badge red">${openBugs.length}</span>` : ''}</h2>
       ${bugs.length ? `<ul class="list buglist">${bugs.slice(0, 30).map(b => `<li class="${b.status === 'done' ? 'done' : ''}">
         <div style="min-width:0;flex:1"><b>${esc(pname(b.user_id))}</b> <small class="muted">${fmtDT(b.created_at)} · ${esc(b.page || '')}</small>
@@ -138,13 +140,18 @@ export async function render(main) {
     $('#foff').onsubmit = async e => {
       e.preventDefault();
       try {
-        const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', rnd = crypto.getRandomValues(new Uint8Array(10));
-        const token = [...rnd].map(x => abc[x % abc.length]).join('').replace(/(.{5})(.{5})/, '$1-$2');
-        const ev = await db.insert('offline_events', { name: e.target.name.value.trim() || 'Offline-Turnier', created_by: auth.user.id });
-        await db.insert('offline_event_keys', { event_id: ev.id, token });
-        toast(`Live-Code: ${token}`); draw();
+        await db.insert('offline_events', { name: e.target.name.value.trim() || 'Offline-Turnier', created_by: auth.user.id });
+        toast('Übertragung angelegt – jetzt den Turnier-PC verbinden'); draw();
       } catch (err) { fail(/offline_event/.test(err.message || '') ? new Error('Bitte zuerst das neue SQL (Update 13) in Supabase ausführen.') : err); }
     };
+    $$('[data-offpair]').forEach(b => b.onclick = async () => {
+      const code = (prompt('Code vom Turnier-PC (steht unter „Live im Internet“):') || '').trim(); if (!code) return;
+      try { const r = await rpc('offline_pair_confirm', { p_code: code, p_event: b.dataset.offpair }); toast(`${r?.label || 'Turnier-PC'} verbunden`); draw(); } catch (err) { fail(err); }
+    });
+    $$('[data-offunpair]').forEach(b => b.onclick = async () => {
+      if (!await confirmBox('Alle PCs dieser Übertragung trennen? Sie können dann nichts mehr senden.')) return;
+      try { for (const d of devsOf(b.dataset.offunpair)) await db.remove('offline_devices', d.id); draw(); } catch (err) { fail(err); }
+    });
     $$('[data-offdel]').forEach(b => b.onclick = async () => { if (await confirmBox('Übertragung löschen? Die Live-Seite ist dann weg.')) { try { await db.remove('offline_events', b.dataset.offdel); draw(); } catch (e) { fail(e); } } });
     const ff = $('#ffeat');
     ff.onsubmit = async e => {

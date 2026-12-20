@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         DartPulse – Autodarts-Brücke (__CODE__)
 // @namespace    dartpulse
-// @version      2.1.0
+// @version      2.1.1
 // @description  Schickt die von Autodarts erkannten Darts an DartPulse (nur lesen, Code __CODE__)
 // @match        https://play.autodarts.io/*
 // @match        https://play.autodarts.com/*
@@ -53,7 +53,8 @@
     const board = String(m.topic || d.id || d.boardId || '').split('.')[0];
     const throws = d.throws.map(t => {
       const seg = t.segment || t;
-      return { segment: { name: seg.name || t.segmentName, number: seg.number ?? t.segmentNumber, multiplier: seg.multiplier ?? t.multiplier, bed: seg.bed || t.bed }, coords: t.coords || null };
+      const coords = t.coords || seg.coords || (t.coordsX != null && t.coordsY != null ? { x: t.coordsX, y: t.coordsY } : null);   // 2.0: coords, 2.1: coordsX/coordsY
+      return { segment: { name: seg.name || t.segmentName, number: seg.number ?? t.segmentNumber, multiplier: seg.multiplier ?? t.multiplier, bed: seg.bed || t.bed }, coords };
     });
     const event = d.event || d.status || '';
     const key = JSON.stringify(throws) + '|' + event;

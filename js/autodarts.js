@@ -39,12 +39,22 @@ export function parseThrow(t) {
   if (bed.includes('outside') || bed.includes('miss')) { number = 0; mult = 1; }
   if (number === 50) { number = 25; mult = 2; }
   if (isNaN(number) || number < 0 || number > 25 || (number > 20 && number !== 25)) return null;
-  const c = t.coords || seg.coords || null;
+  const c = t.coords || seg.coords || (isFinite(t.coordsX) && isFinite(t.coordsY) ? { x: t.coordsX, y: t.coordsY } : null);
   const pos = c && isFinite(c.x) && isFinite(c.y) ? { x: +(+c.x).toFixed(4), y: +(+c.y).toFixed(4) } : {};
   if (number === 0) return { s: 0, m: 1, ...pos };
   if (isNaN(mult) || mult < 1 || mult > 3) mult = 1;
   if (number === 25 && mult > 2) mult = 2;
   return { s: number, m: mult, ...pos };
+}
+
+// Kennung eines Darts im Board: Feld und Position. Damit erkennen wir eine neue Aufnahme auch dann,
+// wenn die Nachricht „Board leer“ dazwischen fehlt (kommt bei Board Manager 2.1 vor).
+function dartSig(t) {
+  if (!t || typeof t !== 'object') return '?';
+  const seg = t.segment && typeof t.segment === 'object' ? t.segment : t;
+  const c = t.coords || seg.coords || { x: t.coordsX, y: t.coordsY };
+  const name = seg.name ?? t.segmentName ?? '';
+  return isFinite(c?.x) && isFinite(c?.y) ? `${name}@${(+c.x).toFixed(3)},${(+c.y).toFixed(3)}` : null;
 }
 
 export class AutodartsBoard {
@@ -150,25 +160,40 @@ export class AutodartsBoard {
         if (Object.keys(this.lens).length > 1) {
           if (!grew) return;
           this.boardId = b; this.seen = prev !== undefined && prev < throws.length ? prev : Math.max(0, throws.length - 1);
+          this.sigs = throws.map(dartSig).slice(0, this.seen);
         } else if (grew && this.seen !== null) this.boardId = b;
       }
     }
+    const sigs = throws.map(dartSig);
     if (this.seen === null) {
-      // Ausgangslage. Ist die erste Nachricht selbst ein neuer Wurf („Throw detected“),
+      // Ausgangslage. Ist die erste Nachricht selbst ein neuer Wurf („Throw detected“/„throwDetected“),
       // gehört der letzte Dart schon dazu – sonst ginge der erste Dart nach dem Verbinden verloren.
       const snapshot = this.openedAt && Date.now() - this.openedAt < 1500;   // Stand direkt nach dem Verbinden
-      if (!d.hb && !snapshot && /throw/.test(ev) && !/takeout/.test(ev) && throws.length > 0) this.seen = throws.length - 1;
-      else { this.seen = throws.length; return; }
+      if (!d.hb && !snapshot && /throw/.test(ev) && !/takeout/.test(ev) && throws.length > 0) { this.seen = throws.length - 1; this.sigs = sigs.slice(0, -1); }
+      else { this.seen = throws.length; this.sigs = sigs; return; }
     }
-    if (throws.length < this.seen) this.takeout();
-    for (let i = this.seen; i < throws.length; i++) {
-      const dart = parseThrow(throws[i]);
-      if (dart) { dart.t = Date.now(); this.onDart(dart); }
+    // Neue Darts bestimmen. Mit Positionen: Vergleich Dart für Dart (sicher, auch wenn Nachrichten fehlen).
+    // Ohne Positionen (ältere Formate): wie bisher über die Anzahl.
+    const prev = this.sigs || [];
+    const withPos = sigs.length > 0 && sigs.every(Boolean) && prev.every(Boolean);
+    let from = this.seen;
+    if (withPos && prev.length) {
+      let same = 0;
+      while (same < prev.length && same < sigs.length && sigs[same] === prev[same]) same++;
+      if (same < prev.length) {
+        if (same === 0) { this.takeout(); from = 0; }     // ganz andere Darts → neue Aufnahme
+        else from = Math.max(same, Math.min(prev.length, sigs.length)); // ein Dart wurde nachträglich umgewertet: nicht doppelt zählen
+      } else from = prev.length;
+    } else if (throws.length < this.seen) { this.takeout(); from = 0; }
+    for (let i = from; i < throws.length; i++) {
+      // nicht erkannter Dart („failed“): als 0 zählen, damit die Anzahl stimmt – lässt sich korrigieren
+      const dart = parseThrow(throws[i]) || { s: 0, m: 1, unsure: true };
+      dart.t = Date.now(); this.onDart(dart);
     }
-    this.seen = throws.length;
-    if (throws.length === 0 && ev.includes('takeout') && ev.includes('finish')) this.seen = 0;
+    this.seen = throws.length; this.sigs = sigs;
+    if (throws.length === 0 && ev.includes('takeout') && ev.includes('finish')) { this.seen = 0; this.sigs = []; }
   }
-  takeout() { this.seen = 0; this.onTakeout && this.onTakeout(); }
+  takeout() { this.seen = 0; this.sigs = []; this.onTakeout && this.onTakeout(); }
 
   // Offline-Turnier: Würfe kommen vom Turnier-PC, der mit dem Board Manager verbunden ist
   async connectRelay() {

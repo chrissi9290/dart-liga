@@ -49,7 +49,7 @@ export async function render(main) {
         </div></div>
       <div class="card" id="ofpair"><h2>Turnier-PC verbinden</h2>
         <p class="muted" style="margin-top:0">Senden darf nur ein PC, den du hier bestätigt hast. Der Code vom Turnier-PC gilt 10 Minuten und funktioniert nur zusammen mit deinem Konto – mit dem Code allein kann niemand etwas anfangen.</p>
-        <form id="fpair" class="row"><input name="code" value="${esc(pairParam())}" placeholder="Code vom Turnier-PC, z. B. K7QM-4XPA" maxlength="12" autocomplete="off" style="max-width:280px;text-transform:uppercase;letter-spacing:.06em">
+        <form id="fpair" class="row"><input name="code" value="${esc(pairParam())}" placeholder="z. B. K7QM-4XPA" maxlength="12" autocomplete="off" style="max-width:280px;text-transform:uppercase;letter-spacing:.06em">
           <button class="btn primary">Verbinden</button></form>
         ${devices.length ? `<h3 style="margin-top:16px">Verbundene PCs</h3><ul class="list">${devices.map(d => `<li><div><b>${esc(d.label || 'Turnier-PC')}</b><br>
           <small class="muted">verbunden am ${fmtDate(d.created_at)}${d.last_push_at ? ` · zuletzt gesendet ${fmtDate(d.last_push_at)}` : ''}</small></div>

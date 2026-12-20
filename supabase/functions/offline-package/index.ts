@@ -22,7 +22,12 @@ const APP_FILES = ['index.html', 'manifest.webmanifest'];
 const ROOT_FILES = ['offline/server.js', 'offline/ANLEITUNG.txt', 'offline/DartPulse Turnier starten.bat', 'offline/Firewall freigeben (als Administrator).bat'];
 
 async function build() {
-  const tree = await fetch(`https://api.github.com/repos/${REPO}/git/trees/${BRANCH}?recursive=1`, { headers: { 'User-Agent': 'dartpulse', Accept: 'application/vnd.github+json' } });
+  const gh = { 'User-Agent': 'dartpulse', Accept: 'application/vnd.github+json' };
+  const cr = await fetch(`https://api.github.com/repos/${REPO}/commits/${BRANCH}`, { headers: gh });
+  if (!cr.ok) throw new Error(`GitHub-Stand nicht lesbar (${cr.status})`);
+  const commit = String((await cr.json()).sha || '');
+  if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error('GitHub-Stand nicht lesbar');
+  const tree = await fetch(`https://api.github.com/repos/${REPO}/git/trees/${commit}?recursive=1`, { headers: gh });
   if (!tree.ok) throw new Error(`GitHub-Dateiliste nicht lesbar (${tree.status})`);
   const t = await tree.json();
   const blobs: string[] = (t.tree || []).filter((x: any) => x.type === 'blob').map((x: any) => x.path);
@@ -32,7 +37,7 @@ async function build() {
   const files: Record<string, Uint8Array> = {};
   const get = async (p: string) => {
     // über die genaue Version laden: kein veralteter Zwischenspeicher
-    const r = await fetch(`https://raw.githubusercontent.com/${REPO}/${t.sha}/${p.split('/').map(encodeURIComponent).join('/')}`);
+    const r = await fetch(`https://raw.githubusercontent.com/${REPO}/${commit}/${p.split('/').map(encodeURIComponent).join('/')}`);
     if (!r.ok) throw new Error(`Datei nicht ladbar: ${p} (${r.status})`);
     return new Uint8Array(await r.arrayBuffer());
   };
@@ -49,7 +54,7 @@ async function build() {
   const zip = zipSync(files, { level: 9 });
   const { error } = await sb.storage.from('offline').upload(PKG, zip, { upsert: true, contentType: 'application/zip' });
   if (error) throw new Error(`Speichern fehlgeschlagen: ${error.message}`);
-  return { files: Object.keys(files).length, bytes: zip.length, commit: t.sha };
+  return { files: Object.keys(files).length, bytes: zip.length, commit };
 }
 
 Deno.serve(async req => {

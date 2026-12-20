@@ -1,4 +1,4 @@
-import { auth, isOnline, resetLocalData, db } from '../store.js';
+import { auth, isOnline, resetLocalData, db, rpc } from '../store.js';
 import { isActiveBan } from '../sanctions.js';
 import { CONFIG } from '../config.js';
 import { enablePush, disablePush, hasPushSubscription, pushSupported } from '../notify.js';
@@ -18,6 +18,9 @@ export async function render(main) {
       ${auth.user.email ? `<p class="muted">${esc(auth.user.email)}</p>` : ''}
       <div class="row" style="margin-top:12px">${isOnline ? '<a class="btn" href="#/passwort-neu">Passwort ändern</a>' : ''}<button class="btn" id="logout">Abmelden</button>
       ${!isOnline ? '<button class="btn danger" id="reset">Alle Demo-Daten löschen</button>' : ''}</div>
+      ${isOnline ? `<details style="margin-top:14px"><summary class="muted">Konto löschen</summary>
+        <p class="muted">Löscht dein Profil, deine Anmeldungen, Statistiken, Nachrichten und deinen Zugang endgültig. Gespielte Spiele bleiben für die Tabellen der anderen ohne deinen Namen erhalten.</p>
+        <form id="fdel" class="row"><input name="c" placeholder="Zur Bestätigung LÖSCHEN eintippen" autocomplete="off" style="max-width:280px"><button class="btn danger">Konto endgültig löschen</button></form></details>` : ''}
     </div>
 
     <div class="card" id="ncard"></div>
@@ -31,6 +34,14 @@ export async function render(main) {
   drawNotify();
   $('#fp').onsubmit = async e => { e.preventDefault(); try { await auth.updateName(e.target.name.value.trim()); toast('Gespeichert'); } catch (err) { fail(err); } };
   $('#logout').onclick = () => auth.signOut();
+  const fdel = $('#fdel');
+  if (fdel) fdel.onsubmit = async e => {
+    e.preventDefault();
+    if (fdel.c.value.trim() !== 'LÖSCHEN') return toast('Bitte LÖSCHEN (in Großbuchstaben) eintippen', true);
+    if (!await confirmBox('Konto wirklich endgültig löschen? Das kann nicht rückgängig gemacht werden.')) return;
+    try { await rpc('delete_my_account', { p_confirm: 'LÖSCHEN' }); toast('Dein Konto wurde gelöscht'); await auth.signOut().catch(() => {}); location.hash = '#/'; }
+    catch (err) { fail(err); }
+  };
   const r = $('#reset'); if (r) r.onclick = async () => { if (await confirmBox('Wirklich alle Demo-Daten in diesem Browser löschen?')) { resetLocalData(); location.hash = '#/'; location.reload(); } };
 }
 

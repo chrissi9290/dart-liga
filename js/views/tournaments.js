@@ -5,6 +5,9 @@ import { startTournament, startKOFromGroups, standings, groupsOf, roundName, fit
 import { aggregate } from '../statsagg.js';
 import { banGuard } from '../sanctions.js';
 import { modeText, gameModeFields, readGameMode, tableHtml } from './leagues.js';
+import { CONFIG } from '../config.js';
+// Startgeld nur, wenn die Seite nicht auf „kostenlos“ steht
+const feeOf = t => CONFIG.kostenlos ? 0 : +t.entry_fee || 0;
 
 const MODE = { groups_ko: 'Gruppenphase + KO', ko: 'Nur KO' };
 
@@ -19,7 +22,7 @@ export async function renderList(main) {
       return `<a class="card" href="#/turnier/${t.id}" style="color:inherit;text-decoration:none;display:block">
         <div class="row between"><h2 class="mb0">${esc(t.name)}</h2>${badge(t.status)}</div>
         <p class="muted">${fmtDateLong(t.date)}${t.start_time ? `, ${esc(t.start_time)} Uhr` : ''}<br>${MODE[t.mode]} · ${esc(modeText(t.game_mode))}</p>
-        <div class="row"><span class="badge">${n}${t.max_players ? ' / ' + t.max_players : ''} Teilnehmer</span>${+t.entry_fee > 0 ? `<span class="badge gold">Startgeld ${money(t.entry_fee)}</span>` : '<span class="badge green">kostenlos</span>'}${t.winner ? `<span class="badge gold">🏆 ${esc(pname(t.winner))}</span>` : ''}</div></a>`;
+        <div class="row"><span class="badge">${n}${t.max_players ? ' / ' + t.max_players : ''} Teilnehmer</span>${feeOf(t) > 0 ? `<span class="badge gold">Startgeld ${money(t.entry_fee)}</span>` : '<span class="badge green">kostenlos</span>'}${t.winner ? `<span class="badge gold">🏆 ${esc(pname(t.winner))}</span>` : ''}</div></a>`;
     };
     main.innerHTML = `<div class="pagehead"><h1>Turniere</h1>${auth.isAdmin ? '<button class="btn primary" id="newt">+ Neues Turnier</button>' : ''}</div>
       <p class="muted">Ein Turnier läuft immer an einem Tag: Anmeldung hier auf der Seite, Auslosung, Gruppenphase, KO-Runde, Sieger.</p>
@@ -41,13 +44,13 @@ export function createDialog() {
     ${isLan ? '<input type="hidden" name="format" value="single">' : `<div class="fields" style="margin-top:12px"><div><label>Teilnehmer</label><select name="format"><option value="single">Einzel</option><option value="double">Doppel (2er-Teams)</option></select></div></div>`}
     ${rulesFields({ mode: 'groups_ko' })}
     <div class="field"><label>Beschreibung / Ort / Regeln</label><textarea name="desc" rows="2"></textarea></div>
-    <details style="margin-bottom:12px"><summary>Startgeld & Preisgeld</summary>
+    ${CONFIG.kostenlos ? '' : `<details style="margin-bottom:12px"><summary>Startgeld & Preisgeld</summary>
       <div class="fields" style="margin-top:10px"><div><label>Startgeld in € (0 = kostenlos)</label><input type="number" name="fee" min="0" step="0.5" value="0"></div>
         <div><label>Dein PayPal.me-Name</label><input name="paypal" placeholder="z. B. chrissi9290"></div>
         <div><label>Ausschüttung</label><select name="prize_mode"><option value="percent">in % vom Topf</option><option value="fixed">feste Beträge in €</option></select></div></div>
       <div class="fields" style="margin-top:10px">${['1. Platz', '2. Platz', '3. Platz', '4. Platz'].map((l, i) => `<div><label>${l}</label><input type="number" name="prize${i}" min="0" step="0.5" value="${[50, 30, 10, 10][i]}"></div>`).join('')}</div>
       <p class="muted"><small>Bei Prozent: Anteil vom Topf (Startgeld × bezahlte Teilnehmer). Was nicht ausgeschüttet wird, bleibt beim Veranstalter. Platz 3 und 4: aus dem Spiel um Platz 3, sonst die beiden Halbfinal-Verlierer.</small></p>
-    </details>
+    </details>`}
     ${isLan ? '' : '<label class="row" style="color:var(--text)"><input type="checkbox" name="join" checked> Ich spiele selbst mit</label>'}
     <div class="row" style="margin-top:14px"><button class="btn primary">Turnier anlegen</button><button type="button" class="btn ghost" data-close>Abbrechen</button></div></form>`,
   (box, close) => {
@@ -58,10 +61,10 @@ export function createDialog() {
         const t = await db.insert('tournaments', { name: f.name.value.trim(), date: f.date.value, start_time: f.start_time.value, ...readRules(f),
           max_players: f.max.value ? +f.max.value : null,
           description: f.desc.value.trim(), owner_id: auth.user.id, status: 'signup', ...(f.format.value !== 'single' ? { format: f.format.value } : {}),
-          entry_fee: +f.fee.value || 0, paypal: f.paypal.value.trim().replace(/^.*paypal\.me\//i, '') || null, prize_mode: f.prize_mode.value,
-          prizes: [0, 1, 2, 3].map(i => +f[`prize${i}`].value || 0) });
-        if (+f.fee.value > 0 && !f.paypal.value.trim()) { toast('Bitte deinen PayPal.me-Namen eintragen', true); return; }
-        if (f.join?.checked) await db.insert('tournament_members', { tournament_id: t.id, player_id: auth.user.id, paid: +f.fee.value > 0 });
+          ...(f.fee ? { entry_fee: +f.fee.value || 0, paypal: f.paypal.value.trim().replace(/^.*paypal\.me\//i, '') || null, prize_mode: f.prize_mode.value,
+            prizes: [0, 1, 2, 3].map(i => +f[`prize${i}`].value || 0) } : { entry_fee: 0 }) });
+        if (f.fee && +f.fee.value > 0 && !f.paypal.value.trim()) { toast('Bitte deinen PayPal.me-Namen eintragen', true); return; }
+        if (f.join?.checked) await db.insert('tournament_members', { tournament_id: t.id, player_id: auth.user.id, paid: !!f.fee && +f.fee.value > 0 });
         close(); location.hash = `#/turnier/${t.id}`;
       } catch (e) { fail(e); }
     };
@@ -101,8 +104,8 @@ export async function renderDetail(main, id) {
       ${rulesSummary(t)}
       ${t.winner ? `<div class="hero" style="text-align:center"><div style="font-size:3rem">🏆</div><h1>${esc(pname(t.winner))}</h1><p class="muted mb0">gewinnt ${esc(t.name)}</p></div>` : ''}
       ${t.status === 'done' ? certificatesHtml() : ''}
-      ${+t.entry_fee > 0 ? feeHtml(t, members, matches, me, isOwner) : ''}
-      ${t.status === 'signup' ? signupHtml(t, ids, isOwner, +t.entry_fee > 0 ? members : null) : ''}
+      ${feeOf(t) > 0 ? feeHtml(t, members, matches, me, isOwner) : ''}
+      ${t.status === 'signup' ? signupHtml(t, ids, isOwner, feeOf(t) > 0 ? members : null) : ''}
       ${koM.length ? `<h2>KO-Runde</h2><div class="card">${bracketHtml(koM)}</div>` : ''}
       ${groupM.length ? `<h2>Gruppenphase ${groupsDone ? '<span class="badge green">abgeschlossen</span>' : ''}</h2>${groupsHtml(t, groupM, agg, avgMap, me)}` : ''}`;
 
@@ -117,7 +120,7 @@ export async function renderDetail(main, id) {
     on('#leave', () => db.remove('tournament_members', { tournament_id: id, player_id: myEntries[0] }));
     on('#startt', async () => {
       let startIds = ids;
-      if (+t.entry_fee > 0) {
+      if (feeOf(t) > 0) {
         startIds = members.filter(x => x.paid).map(x => x.player_id);
         const unpaid = ids.length - startIds.length;
         if (unpaid && !await confirmBox(`${unpaid} Spieler haben noch nicht bezahlt und werden nicht ausgelost. Trotzdem starten?`)) return;
@@ -267,7 +270,7 @@ export function rulesFields(t = {}) {
       <div class="tablewrap"><table class="roundtab"><tbody>${KO_ROUND_KEYS.map(([k, l]) => `<tr><td>${l}</td>
         <td><select name="kr_${k}_legs">${legsOpt(K.rounds[k]?.legs)}</select></td>
         <td class="x01r"><select name="kr_${k}_sets">${setsOpt(K.rounds[k]?.sets)}</select></td></tr>`).join('')}</tbody></table></div>
-      <p class="muted"><small>Bei Sets gilt „First to …“ links für die Legs je Satz. Beispiel PDC-Stil: Viertelfinale First to 3 Sets, Finale First to 4 Sets, jeweils mit First to 3 Legs.</small></p>
+      <p class="muted"><small>Bei Sets gilt „First to …“ links für die Legs je Satz. Beispiel wie bei großen Profi-Turnieren: Viertelfinale First to 3 Sets, Finale First to 4 Sets, jeweils mit First to 3 Legs.</small></p>
     </fieldset></div>`;
 }
 

@@ -463,3 +463,10 @@ body:has(.facechat) .gchat{bottom:240px}
 .sumform .btn{font-size:1.15rem;padding:14px 22px}
 .pair-box{padding:16px;border-radius:16px;border:1px solid rgba(47,220,152,.35);background:rgba(47,220,152,.05);margin:8px 0}
 .pair-code{font-family:var(--cond);font-weight:800;font-size:clamp(2rem,5vw,3rem);letter-spacing:.08em;line-height:1.1}
+
+/* Fußzeile und Rechtstexte */
+.sitefooter{margin-top:40px;padding-top:18px;padding-bottom:28px;border-top:1px solid var(--line,#2a2f3b);color:var(--muted,#8a90a2);font-size:.82rem;line-height:1.5}
+.sitefooter p{margin:4px 0}.sitefooter a{color:inherit;text-decoration:underline}
+body.overlay-mode .sitefooter,body.tvmode .sitefooter{display:none!important}
+.legal{max-width:860px}.legal h2{font-size:1.1rem;margin:22px 0 6px}.legal p,.legal li{line-height:1.6}
+.legal-missing{color:#ff8a5b;font-weight:600}

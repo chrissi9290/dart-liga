@@ -31,6 +31,7 @@ export async function render(main) {
       <form id="fup"><div class="field"><label>Spielername (wird in Tabellen angezeigt)</label><input name="name" required maxlength="30"></div>
       <div class="field"><label>E-Mail</label><input name="email" type="email" required autocomplete="email"></div>
       <div class="field"><label>Passwort (mind. 6 Zeichen)</label><input name="pw" type="password" minlength="6" required autocomplete="new-password"></div>
+      <p class="muted" style="margin:0 0 12px"><small>Mit der Registrierung akzeptierst du die <a href="#/nutzungsbedingungen">Nutzungsbedingungen</a>. Wie wir deine Daten verarbeiten, steht in der <a href="#/datenschutz">Datenschutzerklärung</a>. DartPulse ist kostenlos.</small></p>
       <button class="btn primary">Konto anlegen</button></form></div></div>`;
   $('#fin').onsubmit = async e => {
     e.preventDefault(); const f = e.target;

@@ -44,6 +44,9 @@ const routes = [
   [/^\/ticker\/([\w-]+)$/, lazy('ticker', 'render'), 'ticker'],
   [/^\/vorort\/([\w-]+)$/, lazy('onsite', 'renderControl'), 'admin'],
   [/^\/vorort\/([\w-]+)\/(\d+)$/, lazy('onsite', 'renderBoard'), 'admin'],
+  [/^\/impressum$/, lazy('legal', 'renderImpressum'), ''],
+  [/^\/datenschutz$/, lazy('legal', 'renderDatenschutz'), ''],
+  [/^\/nutzungsbedingungen$/, lazy('legal', 'renderNutzung'), ''],
   [/^\/training$/, lazy('training', 'renderHome'), 'training'],
   [/^\/training\/spiel\/(\w+)(?:\/(.*))?$/, lazy('training', 'renderSolo'), 'training'],
   [/^\/training\/tag$/, lazy('training', 'renderDaily'), 'training'],
@@ -116,6 +119,7 @@ import { CONFIG } from './config.js';
 async function start() {
   document.title = CONFIG.siteName; const bn = document.getElementById('brandname'); if (bn) { const m = String(CONFIG.siteName || '').match(/^(.+?)([A-ZÄÖÜ][^A-ZÄÖÜ]*)$/); bn.textContent = m ? m[1] : CONFIG.siteName; if (m) { const b = document.createElement('b'); b.textContent = m[2]; bn.append(b); } }
   $('#navtoggle').onclick = () => $('#mainnav').classList.toggle('open');
+  import('./views/legal.js').then(m => { const f = document.getElementById('sitefooter'); if (f) f.innerHTML = m.footerHtml(); }).catch(() => {});
   if (isLan) {
     document.body.classList.add('lan');
     $('#mainnav').innerHTML = `<a href="#/" data-nav="home">Zentrale</a><a href="#/turniere" data-nav="turniere">Turniere</a><a href="#/spieler" data-nav="spieler">Spieler</a>

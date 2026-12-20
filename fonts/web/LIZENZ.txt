@@ -1,0 +1,4 @@
+Schriften der Webseite (lokal ausgeliefert, kein Abruf bei Google):
+- Inter – SIL Open Font License 1.1 (OFL-Inter.txt)
+- Unbounded – SIL Open Font License 1.1 (OFL-Unbounded.txt)
+Beide auf den lateinischen Zeichensatz reduziert (fontTools subset, WOFF).

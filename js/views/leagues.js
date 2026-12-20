@@ -6,6 +6,7 @@ import { standings, startSeason, fitsFormat, FORMAT_LABEL, myTeamsFor } from '..
 import { aggregate } from '../statsagg.js';
 import { banGuard } from '../sanctions.js';
 import { placementCard } from '../placement.js';
+import { CONFIG } from '../config.js';
 
 export const modeText = gm => gm?.type && gm.type !== 'x01' ? `${({ cricket: 'Cricket', cutthroat: 'Cricket Cut-Throat' })[gm.type] || gm.type} · First to ${gm.legs || 3} Legs`
   : `${gm?.start || 501}${gm?.in === 'double' ? ' · Double-In' : ''} · ${({ double: 'Double-Out', single: 'Single-Out', master: 'Master-Out' })[gm?.out || 'double']} · ${+gm?.sets ? `First to ${gm.sets} Sets (je ${gm?.legs || 3} Legs)` : `First to ${gm?.legs || 3} Legs`}`;
@@ -234,10 +235,10 @@ function leagueStatsHtml(list) {
 }
 
 /* ---------------- Teilnahmegebühr (Liga) ---------------- */
-const feeOn = se => !!se.fee_active && +se.entry_fee > 0;
+const feeOn = se => !CONFIG.kostenlos && !!se.fee_active && +se.entry_fee > 0;
 const euro = v => `${(+v).toLocaleString('de-DE', { minimumFractionDigits: (+v % 1) ? 2 : 0, maximumFractionDigits: 2 })} €`;
 function feeBlock(se, smem, myEntries) {
-  if (!(+se.entry_fee > 0)) return '';
+  if (CONFIG.kostenlos || !(+se.entry_fee > 0)) return '';
   if (!feeOn(se)) return auth.isAdmin ? `<p class="muted"><small>Teilnahmegebühr hinterlegt: ${euro(se.entry_fee)} – noch nicht aktiv, Spieler sehen sie nicht (Admin → Saisons → Gebühr).</small></p>` : '';
   const rows = smem.filter(m => m.season_id === se.id);
   const mine = rows.filter(m => myEntries.includes(m.player_id));

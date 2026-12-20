@@ -6,6 +6,10 @@
 //  und hier URL + "anon public" Key eintragen.
 // ============================================================
 export const CONFIG = {
+  // DartPulse ist komplett kostenlos: keine Gebühren, kein Startgeld, kein Preisgeld (auch nicht einschaltbar)
+  kostenlos: true,
+  // Betreiber für Impressum und Datenschutzerklärung (Pflichtangaben, § 5 DDG)
+  legal: { name: '', street: '', city: '', email: '' },
   supabaseUrl: 'https://tqctedjeeosgosegwwax.supabase.co',
   supabaseAnonKey: 'sb_publishable_MgzR6QKrHGciXlnRBIjlCA_Bwn28ngB',
 

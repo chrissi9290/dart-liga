@@ -371,7 +371,9 @@ export async function initStore() {
     const info = await lanFetch('/api/info').catch(() => ({}));
     auth.user = info.write ? LAN_ADMIN() : null;
   } else if (isOnline) {
-    const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+    // Bibliothek von dartpulse.de selbst (kein fremder Server, Datenschutz) – js/vendor/supabase.js
+    if (!window.supabase?.createClient) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = new URL('./vendor/supabase.js', import.meta.url).href; s.onload = ok; s.onerror = () => no(new Error('Supabase-Bibliothek nicht ladbar')); document.head.appendChild(s); });
+    const { createClient } = window.supabase;
     const recovery = /type=recovery/.test(location.hash);   // Link aus „Passwort vergessen“-Mail
     sb = createClient(CONFIG.supabaseUrl, CONFIG.supabaseAnonKey);
     db = remote;

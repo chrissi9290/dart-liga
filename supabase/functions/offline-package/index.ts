@@ -17,7 +17,7 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
 // Was ins Paket gehört (wie paket-bauen.sh)
-const APP_DIRS = ['css/', 'js/', 'icons/'];
+const APP_DIRS = ['css/', 'js/', 'icons/', 'fonts/web/'];
 const APP_FILES = ['index.html', 'manifest.webmanifest'];
 const ROOT_FILES = ['offline/server.js', 'offline/ANLEITUNG.txt', 'offline/DartPulse Turnier starten.bat', 'offline/Firewall freigeben (als Administrator).bat'];
 

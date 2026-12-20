@@ -176,3 +176,12 @@ Andere Vereine können den Offline-Modus nutzen – nach Freigabe durch den Admi
 - „Freigabe entziehen“ sperrt den Download und trennt alle gekoppelten PCs.
 - Einrichtung der Kopplung: `supabase/update-21-geraete-kopplung.sql` ausführen.
 - Einrichtung: `supabase/update-20-offline-freigabe.sql` ausführen.
+
+
+## Rechtliches (Stand Update 22/23)
+
+- **Komplett kostenlos:** `CONFIG.kostenlos = true` blendet Startgeld, Preisgeld, Liga-Gebühr und PayPal aus; `supabase/update-22-kostenlos.sql` setzt Gebühren per Trigger immer auf 0.
+- **Impressum, Datenschutzerklärung, Nutzungsbedingungen:** `#/impressum`, `#/datenschutz`, `#/nutzungsbedingungen` (js/views/legal.js). Betreiberangaben in `js/config.js` unter `legal`.
+- **Unabhängigkeits- und Markenhinweis** in der Fußzeile jeder Seite und im Offline-Paket.
+- **Keine fremden Server beim Seitenaufruf:** Schriften (fonts/web, OFL) und die Supabase-Bibliothek (js/vendor/supabase.js, MIT) werden lokal ausgeliefert.
+- **Konto selbst löschen:** Einstellungen → Konto löschen (`supabase/update-23-konto-loeschen.sql`).

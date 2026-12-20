@@ -86,11 +86,11 @@ export async function render(main) {
             <div class="tfmt hidden"><label>Einzel je Begegnung</label><select name="tsingles">${[2, 3, 4, 5, 6, 8].map(v => `<option ${v === 4 ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
             <div class="tfmt hidden"><label>Doppel je Begegnung</label><select name="tdoubles">${[0, 1, 2, 3].map(v => `<option ${v === 2 ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div>
           <div class="field" style="margin-top:12px">${gameModeFields()}</div>
-          <fieldset class="feeset"><legend>Teilnahmegebühr (optional)</legend>
+${CONFIG.kostenlos ? '' : `          <fieldset class="feeset"><legend>Teilnahmegebühr (optional)</legend>
             <div class="fields"><div><label>Gebühr pro Spieler (€)</label><input name="fee" type="number" min="0" step="0.5" value="0"></div>
               <div><label>Dein PayPal.me-Name</label><input name="paypal" placeholder="z. B. chrissi9290"></div></div>
             <label class="row" style="color:var(--text)"><input type="checkbox" name="feeActive"> Gebühr ab sofort verlangen</label>
-            <p class="muted" style="margin:4px 0 0"><small>Ohne Haken wird die Gebühr nur hinterlegt und ist für Spieler noch unsichtbar. Du kannst sie später bei der Saison einschalten.</small></p></fieldset>
+            <p class="muted" style="margin:4px 0 0"><small>Ohne Haken wird die Gebühr nur hinterlegt und ist für Spieler noch unsichtbar. Du kannst sie später bei der Saison einschalten.</small></p></fieldset>`}
           <div class="field"><label>Infos für die Spieler (optional)</label><textarea name="desc" rows="2"></textarea></div>
           <button class="btn primary">Saison anlegen & Anmeldung öffnen</button>
         </form></div>
@@ -98,8 +98,8 @@ export async function render(main) {
       <div class="stack">
         <div class="card"><h2>Saisons</h2>
           ${openS.length ? `<ul class="list">${openS.map(x => `<li><div><a href="#/ligen">${esc(x.name)}</a><br><small class="muted">${fmtDate(x.start_date)} – ${fmtDate(x.end_date)}</small></div><span class="spacer"></span>
-            ${+x.entry_fee > 0 ? `<span class="badge ${x.fee_active ? 'gold' : ''}">${x.fee_active ? 'Gebühr' : 'Gebühr geplant'} ${(+x.entry_fee).toLocaleString('de-DE')} €</span>` : ''}
-            <button class="btn small ghost" data-fee="${x.id}">Gebühr</button>
+            ${CONFIG.kostenlos ? '' : `${+x.entry_fee > 0 ? `<span class="badge ${x.fee_active ? 'gold' : ''}">${x.fee_active ? 'Gebühr' : 'Gebühr geplant'} ${(+x.entry_fee).toLocaleString('de-DE')} €</span>` : ''}
+            <button class="btn small ghost" data-fee="${x.id}">Gebühr</button>`}
             <span class="badge">${smem.filter(m => m.season_id === x.id).length} angemeldet</span>${badge(x.status)}</li>`).join('')}</ul>` : '<div class="empty">Keine offene Saison.</div>'}
           <p class="muted"><small>Starten (Auslosen) und Löschen geht auf der Seite <a href="#/ligen">Ligen</a>.</small></p></div>
         <div class="card"><h2>Turniere</h2>
@@ -219,7 +219,7 @@ export async function render(main) {
         await db.insert('seasons', { name: f.name.value.trim(), description: f.desc.value.trim(), start_date: f.start_date.value, end_date: f.end_date.value,
           max_per_league: +f.max.value, game_mode: readGameMode(f), owner_id: auth.user.id, status: 'signup',
           ranked: f.ranked.value === '1', prev_season_id: f.prev.value || null, promote: +f.promote.value,
-          ...(+f.fee.value > 0 ? { entry_fee: +f.fee.value, paypal: f.paypal.value.trim().replace(/^.*paypal\.me\//i, '') || null, fee_active: f.feeActive.checked } : {}),
+          ...(f.fee && +f.fee.value > 0 ? { entry_fee: +f.fee.value, paypal: f.paypal.value.trim().replace(/^.*paypal\.me\//i, '') || null, fee_active: f.feeActive.checked } : {}),
           ...(f.format.value !== 'single' ? { format: f.format.value } : {}),
           ...(f.format.value === 'team' ? { team_format: { singles: +f.tsingles.value, doubles: +f.tdoubles.value } } : {}) });
         toast('Saison angelegt – Spieler können sich jetzt anmelden'); location.hash = '#/ligen';

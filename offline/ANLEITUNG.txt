@@ -107,3 +107,19 @@ DATEN
 - In der Turnier-Zentrale: "Sicherung herunterladen" / "Sicherung einspielen".
 - Die PIN der Turnierleitung steht im schwarzen Fenster und in der Zentrale am PC.
   Am PC selbst braucht man keine PIN.
+
+WICHTIGE HINWEISE
+- DartPulse Turnier ist kostenlos. Es wickelt keine Gebühren, kein Startgeld
+  und kein Preisgeld ab.
+- DartPulse ist ein unabhängiges Projekt und steht in keiner Verbindung zu
+  Autodarts GmbH, Winmau, Nodor, Scolia oder anderen Herstellern. Genannte
+  Marken gehören ihren Inhabern und werden nur verwendet, um zu beschreiben,
+  mit welchen Geräten das Programm zusammenarbeiten kann.
+- Wer ein Zählsystem eines anderen Herstellers (z. B. Autodarts) verbindet,
+  nutzt es in eigener Verantwortung und muss selbst dessen Nutzungs-
+  bedingungen einhalten. Hinweis: Die Bedingungen von Autodarts erlauben die
+  Nutzung nur privat und nicht kommerziell; wer Turniere mit Startgeld
+  veranstaltet, sollte das vorher mit Autodarts klären. Jedes Turnier kann
+  auch ganz ohne Autodarts gespielt werden (Eingabe am Tablet).
+- Das Programm wird ohne Gewähr bereitgestellt. Bitte vor wichtigen
+  Turnieren einmal testen.

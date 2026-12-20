@@ -19,6 +19,9 @@ export async function globalBoards() {
   if (!isLan) return [];
   return (await db.list('app_settings', { id: 'boards' }))[0]?.value || [];
 }
+// Board ohne Autodarts: gezählt wird per Eingabe am Tablet
+export const isManualBoard = b => !!b && (b.manual === true || !b.host);
+
 export async function boardsOf(t) {
   if (Array.isArray(t.boards) && t.boards.length) return t.boards;
   const g = await globalBoards();
@@ -70,7 +73,7 @@ export async function renderControl(main, tid) {
       const m = onBoard(b.nr);
       return `<div class="card" style="margin:0;border-top:4px solid ${m ? 'var(--red)' : 'var(--green2)'}">
         <div class="row between"><h2 class="mb0">${esc(b.name)}</h2>${m ? '<span class="badge red">belegt</span>' : '<span class="badge green">frei</span>'}</div>
-        <p class="muted" style="margin:4px 0 10px"><small>${isLan ? `<span class="dot" data-bdot="${esc(b.host)}:${b.port}"></span> ` : ''}Autodarts ${esc(b.host)}:${b.port}<span data-btext="${esc(b.host)}:${b.port}"></span></small> · <a href="${base}#/vorort/${tid}/${b.nr}" target="_blank" rel="noopener">Board-Bildschirm öffnen ↗</a></p>
+        <p class="muted" style="margin:4px 0 10px"><small>${isManualBoard(b) ? '⌨ ohne Autodarts – Eingabe am Tablet' : `${isLan ? `<span class="dot" data-bdot="${esc(b.host)}:${b.port}"></span> ` : ''}Autodarts ${esc(b.host)}:${b.port}<span data-btext="${esc(b.host)}:${b.port}"></span>`}</small> · <a href="${base}#/vorort/${tid}/${b.nr}" target="_blank" rel="noopener">Board-Bildschirm öffnen ↗</a></p>
         ${m ? `<div style="font-family:var(--cond);font-size:1.4rem;font-weight:800">${esc(pname(m.p1))} <span class="muted">gegen</span> ${esc(pname(m.p2))}</div>
             <div class="muted">${esc(matchLabel(m, matches))}</div><p>${liveScore(m)}</p>
             ${!m.live_state ? `<button class="btn small" data-unassign="${m.id}">Zurückziehen</button>` : `<a class="btn small" href="#/live/${m.id}">Ansehen</a>`}`
@@ -90,7 +93,7 @@ export async function renderControl(main, tid) {
           <div class="field"><label>Anzahl Boards</label><select name="count">${[1, 2, 3, 4, 5, 6, 7, 8].map(n => `<option ${n === eb.length ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
           ${eb.map((b, i) => `<div class="fields" style="margin-bottom:8px;grid-template-columns:1.2fr 1.4fr .7fr">
             <div><label>Name</label><input name="name${i}" value="${esc(b.name)}" maxlength="20"></div>
-            <div><label>Autodarts-IP</label><input name="host${i}" value="${esc(b.host)}" placeholder="192.168.178.x"></div>
+            <div><label>Autodarts-IP</label><input name="host${i}" value="${esc(isManualBoard(b) && isLan ? '' : b.host)}" placeholder="${isLan ? 'leer = ohne Autodarts' : '192.168.178.x'}"></div>
             <div><label>Port</label><input name="port${i}" type="number" value="${b.port}"></div></div>`).join('')}
           <label class="row" style="color:var(--text);margin:6px 0 12px"><input type="checkbox" name="auto" ${t.auto_boards !== false ? 'checked' : ''}> Freie Boards automatisch mit dem nächsten Spiel belegen</label>
           <button class="btn primary">Boards speichern</button>
@@ -109,7 +112,7 @@ export async function renderControl(main, tid) {
     };
     $('#fb').onsubmit = async e => {
       e.preventDefault(); const f = e.target;
-      const list = eb.map((b, i) => ({ nr: i + 1, name: f[`name${i}`].value.trim() || `Board ${i + 1}`, host: f[`host${i}`].value.trim() || '127.0.0.1', port: +f[`port${i}`].value || 3180 })).slice(0, MAX_BOARDS);
+      const list = eb.map((b, i) => ({ nr: i + 1, name: f[`name${i}`].value.trim() || `Board ${i + 1}`, host: f[`host${i}`].value.trim() || (isLan ? '' : '127.0.0.1'), port: +f[`port${i}`].value || 3180, ...(isLan && !f[`host${i}`].value.trim() ? { manual: true } : {}) })).slice(0, MAX_BOARDS);
       try { await db.update('tournaments', tid, { boards: list, auto_boards: f.auto.checked }); editBoards = null; toast('Boards gespeichert'); } catch (err) { fail(err); }
     };
     $$('[data-assign]').forEach(sel => sel.onchange = async () => {
@@ -189,9 +192,10 @@ export async function renderBoard(main, tid, nrStr) {
   const startGame = async (t, b, m) => {
     const box = document.createElement('div'); main.innerHTML = ''; main.appendChild(box);
     currentId = m.id;
-    setCamHost(b.host, b.port);
+    const hand = isManualBoard(b);
+    setCamHost(hand ? null : b.host, b.port);
     gameCleanup = await renderGame(box, m.id, {
-      forceMode: 'local', bullOff: true, board: { host: b.host, port: b.port }, title: `${b.name} · ${t.name}`,
+      forceMode: 'local', bullOff: true, board: hand ? null : { host: b.host, port: b.port }, manualInput: hand, title: `${b.name} · ${t.name}`,
       onCancel: () => { currentId = null; check(); },
       onDone: row => {
         if (showResult) return;
@@ -206,12 +210,13 @@ export async function renderBoard(main, tid, nrStr) {
     main.innerHTML = `<div class="hero" style="text-align:center;padding:40px 20px">
       <div class="muted">${esc(t.name)}</div><h1 style="font-size:clamp(3rem,9vw,6rem);margin:6px 0">${esc(b.name)}</h1>
       <p style="font-size:1.4rem"><span class="badge green" style="font-size:1.2rem">frei</span> – wartet auf das nächste Spiel</p>
-      <p class="muted"><span class="dot ${idleStatus[0] === 'connected' ? 'on' : idleStatus[0] === 'error' ? 'err' : ''}" id="idot"></span> <span id="itext">${esc(idleStatus[1] || `Prüfe Autodarts ${b.host}:${b.port} …`)}</span></p></div>
+      ${isManualBoard(b) ? '<p class="muted">⌨ Ohne Autodarts – gezählt wird hier am Tablet</p></div>'
+        : `<p class="muted"><span class="dot ${idleStatus[0] === 'connected' ? 'on' : idleStatus[0] === 'error' ? 'err' : ''}" id="idot"></span> <span id="itext">${esc(idleStatus[1] || `Prüfe Autodarts ${b.host}:${b.port} …`)}</span></p></div>`}
       ${t.status === 'done' ? `<div class="card" style="text-align:center"><h2>🏆 ${esc(pname(t.winner))} gewinnt das Turnier</h2></div>` : ''}
       ${document.fullscreenElement || !document.documentElement.requestFullscreen ? '' : '<p style="text-align:center"><button class="btn ghost" id="fs">⛶ Vollbild</button></p>'}
       ${next.length ? `<div class="card"><h3>Als Nächstes in der Warteschlange</h3><ul class="list">${next.map(x => `<li>${esc(pname(x.p1))} gegen ${esc(pname(x.p2))}<span class="spacer"></span><small class="muted">${esc(matchLabel(x, matches))}</small></li>`).join('')}</ul></div>` : ''}`;
     const fs = $('#fs'); if (fs) fs.onclick = () => document.documentElement.requestFullscreen().catch(() => {});
-    if (!idleBoard) {
+    if (!idleBoard && !isManualBoard(b)) {
       idleBoard = new AutodartsBoard({ host: b.host, port: b.port, onDart: () => {}, onTakeout: () => {},
         onStatus: (s, text) => { idleStatus = [s, s === 'connected' ? 'Autodarts verbunden' : text]; const d = $('#idot'), tx = $('#itext'); if (d) d.className = `dot ${s === 'connected' ? 'on' : s === 'error' ? 'err' : ''}`; if (tx) tx.textContent = s === 'connected' ? 'Autodarts verbunden' : text; } });
       idleBoard.connect();

@@ -104,7 +104,7 @@ export async function renderGame(main, id, opts = {}) {
       if (!game) { if (m.status === 'done') { location.hash = `#/spiel/${id}`; return; } try { banGuard(); } catch (e) { fail(e); location.hash = `#/spiel/${id}`; return; } }
       return renderMultiOnline(main, m, gm0, { me, mySide, isPlayer, isOrga });
     } }
-  let mod = 1, manual = false;
+  let mod = 1, manual = !!opts.manualInput;   // Board ohne Autodarts: Eingabe am Tablet von Anfang an offen
   let board = null, boardState = ['off', 'nicht verbunden'];
   let saving = Promise.resolve();
   let finished = m.status === 'done';
@@ -129,9 +129,9 @@ export async function renderGame(main, id, opts = {}) {
       m = await db.update('matches', id, { bulloff: { round: 1, t: {} } });
       return onlineBullPhase();
     }
-    if (starter === 'bull') starter = await bullOffLocal({ names: [pname(m.p1), pname(m.p2)], board: opts.board || undefined });
+    if (starter === 'bull') starter = await bullOffLocal({ names: [pname(m.p1), pname(m.p2)], board: opts.manualInput ? false : opts.board || undefined });
     if (starter == null) { if (opts.onCancel) return opts.onCancel(); location.hash = `#/spiel/${id}`; return; }
-    game = newGame({ ...gm, players: [{ id: m.p1 }, { id: m.p2 }], firstStarter: starter, teams: matchTeams(m) });
+    game = newGame({ ...gm, players: [{ id: m.p1 }, { id: m.p2 }], firstStarter: starter, teams: matchTeams(m), ...(opts.manualInput ? { waitTakeout: false } : {}) });
     game.mode = mode;
     m = await db.update('matches', id, { live_state: game, status: 'live', legs1: 0, legs2: 0 });
   }
@@ -276,7 +276,8 @@ export async function renderGame(main, id, opts = {}) {
 
   const names = () => [pname(m.p1), pname(m.p2)];
   const opp = isPlayer ? (mySide === 0 ? m.p2 : m.p1) : null;
-  const pip = new Pip({ remoteOption: game.mode === 'online' });
+  // Ohne Autodarts gibt es weder Kameras noch erkannte Darts: kein Bild-in-Bild, das Tastenfeld bleibt frei
+  const pip = opts.manualInput ? { update() { }, destroy() { } } : new Pip({ remoteOption: game.mode === 'online' });
   main.classList.add('has-pip');
   // Chat mit dem Gegner (nur bei Online-Spielen)
   const chatOff = game.mode === 'online' ? mountGameChat({ matchId: id, canWrite: isPlayer || isOrga }) : null;
@@ -469,8 +470,8 @@ export async function renderGame(main, id, opts = {}) {
 
     main.innerHTML = `<div class="pagehead"><div>${opts.title ? `<div class="muted">${esc(opts.title)}</div>` : `<a href="#/spiel/${id}" class="muted">← Zum Spiel</a>`}
         <h1 style="margin-top:4px">${esc(names()[0])} gegen ${esc(names()[1])}</h1></div>
-      <div class="row"><span class="dot ${boardState[0] === 'connected' ? 'on' : boardState[0] === 'error' ? 'err' : ''}"></span><small>${esc(boardState[1])}</small>
-        ${board ? '<button class="btn small" id="bdis">Trennen</button>' : (isPlayer || isOrga) && !done ? '<button class="btn small primary" id="bcon">Autodarts verbinden</button>' : ''}</div></div>
+      ${opts.manualInput ? '<div class="row"><span class="badge">⌨ Eingabe am Tablet – ohne Autodarts</span></div></div>' : `<div class="row"><span class="dot ${boardState[0] === 'connected' ? 'on' : boardState[0] === 'error' ? 'err' : ''}"></span><small>${esc(boardState[1])}</small>
+        ${board ? '<button class="btn small" id="bdis">Trennen</button>' : (isPlayer || isOrga) && !done ? '<button class="btn small primary" id="bcon">Autodarts verbinden</button>' : ''}</div></div>`}
     ${done ? `<div class="hero" style="text-align:center"><h1>🏆 ${esc(winnerName)} gewinnt ${forfeitBy ? `${matchTarget(game.cfg)} : 0` : `${st.score[0]} : ${st.score[1]}`}</h1>
       ${forfeitBy ? `<p class="muted">${esc(pname(forfeitBy))} hat das Spiel abgebrochen.</p>` : ''}<a class="btn primary" href="#/spiel/${id}">Statistik ansehen</a></div>` : ''}
     ${f ? `<div class="fix-banner">${snapsByVisit.has(f.visit) ? `<img class="fix-snap" src="${snapsByVisit.get(f.visit)}" alt="Board-Foto der Aufnahme">` : ''}<b>${esc(pname(f.by))}</b> möchte eine Aufnahme korrigieren: <span>${esc(f.from.map(dartLabel).join(' '))}</span> → <b style="color:var(--gold)">${esc(f.to.map(dartLabel).join(' ') || 'keine Darts')}</b>
@@ -480,17 +481,18 @@ export async function renderGame(main, id, opts = {}) {
       ${cr.pending ? `<div class="pull-banner"><span><b>${esc(pname(activeId))}</b>: Darts ziehen – vorher kannst du noch korrigieren. Danach ist ${esc(pname(game.players[1 - cr.p].id))} dran.</span>
           ${(isPlayer || isOrga) ? '<button class="btn primary" id="weiter">Weiter ➜</button>' : ''}</div>`
         : `<p style="text-align:center;margin:0 0 8px">${allowed ? `<b>${esc(pname(activeId))}</b> ist am Wurf${board ? ' – Autodarts zählt mit' : ''}` : `<b>${esc(pname(activeId))}</b> ist am Wurf …`}</p>`}
-      ${refHtml(st)}
+      ${opts.manualInput ? '' : refHtml(st)}
       ${(isPlayer || isOrga) ? `<div class="actionbar">
         <button class="btn" id="corr" ${f ? 'disabled' : ''}>✎ Korrigieren</button>
         <button class="btn" id="undo" ${!game.log.length || f ? 'disabled' : ''}>↶ Rückgängig</button>
-        ${allowed && CONFIG.offline ? `<button class="btn ${manual ? 'primary' : ''}" id="man">⌨ Manuell eingeben</button>` : ''}
+        ${allowed && CONFIG.offline ? `<button class="btn ${manual ? 'primary' : ''}" id="man">⌨ ${opts.manualInput ? (manual ? 'Tastenfeld ausblenden' : 'Tastenfeld zeigen') : 'Manuell eingeben'}</button>` : ''}
         ${game.mode === 'online' && isPlayer ? `<select id="camsrc" class="btn" style="width:auto"><option value="">📷 Kamera für Gegner …</option>${cam?.local ? '<option value="stop">Teilen beenden</option>' : ''}
           <option value="ad0">Autodarts-Kamera 1</option><option value="ad1">Autodarts-Kamera 2</option><option value="ad2">Autodarts-Kamera 3</option><option value="web">Webcam</option><option value="phone">Handy als Kamera …</option></select>` : ''}
         <button class="btn danger" id="forfeit">Spiel abbrechen</button></div>
         ${camMsg ? `<p class="muted" style="text-align:center"><small>${esc(camMsg)}</small></p>` : ''}
-        ${allowed && CONFIG.offline && manual ? `<div class="card">${padHtml(mod)}
-          <form id="fsum" class="row" style="margin-top:10px"><input name="v" type="number" min="0" max="180" inputmode="numeric" placeholder="Ganze Aufnahme als Summe, z. B. 60" style="flex:1"><button class="btn">Eintragen</button></form></div>` : ''}
+        ${allowed && CONFIG.offline && manual ? `<div class="card">
+          <form id="fsum" class="row sumform" style="margin-bottom:12px"><input name="v" type="number" min="0" max="180" inputmode="numeric" placeholder="Summe der Aufnahme, z. B. 60" style="flex:1" ${opts.manualInput ? 'autofocus' : ''}><button class="btn primary">Eintragen</button></form>
+          <p class="muted" style="margin:0 0 8px"><small>Oder Dart für Dart:</small></p>${padHtml(mod)}</div>` : ''}
         ${allowed && !CONFIG.offline && boardState[0] !== 'connected' ? `<div class="ad-need"><b>Autodarts ist nicht verbunden.</b> Gezählt wird bei DartPulse nur mit Autodarts – verbinde dein Board, dann geht es los. Erkannte Würfe kannst du danach jederzeit korrigieren.${board ? '' : ' <button class="btn small primary" id="bcon2">Autodarts verbinden</button>'}</div>` : ''}` : ''}` : ''}
     <div class="card"><h3>Verlauf</h3><div class="history">${history || '<span class="muted">Noch keine Würfe.</span>'}</div></div>`;
 
@@ -561,7 +563,7 @@ export async function renderGame(main, id, opts = {}) {
   document.addEventListener('keydown', onKey);
 
   draw();
-  if ((isPlayer || isOrga) && !finished && (opts.board || getBoardSettings().autoConnect)) connectBoard();
+  if ((isPlayer || isOrga) && !finished && !opts.manualInput && (opts.board || getBoardSettings().autoConnect)) connectBoard();
   startCamLink();
   listSnaps(id).then(list => { list.forEach(s => snapsByVisit.set(s.visit_no, s.data)); if (list.length) draw(); });
   const snapTimer = setInterval(() => { if (game.pendingFix && !snapsByVisit.has(game.pendingFix.visit)) listSnaps(id).then(list => { list.forEach(s => snapsByVisit.set(s.visit_no, s.data)); draw(); }); }, 4000);

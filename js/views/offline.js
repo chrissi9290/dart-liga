@@ -46,6 +46,7 @@ export async function renderHome(main) {
     const st = await lanApi.status().catch(() => ({ boards: [], tablets: {} }));
     const on = await lanApi.online().catch(() => ({}));
     await loadQr();
+    const hand = b => b.manual === true || !b.host;
     const adOk = b => st.boards.find(x => x.key === `${b.host}:${+b.port || 3180}`)?.status === 'connected';
     const tabOk = b => !!st.tablets?.[b.nr]?.online;
     const nPlayers = [...players.values()].filter(p => !p.is_team).length;
@@ -56,11 +57,11 @@ export async function renderHome(main) {
     <div class="card"><div class="row between"><h2 class="mb0">Boards</h2><div class="row"><a class="btn ${gBoards.length ? '' : 'primary'}" href="#/einrichtung">⚙ Einrichtung${gBoards.length ? '' : ' starten'}</a>${gBoards.length ? '<a class="btn" href="#/qr">QR-Codes für Tablets</a>' : ''}</div></div>
       ${gBoards.length ? `<table class="board-status"><thead><tr><th>Board</th><th>Autodarts</th><th>Tablet</th><th></th></tr></thead><tbody>${gBoards.map(b => `<tr>
         <td><b>${esc(b.name)}</b></td>
-        <td><span class="dot ${adOk(b) ? 'on' : 'err'}"></span> ${adOk(b) ? 'verbunden' : 'nicht erreichbar'} <small class="muted">${esc(b.host)}</small></td>
+        <td>${hand(b) ? '⌨ ohne Autodarts <small class="muted">Eingabe am Tablet</small>' : `<span class="dot ${adOk(b) ? 'on' : 'err'}"></span> ${adOk(b) ? 'verbunden' : 'nicht erreichbar'} <small class="muted">${esc(b.host)}</small>`}</td>
         <td><span class="dot ${tabOk(b) ? 'on' : 'err'}"></span> ${tabOk(b) ? 'verbunden' : 'kein Tablet'}</td>
         <td><button class="btn small ghost" data-board="${b.nr}">Dieses Gerät</button></td></tr>`).join('')}</tbody></table>
         <p class="muted"><small>Tablets koppeln: QR-Code des Boards mit der Tablet-Kamera scannen. Grün = alles bereit.</small></p>`
-      : '<p>Noch keine Boards eingerichtet. Der Assistent findet die Autodarts-Boards im Netzwerk und ordnet sie per Dart-Wurf zu – das dauert zwei Minuten.</p>'}</div>
+      : '<p>Noch keine Boards eingerichtet. Der Assistent findet die Autodarts-Boards im Netzwerk und ordnet sie per Dart-Wurf zu – das dauert zwei Minuten. Ohne Autodarts geht es auch: Dann wird am Tablet gezählt.</p>'}</div>
     <div class="grid c2">
       <div class="card"><h2>Tablets verbinden</h2>
         ${info.local ? `<p>Tablets und Handys im selben WLAN öffnen im Browser:</p>
@@ -195,10 +196,12 @@ export async function renderSetup(main) {
   await loadQr();
   const { AutodartsBoard } = await import('../autodarts.js');
   const saved = (await db.list('app_settings', { id: 'boards' }))[0]?.value || [];
-  let found = saved.map(b => ({ host: b.host, port: +b.port || 3180 }));   // bekannte zuerst
+  const HAND = 'hand';   // Board ohne Autodarts: Eingabe am Tablet
+  const isHand = b => b.manual === true || !b.host;
+  let found = saved.filter(b => !isHand(b)).map(b => ({ host: b.host, port: +b.port || 3180 }));   // bekannte zuerst
   let step = saved.length ? 2 : 1, scanning = false, scanMsg = '';
   let count = Math.max(1, saved.length || 1);
-  let slots = saved.map(b => ({ key: `${b.host}:${+b.port || 3180}`, name: b.name }));
+  let slots = saved.map(b => ({ key: isHand(b) ? HAND : `${b.host}:${+b.port || 3180}`, name: b.name }));
   let active = slots.findIndex(x => !x?.key); if (active < 0) active = slots.length < count ? slots.length : -1;
   const status = new Map(), conns = new Map();
   const key = f => `${f.host}:${f.port}`;
@@ -236,23 +239,25 @@ export async function renderSetup(main) {
         ${scanMsg ? `<p>${scanMsg}</p>` : ''}
         ${found.length ? `<ul class="list">${found.map(f => `<li data-fk="${key(f)}"><span class="${dot(key(f))}" data-sk="${key(f)}"></span> Autodarts <b>${esc(f.host)}</b><small class="muted">:${f.port}</small></li>`).join('')}</ul>
           <div class="row" style="margin-top:10px"><button class="btn primary" id="to2">Weiter: Boards zuordnen</button></div>` : ''}
+        <div class="wz-hand"><b>Kein Autodarts?</b> Kein Problem: Die Boards werden dann am Tablet gezählt – Dart für Dart oder als Summe der Aufnahme.
+          <div class="row" style="margin-top:8px"><label>Boards</label><select id="handcnt" style="width:auto">${[1, 2, 3, 4, 5, 6, 7, 8].map(n => `<option ${n === Math.max(count, 1) ? 'selected' : ''}>${n}</option>`).join('')}</select><button class="btn" id="tohand">⌨ Ohne Autodarts einrichten</button></div></div>
         <details style="margin-top:14px"><summary class="muted">Board nicht gefunden? IP von Hand eingeben</summary>
           <form id="fprobe" class="row" style="margin-top:8px"><input name="host" placeholder="192.168.178.51" style="max-width:200px" required><input name="port" type="number" value="3180" style="max-width:100px"><button class="btn">Prüfen und hinzufügen</button></form></details>
       </div>` : ''}
       ${step === 2 ? `<div class="card">
-        <h2>Boards per Dart-Wurf zuordnen</h2>
+        <h2>${found.length ? 'Boards per Dart-Wurf zuordnen' : 'Boards ohne Autodarts'}</h2>
         <div class="row"><label>Wie viele Boards?</label><select id="cnt" style="width:auto">${[1, 2, 3, 4, 5, 6, 7, 8].map(n => `<option ${n === count ? 'selected' : ''}>${n}</option>`).join('')}</select>
-          <span class="muted">${found.length} Autodarts gefunden</span></div>
+          <span class="muted">${found.length ? `${found.length} Autodarts gefunden` : 'Gezählt wird am Tablet'}</span><span class="spacer"></span><button class="btn small ghost" id="allhand">⌨ Alle ohne Autodarts</button></div>
         ${active >= 0 ? `<div class="wz-call">🎯 Wirf jetzt einen Dart in das Board, das <b>${esc(slots[active]?.name || `Board ${active + 1}`)}</b> werden soll</div>`
           : '<div class="wz-call ok">✓ Alle Boards zugeordnet</div>'}
         <ul class="list wz-slots">${Array.from({ length: count }, (_, i) => {
           const sl = slots[i];
           return `<li class="${i === active ? 'now' : ''}"><input class="wz-name" data-name="${i}" value="${esc(sl?.name || `Board ${i + 1}`)}" maxlength="20">
-            <span class="spacer"></span>${sl?.key ? `<span class="${dot(sl.key)}" data-sk="${sl.key}"></span> <span data-fk="${sl.key}">${esc(sl.key)}</span>` : '<span class="muted">noch nicht zugeordnet</span>'}
-            <select data-pick="${i}" title="oder von Hand wählen"><option value="">von Hand …</option>${found.map(f => `<option value="${key(f)}" ${sl?.key === key(f) ? 'selected' : ''}>${esc(key(f))}</option>`).join('')}</select>
+            <span class="spacer"></span>${sl?.key === HAND ? '<span>⌨ Eingabe am Tablet</span>' : sl?.key ? `<span class="${dot(sl.key)}" data-sk="${sl.key}"></span> <span data-fk="${sl.key}">${esc(sl.key)}</span>` : '<span class="muted">noch nicht zugeordnet</span>'}
+            <select data-pick="${i}" title="oder von Hand wählen"><option value="">von Hand …</option><option value="${HAND}" ${sl?.key === HAND ? 'selected' : ''}>ohne Autodarts (Eingabe am Tablet)</option>${found.map(f => `<option value="${key(f)}" ${sl?.key === key(f) ? 'selected' : ''}>${esc(key(f))}</option>`).join('')}</select>
             <button class="btn small ghost" data-redo="${i}" title="neu zuordnen">↺</button></li>`;
         }).join('')}</ul>
-        <p class="muted"><small>Geh reihum und wirf in jedes Board einen Dart. Ein Board, das schon vergeben ist, leuchtet beim Wurf nur kurz auf. Danach die Darts wieder ziehen.</small></p>
+        <p class="muted"><small>${found.length ? 'Geh reihum und wirf in jedes Board einen Dart. Ein Board, das schon vergeben ist, leuchtet beim Wurf nur kurz auf. Danach die Darts wieder ziehen. ' : ''}Boards ohne Autodarts werden am Tablet gezählt – auch gemischt mit Autodarts-Boards.</small></p>
         <div class="row"><button class="btn ghost" id="back1">Zurück: neu suchen</button><button class="btn primary" id="save" ${slots.slice(0, count).every(s => s?.key) ? '' : 'disabled'}>Speichern und weiter</button></div>
       </div>` : ''}
       ${step === 3 ? qrSheetHtml(info, pin, savedBoards()) + `<div class="row noprint" style="margin-top:12px"><button class="btn primary" onclick="window.print()">🖨 QR-Codes drucken</button><a class="btn" href="#/">Fertig – zur Zentrale</a><button class="btn ghost" id="back2">Zurück</button></div>` : ''}`;
@@ -281,15 +286,20 @@ export async function renderSetup(main) {
     $$('[data-name]').forEach(inp => inp.onchange = () => { const i = +inp.dataset.name; slots[i] = { ...(slots[i] || {}), name: inp.value.trim() || `Board ${i + 1}` }; });
     $$('[data-pick]').forEach(sel => sel.onchange = () => {
       const i = +sel.dataset.pick; if (!sel.value) return;
-      slots = slots.map((s, j) => j !== i && s?.key === sel.value ? { ...s, key: null } : s);
+      if (sel.value !== HAND) slots = slots.map((s, j) => j !== i && s?.key === sel.value ? { ...s, key: null } : s);
       slots[i] = { ...(slots[i] || {}), key: sel.value, name: slots[i]?.name || `Board ${i + 1}` };
       active = -1; for (let j = 0; j < count; j++) if (!slots[j]?.key) { active = j; break; } draw();
     });
     $$('[data-redo]').forEach(b => b.onclick = () => { const i = +b.dataset.redo; slots[i] = { ...(slots[i] || {}), key: null }; active = i; draw(); });
+    const toHand = n => { count = n; slots = Array.from({ length: n }, (_, i) => ({ key: HAND, name: slots[i]?.name || `Board ${i + 1}` })); active = -1; step = 2; draw(); };
+    const th = $('#tohand'); if (th) th.onclick = () => toHand(+$('#handcnt').value || 1);
+    const ah = $('#allhand'); if (ah) ah.onclick = () => toHand(count);
     const b1 = $('#back1'); if (b1) b1.onclick = () => { step = 1; draw(); };
     const b2 = $('#back2'); if (b2) b2.onclick = () => { step = 2; draw(); };
     const sv = $('#save'); if (sv) sv.onclick = async () => {
-      const boards = slots.slice(0, count).map((s, i) => { const [host, port] = s.key.split(':'); return { nr: i + 1, name: s.name || `Board ${i + 1}`, host, port: +port || 3180 }; });
+      const boards = slots.slice(0, count).map((s, i) => {
+        if (s.key === HAND) return { nr: i + 1, name: s.name || `Board ${i + 1}`, host: '', port: 3180, manual: true };
+        const [host, port] = s.key.split(':'); return { nr: i + 1, name: s.name || `Board ${i + 1}`, host, port: +port || 3180 }; });
       try {
         const row = (await db.list('app_settings', { id: 'boards' }))[0];
         if (row) await db.update('app_settings', 'boards', { value: boards, updated_at: new Date().toISOString() });

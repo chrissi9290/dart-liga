@@ -81,7 +81,7 @@ export function bullOffLocal({ names, board = undefined, title = 'Ausbullen' }) 
         ${marks.length ? `<div class="bo-board">${boardSvg(marks, { size: 220 })}</div>` : ''}
         ${history.length ? `<p class="muted"><small>${history.map(h => esc(h)).join('<br>')}</small></p>` : ''}
         ${result ? `<div class="bo-win">🎯 ${esc(names[result.winner])} beginnt</div>
-          <p class="muted" style="text-align:center">Darts ziehen – das Spiel startet dann von selbst.</p>
+          <p class="muted" style="text-align:center">${ad ? 'Darts ziehen – das Spiel startet dann von selbst.' : 'Darts ziehen und „Spiel starten“ tippen.'}</p>
           <div class="row" style="justify-content:center"><button class="btn primary" id="bo-go">Spiel starten</button></div>`
         : `<details class="bo-manual" ${manualOpen ? 'open' : ''}><summary class="muted">Per Hand eintragen</summary>
             <p><b>${esc(names[cur])}</b> hat getroffen:</p>
@@ -121,7 +121,7 @@ export function bullOffLocal({ names, board = undefined, title = 'Ausbullen' }) 
         onTakeout: () => { if (result) finish(result.winner); },
         onStatus: (s, text) => { bstate = [s, text]; draw(); } });
       try { ad.connect(); } catch { }
-    } else bstate = ['off', 'kein Zählsystem verbunden – per Hand eintragen'];
+    } else { bstate = ['off', board === false ? 'Ohne Autodarts – bitte eintragen, was getroffen wurde' : 'kein Zählsystem verbunden – per Hand eintragen']; manualOpen = true; }
     draw();
   });
 }

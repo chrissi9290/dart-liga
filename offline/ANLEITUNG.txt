@@ -1,5 +1,5 @@
-DartPulse Turnier – Offline-Turniere mit Autodarts
-===================================================
+DartPulse Turnier – Offline-Turniere mit Autodarts oder Eingabe am Tablet
+==========================================================================
 
 Alles läuft auf deinem Turnier-PC. Ein Internetanschluss ist nicht nötig,
 nur ein Router bzw. WLAN, in dem PC, Tablets und Autodarts-Boards sind.
@@ -38,6 +38,15 @@ EINMALIGE EINRICHTUNG DER BOARDS (ca. 2 Minuten)
    Board-Bildschirm. (Tablet muss im selben WLAN sein.)
 5. In der Zentrale zeigt die Tabelle "Boards" für jedes Board zwei Ampeln:
    Autodarts verbunden / Tablet verbunden. Alles grün = bereit.
+
+OHNE AUTODARTS (Eingabe am Tablet)
+   Kein Autodarts vorhanden? In der Einrichtung unter "Kein Autodarts?"
+   die Anzahl der Boards wählen und "Ohne Autodarts einrichten" klicken.
+   Gemischt geht auch: bei einzelnen Boards in der Liste
+   "ohne Autodarts (Eingabe am Tablet)" auswählen.
+   Am Tablet wird dann gezählt - die ganze Aufnahme als Summe (z. B. 60)
+   oder Dart für Dart über das Tastenfeld. Ausbullen: eintippen, ob
+   Bullseye, Bull, im Board oder daneben.
 
 TURNIER
 6. Spieler: "Spieler" -> Namen eintragen (ein Name pro Zeile).

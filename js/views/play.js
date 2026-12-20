@@ -431,12 +431,38 @@ export async function renderGame(main, id, opts = {}) {
     pip.update({ darts: boardDarts(st), remote: remoteId ? (remote.get(remoteId) || null) : null, remoteName: pname(remoteId) });
   }
 
+  // Dart vom eigenen Board übernehmen. Online kommt der Wechsel vom Gegner oft erst 1–2 s später an –
+  // ohne diese Logik ginge der erste Dart einer Aufnahme verloren.
+  let pendingDarts = [];
+  function takeDart(d) {
+    const st = replay(game);
+    if (canInput(st)) return act({ t: 'd', d });
+    if (game.mode === 'local' || finished || st.winner != null) return;
+    // Gegner fertig, hat aber noch nicht gezogen: unser Dart zeigt, dass wir dran sind → Wechsel auslösen
+    if (st.pendingNext && (isPlayer || isOrga)) {
+      const nx = replay({ ...game, log: [...game.log, { t: 'next' }] });
+      if (canInput(nx)) { act({ t: 'next' }); return act({ t: 'd', d }); }
+    }
+    // Der Gegner ist bei uns noch nicht fertig angekommen: Dart kurz vormerken (höchstens eine Aufnahme)
+    pendingDarts = [...pendingDarts, { d, at: Date.now() }].slice(-3);
+  }
+  function flushPending() {
+    pendingDarts = pendingDarts.filter(p => Date.now() - p.at < 20000);
+    if (!pendingDarts.length) return;
+    const st = replay(game);
+    const ready = canInput(st) || (st.pendingNext && canInput(replay({ ...game, log: [...game.log, { t: 'next' }] })));
+    if (!ready) return;
+    const list = pendingDarts; pendingDarts = [];
+    list.forEach(p => takeDart(p.d));
+  }
+
   function connectBoard() {
     if (board) return;
     board = new AutodartsBoard({
       host: opts.board?.host, port: opts.board?.port,
-      onDart: d => { const st = replay(game); if (canInput(st)) act({ t: 'd', d }); },
+      onDart: d => takeDart(d),
       onTakeout: () => {
+        pendingDarts = [];   // gezogen: vorgemerkte Darts (z. B. Einwerfen) verwerfen
         const st = replay(game);
         visitFinal(currentRest(st).darts);
         if (st.pendingNext && canInput(st)) return act({ t: 'next' }); // Darts gezogen → Gegner ist dran
@@ -470,6 +496,7 @@ export async function renderGame(main, id, opts = {}) {
       const after = replay(game);
       announceFlash(before, after); callVisit(before, after, names());
       draw();
+      flushPending();
     } else if (row.status === 'done') draw();
   });
   return () => { unsub(); document.removeEventListener('keydown', onKey); if (board) board.disconnect(); if (cam) cam.close(); face?.destroy(); clearInterval(snapTimer); pip.destroy(); chatOff?.(); main.classList.remove('has-pip'); };

@@ -52,6 +52,7 @@ export class AutodartsBoard {
     this.host = host; this.port = port;
     this.onDart = onDart; this.onTakeout = onTakeout; this.onStatus = onStatus || (() => {});
     this.ws = null; this.seen = null; this.closedByUser = false; this.retry = 0;
+    this.lastSeq = -1; this.lastMsg = 0; this.hbBridge = false; this.stale = false;
   }
   get url() { const s = getBoardSettings(); return `ws://${this.host || s.host}:${this.port || s.port}/api/events`; }
 
@@ -63,7 +64,7 @@ export class AutodartsBoard {
     try { this.ws = new WebSocket(this.url); }
     catch (e) { this.onStatus('error', this.explain(e)); return; }
     this.onStatus('connecting', `Verbinde mit ${this.url} …`);
-    this.ws.onopen = () => { this.retry = 0; this.seen = null; try { localStorage.setItem('dartliga:ad-ok', '1'); } catch { } this.onStatus('connected', 'Autodarts verbunden'); };
+    this.ws.onopen = () => { this.retry = 0; this.seen = null; this.lastSeq = -1; this.boardId = null; this.lens = {}; try { localStorage.setItem('dartliga:ad-ok', '1'); } catch { } this.onStatus('connected', 'Autodarts verbunden'); };
     this.ws.onerror = () => this.onStatus('error', this.explain());
     this.ws.onclose = () => {
       if (this.closedByUser) return;
@@ -83,20 +84,47 @@ export class AutodartsBoard {
   handle(msg) {
     // mögliche Formen: {type:'state', data:{throws:[…]}}  |  {throws:[…]}  |  {data:{…}}
     const d = msg?.data && typeof msg.data === 'object' ? msg.data : msg;
+    // Brücke ab v2: fortlaufende Nummer – verspätete/doppelte Nachrichten verwerfen.
+    // (Kommt eine ältere Nachricht nach einer neueren an, sähe das sonst wie „Darts gezogen“ aus.)
+    if (d && Number.isFinite(d.seq)) {
+      if (d.boot && d.boot !== this.boot) { this.boot = d.boot; this.lastSeq = -1; }   // Autodarts-Tab neu geladen
+      if (d.seq <= this.lastSeq) return;
+      this.lastSeq = d.seq;
+    }
+    const ev = String(d?.event || d?.status || '').toLowerCase();
     if (!d || !Array.isArray(d.throws)) {
-      const ev = String(d?.event || d?.status || '').toLowerCase();
-      if (ev.includes('takeout') && (ev.includes('finish') || ev.includes('finished'))) this.takeout();
+      if (ev.includes('takeout') && ev.includes('finish')) this.takeout();
       return;
     }
     const throws = d.throws;
-    if (this.seen === null) { this.seen = throws.length; return; } // Ausgangslage beim Verbinden
-    if (throws.length < this.seen) { this.takeout(); }
+    // Mehrere Boards (z. B. Autodarts-Lobby mit Gegner-Board): auf das eigene Board festlegen –
+    // das erste, auf dem ein neuer Dart landet. Solange nur ein Board auftaucht, ändert sich nichts.
+    const b = d.board || '';
+    if (b) {
+      this.lens = this.lens || {};
+      const prev = this.lens[b]; this.lens[b] = throws.length;
+      if (this.boardId && b !== this.boardId) return;
+      if (!this.boardId) {
+        const isThrow = /throw/.test(ev) && !/takeout/.test(ev);
+        const grew = !d.hb && throws.length > 0 && throws.length > (prev !== undefined ? prev : isThrow ? throws.length - 1 : throws.length);
+        if (Object.keys(this.lens).length > 1) {
+          if (!grew) return;
+          this.boardId = b; this.seen = prev !== undefined && prev < throws.length ? prev : Math.max(0, throws.length - 1);
+        } else if (grew && this.seen !== null) this.boardId = b;
+      }
+    }
+    if (this.seen === null) {
+      // Ausgangslage. Ist die erste Nachricht selbst ein neuer Wurf („Throw detected“),
+      // gehört der letzte Dart schon dazu – sonst ginge der erste Dart nach dem Verbinden verloren.
+      if (!d.hb && /throw/.test(ev) && !/takeout/.test(ev) && throws.length > 0) this.seen = throws.length - 1;
+      else { this.seen = throws.length; return; }
+    }
+    if (throws.length < this.seen) this.takeout();
     for (let i = this.seen; i < throws.length; i++) {
       const dart = parseThrow(throws[i]);
       if (dart) { dart.t = Date.now(); this.onDart(dart); }
     }
     this.seen = throws.length;
-    const ev = String(d.event || '').toLowerCase();
     if (throws.length === 0 && ev.includes('takeout') && ev.includes('finish')) this.seen = 0;
   }
   takeout() { this.seen = 0; this.onTakeout && this.onTakeout(); }
@@ -121,12 +149,30 @@ export class AutodartsBoard {
     const code = getBoardSettings().code;
     const src = getBoardSettings().mode === 'scolia' ? 'Scolia' : 'Autodarts';
     this.onStatus('connecting', 'Verbinde mit der Cloud-Brücke …');
-    this.cloud = getSupabase().channel(`ad-${code}`, { config: { broadcast: { self: false } } })
-      .on('broadcast', { event: 'state' }, ({ payload }) => {
-        if (!this.gotCloud) { this.gotCloud = true; try { localStorage.setItem('dartliga:ad-ok', '1'); } catch { } this.onStatus('connected', `${src} (Brücke) verbunden`); }
-        this.handle(payload);
-      })
-      .subscribe(st => { if (st === 'SUBSCRIBED' && !this.gotCloud) this.onStatus('connected', `Cloud-Brücke bereit (Code ${code}) – warte auf den ${src}-Tab`); });
+    // eigener Code plus früher auf diesem Gerät benutzte Codes (falls dort noch ein älteres Skript läuft)
+    const codes = [...new Set([code, ...(getBoardSettings().extra || [])])].slice(0, 3);
+    const onState = ({ payload }) => {
+      this.lastMsg = Date.now();
+      if ((payload?.v || 0) >= 2) this.hbBridge = true;
+      if (!this.gotCloud || this.stale) { this.gotCloud = true; this.stale = false; try { localStorage.setItem('dartliga:ad-ok', '1'); } catch { } this.onStatus('connected', `${src} (Brücke) verbunden`); }
+      this.handle(payload);
+    };
+    this.clouds = codes.map((c, i) => getSupabase().channel(`ad-${c}`, { config: { broadcast: { self: false } } })
+      .on('broadcast', { event: 'state' }, onState)
+      .subscribe(st => {
+        if (i) return;
+        if (st === 'SUBSCRIBED' && !this.gotCloud) this.onStatus('connected', `Cloud-Brücke bereit (Code ${code}) – warte auf den ${src}-Tab`);
+        if ((st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') && !this.closedByUser) this.onStatus('connecting', 'Verbindung zur Cloud-Brücke wird wiederhergestellt …');
+      }));
+    // Neue Brücke (v2) meldet sich alle 15 s. Bleibt sie stumm, ist der Autodarts-Tab zu oder schläft.
+    clearInterval(this.watch);
+    this.watch = setInterval(() => {
+      if (!this.hbBridge || this.stale || !this.lastMsg) return;
+      if (Date.now() - this.lastMsg > 150000) {   // Chrome bremst Hintergrund-Tabs auf ~1×/Minute
+        this.stale = true;
+        this.onStatus('error', `Keine Daten vom ${src}-Tab. Ist play.autodarts.io noch offen? Tab nicht schließen und nicht schlafen lassen (Chrome: Einstellungen → Leistung → „Diese Websites immer aktiv lassen“).`);
+      }
+    }, 5000);
   }
 
   // Eigenes Zählsystem mit Webcams
@@ -141,6 +187,7 @@ export class AutodartsBoard {
   disconnect() {
     if (this.own) { this.own.stop(); this.own = null; }
     if (this.relayOff) { this.relayOff(); this.relayOff = null; }
-    if (this.cloud) { import('./store.js').then(({ getSupabase }) => getSupabase()?.removeChannel(this.cloud)); this.cloud = null; this.gotCloud = false; }
+    clearInterval(this.watch);
+    if (this.clouds) { const cs = this.clouds; import('./store.js').then(({ getSupabase }) => cs.forEach(c => getSupabase()?.removeChannel(c))); this.clouds = null; this.gotCloud = false; }
     this.closedByUser = true; clearTimeout(this.t); if (this.ws) this.ws.close(); this.ws = null; this.onStatus('off', 'nicht verbunden'); }
 }

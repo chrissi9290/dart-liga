@@ -337,6 +337,30 @@ async function loadOnlineProfile(session) {
     p = await remote.insert('profiles', { id: u.id, name }).catch(() => ({ id: u.id, name }));
   }
   auth._set({ id: u.id, name: p.name, email: u.email, isAdmin: !!p.is_admin });
+  syncBridgeCode(u.id);
+}
+
+// Brücken-Code fürs Autodarts-Skript: pro Spieler gleich auf allen Geräten (privat gespeichert).
+// Ein auf diesem Gerät früher benutzter Code wird weiter mitgehört, damit ein installiertes Skript nicht ausfällt.
+export async function syncBridgeCode(uid, newCode) {
+  const KEY = 'dartliga:autodarts';
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) || '{}');
+    if (newCode) {
+      s.code = newCode; s.extra = [];
+      localStorage.setItem(KEY, JSON.stringify(s));
+      await sb.from('user_settings').upsert({ user_id: uid, bridge_code: newCode, updated_at: new Date().toISOString() });
+      return;
+    }
+    const { data } = await sb.from('user_settings').select('bridge_code').eq('user_id', uid).maybeSingle();
+    if (data?.bridge_code) {
+      if (s.code && s.code !== data.bridge_code) s.extra = [...new Set([s.code, ...(s.extra || [])])].slice(0, 2);
+      s.code = data.bridge_code;
+      localStorage.setItem(KEY, JSON.stringify(s));
+    } else if (s.code) {
+      await sb.from('user_settings').upsert({ user_id: uid, bridge_code: s.code });
+    }
+  } catch { /* Update 19 noch nicht eingespielt oder offline */ }
 }
 
 export async function initStore() {

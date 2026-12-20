@@ -7,10 +7,10 @@ import { getBoardSettings, saveBoardSettings, AutodartsBoard } from '../autodart
 import { dartLabel, dartValue } from '../x01.js';
 import { getCaller, saveCaller, voices, say, words, SOUND_SLOTS, saveSound, hasSound } from '../caller.js';
 import { boardSvg } from '../boardsvg.js';
-import { bridgeUserscript, scoliaUserscript } from '../bridgescript.js';
+import { scoliaUserscript } from '../bridgescript.js';
 import { captureSnap } from '../snapshots.js';
 import { CONFIG } from '../config.js';
-import { isOnline } from '../store.js';
+import { isOnline, auth, syncBridgeCode } from '../store.js';
 
 export async function render(main) {
   const s = getBoardSettings();
@@ -85,21 +85,32 @@ export async function render(main) {
       return;
     }
     const scolia = cs.mode === 'scolia';
-    const script = (scolia ? scoliaUserscript : bridgeUserscript)({ url: CONFIG.supabaseUrl, key: CONFIG.supabaseAnonKey, code: cs.code });
+    const script = scolia ? scoliaUserscript({ url: CONFIG.supabaseUrl, key: CONFIG.supabaseAnonKey, code: cs.code }) : null;
+    const installUrl = `${CONFIG.supabaseUrl}/functions/v1/bridge/${cs.code}.user.js`;
     $('#cloudbox').innerHTML = !isOnline ? '<p class="muted">Die Brücke funktioniert nur mit der Online-Version (Supabase).</p>' : (scolia ? `
       <p class="muted" style="margin-top:0">Du spielst in der <b>Scolia-App im Browser</b> (angemeldet, Gerät verbunden). Ein kleines Browser-Skript liest die von Scolia erkannten Darts mit und schickt sie hierher. Kein Scolia-API-Zugang nötig.</p>
       <p class="muted"><b>Testphase:</b> Scolia veröffentlicht das Datenformat der Web-App nicht. Das Skript sucht nach typischen Wurf- und Takeout-Meldungen. Klappt es nicht, wirf ein paar Darts, ziehe sie, und nimm dann im Tampermonkey-Menü <i>Mitschnitt kopieren</i>. Mit dem Mitschnitt kann das Format genau angepasst werden.</p>` : `
       <p class="muted" style="margin-top:0">Für Autodarts-Versionen ohne lokale Schnittstelle. Du spielst ganz normal auf <b>play.autodarts.io</b> (dort angemeldet, Board gestartet). Ein kleines Browser-Skript liest die erkannten Darts mit und schickt sie hierher. Dein Autodarts-Passwort bleibt bei Autodarts.</p>`) + `
       <div class="kpi" style="margin-bottom:10px"><div class="v">${esc(cs.code)}</div><div class="l">dein Brücken-Code</div></div>
-      <ol style="padding-left:20px;margin:0 0 10px">
-        <li>Im Browser, in dem du ${scolia ? 'die Scolia-App' : 'play.autodarts.io'} öffnest, die Erweiterung <b>Tampermonkey</b> installieren.</li>
+      ${scolia ? `<ol style="padding-left:20px;margin:0 0 10px">
+        <li>Im Browser, in dem du die Scolia-App öffnest, die Erweiterung <b>Tampermonkey</b> installieren.</li>
         <li><button type="button" class="btn small" id="copyscript">Skript kopieren</button> → Tampermonkey-Symbol → <i>Neues Skript erstellen</i> → alles ersetzen → speichern.</li>
-        <li>${scolia ? 'Die Scolia-App im Browser öffnen (neu laden), Gerät verbinden und ein Spiel oder Training starten' : 'play.autodarts.io öffnen (neu laden) und das Board starten'}. Diese Seite kann in einem anderen Tab oder auf einem anderen Gerät offen sein.</li>
+        <li>Die Scolia-App im Browser öffnen (neu laden), Gerät verbinden und ein Spiel oder Training starten. Diese Seite kann in einem anderen Tab oder auf einem anderen Gerät offen sein.</li>
         <li>Hier auf <i>Verbinden</i> klicken und einen Dart werfen.</li>
-      </ol>
+      </ol>` : `<ol class="bridge-steps">
+        <li>Auf dem PC, an dem play.autodarts.io läuft: die Erweiterung <b>Tampermonkey</b> installieren
+          (<a href="https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo" target="_blank" rel="noopener">Chrome/Edge</a> ·
+          <a href="https://addons.mozilla.org/de/firefox/addon/tampermonkey/" target="_blank" rel="noopener">Firefox</a>).
+          <div class="hint">Chrome/Edge: Erweiterungen → Tampermonkey → <b>Details</b> → <b>„Nutzerskripts zulassen“</b> einschalten. Ohne diesen Schalter läuft das Skript nicht.</div></li>
+        <li><a class="btn small primary" href="${installUrl}" target="_blank" rel="noopener">Brücke installieren</a> → im Tampermonkey-Fenster auf <i>Installieren</i> (bzw. <i>Aktualisieren</i>).
+          <div class="hint">Klappt das nicht: <button type="button" class="btn small ghost" id="copyscript">Skript kopieren</button> → Tampermonkey → <i>Neues Skript</i> → alles ersetzen → speichern. Updates kommen danach automatisch.</div></li>
+        <li><b>play.autodarts.io neu laden</b> und das Board starten. Den Tab offen lassen – er darf im Hintergrund sein.
+          <div class="hint">Chrome: Einstellungen → Leistung → „Diese Websites immer aktiv lassen“ → <code>play.autodarts.io</code> hinzufügen. Sonst legt Chrome den Tab nach einiger Zeit schlafen.</div></li>
+        <li>Hier auf <i>Verbinden</i> klicken und einen Dart werfen. Dein Code gilt auf allen deinen Geräten.</li>
+      </ol>`}
       <button type="button" class="btn small ghost" id="newcode">Neuen Code erzeugen</button>`;
-    const cp = $('#copyscript'); if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(script); toast('Skript kopiert'); } catch { toast('Kopieren nicht möglich', true); } };
-    const nc = $('#newcode'); if (nc) nc.onclick = () => { const x = getBoardSettings(); x.code = Math.random().toString(36).slice(2, 8).toUpperCase(); saveBoardSettings(x); drawCloud(); toast('Neuer Code – Skript neu kopieren und in Tampermonkey ersetzen'); };
+    const cp = $('#copyscript'); if (cp) cp.onclick = async () => { try { const txt = script || await fetch(installUrl).then(r => { if (!r.ok) throw 0; return r.text(); }); await navigator.clipboard.writeText(txt); toast('Skript kopiert'); } catch { toast('Kopieren nicht möglich', true); } };
+    const nc = $('#newcode'); if (nc) nc.onclick = async () => { const x = getBoardSettings(); x.code = Math.random().toString(36).slice(2, 8).toUpperCase(); x.extra = []; saveBoardSettings(x); if (auth.user && isOnline) await syncBridgeCode(auth.user.id, x.code); drawCloud(); toast('Neuer Code – Brücke bitte neu installieren'); };
   };
   $('#fa').mode.onchange = () => {
     const cloud = $('#fa').mode.value !== 'local';

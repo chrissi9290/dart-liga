@@ -59,7 +59,7 @@ export async function render(main) {
         <span class="muted">${devsOf(e.id).length ? `${devsOf(e.id).length} PC${devsOf(e.id).length > 1 ? 's' : ''} verbunden` : 'kein PC verbunden'}</span>
         <button class="btn small" data-offpair="${e.id}">PC verbinden</button>${devsOf(e.id).length ? `<button class="btn small ghost" data-offunpair="${e.id}">PCs trennen</button>` : ''}
         <a class="btn small" href="#/turnier-live/${e.id}">Live-Seite</a><button class="btn small ghost" data-offdel="${e.id}" title="Löschen">✕</button></li>`).join('')}</ul>` : ''}
-      <form id="foff" class="row" style="margin-top:10px"><input name="name" placeholder="Name, z. B. Musterstädter Winter-Cup" maxlength="60" style="max-width:300px"><button class="btn primary">Übertragung anlegen</button></form></div>
+      <form id="foff" class="row" style="margin-top:10px"><input name="name" placeholder="Name, z. B. Winter-Cup" maxlength="60" style="max-width:300px"><button class="btn primary">Übertragung anlegen</button></form></div>
     <div class="card"><h2>Fehlermeldungen ${openBugs.length ? `<span class="badge red">${openBugs.length}</span>` : ''}</h2>
       ${bugs.length ? `<ul class="list buglist">${bugs.slice(0, 30).map(b => `<li class="${b.status === 'done' ? 'done' : ''}">
         <div style="min-width:0;flex:1"><b>${esc(pname(b.user_id))}</b> <small class="muted">${fmtDT(b.created_at)} · ${esc(b.page || '')}</small>
@@ -88,7 +88,7 @@ export async function render(main) {
           <div class="field" style="margin-top:12px">${gameModeFields()}</div>
 ${CONFIG.kostenlos ? '' : `          <fieldset class="feeset"><legend>Teilnahmegebühr (optional)</legend>
             <div class="fields"><div><label>Gebühr pro Spieler (€)</label><input name="fee" type="number" min="0" step="0.5" value="0"></div>
-              <div><label>Dein PayPal.me-Name</label><input name="paypal" placeholder="z. B. chrissi9290"></div></div>
+              <div><label>Dein PayPal.me-Name</label><input name="paypal" placeholder="z. B. deinname"></div></div>
             <label class="row" style="color:var(--text)"><input type="checkbox" name="feeActive"> Gebühr ab sofort verlangen</label>
             <p class="muted" style="margin:4px 0 0"><small>Ohne Haken wird die Gebühr nur hinterlegt und ist für Spieler noch unsichtbar. Du kannst sie später bei der Saison einschalten.</small></p></fieldset>`}
           <div class="field"><label>Infos für die Spieler (optional)</label><textarea name="desc" rows="2"></textarea></div>

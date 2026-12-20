@@ -46,7 +46,7 @@ export function createDialog() {
     <div class="field"><label>Beschreibung / Ort / Regeln</label><textarea name="desc" rows="2"></textarea></div>
     ${CONFIG.kostenlos ? '' : `<details style="margin-bottom:12px"><summary>Startgeld & Preisgeld</summary>
       <div class="fields" style="margin-top:10px"><div><label>Startgeld in € (0 = kostenlos)</label><input type="number" name="fee" min="0" step="0.5" value="0"></div>
-        <div><label>Dein PayPal.me-Name</label><input name="paypal" placeholder="z. B. chrissi9290"></div>
+        <div><label>Dein PayPal.me-Name</label><input name="paypal" placeholder="z. B. deinname"></div>
         <div><label>Ausschüttung</label><select name="prize_mode"><option value="percent">in % vom Topf</option><option value="fixed">feste Beträge in €</option></select></div></div>
       <div class="fields" style="margin-top:10px">${['1. Platz', '2. Platz', '3. Platz', '4. Platz'].map((l, i) => `<div><label>${l}</label><input type="number" name="prize${i}" min="0" step="0.5" value="${[50, 30, 10, 10][i]}"></div>`).join('')}</div>
       <p class="muted"><small>Bei Prozent: Anteil vom Topf (Startgeld × bezahlte Teilnehmer). Was nicht ausgeschüttet wird, bleibt beim Veranstalter. Platz 3 und 4: aus dem Spiel um Platz 3, sonst die beiden Halbfinal-Verlierer.</small></p>

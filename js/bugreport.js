@@ -1,7 +1,7 @@
 // „Fehler melden“: Beschreibung + Seite + technische Angaben landen beim Admin
 import { db, auth, isOnline } from './store.js';
 import { openModal, toast, fail, esc } from './ui.js';
-import { getBoardSettings } from './autodarts.js';
+import { getBoardSettings } from './counter.js';
 
 const errors = [];
 const note = msg => { errors.push(`${new Date().toLocaleTimeString('de-DE')} ${String(msg).slice(0, 300)}`); if (errors.length > 12) errors.shift(); };

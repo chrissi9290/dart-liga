@@ -337,7 +337,7 @@ textarea{width:100%;font:inherit;line-height:1.5;resize:vertical}
 .poll-admin{margin:-6px 0 16px}
 .poll-adm-res{margin-top:10px}
 
-/* Hinweis: nur mit Autodarts */
+/* Hinweis: Zähler */
 .ad-need{margin:10px 0;padding:14px 16px;border-radius:16px;background:rgba(255,181,71,.1);border:1px solid rgba(255,181,71,.35);color:var(--white);text-align:center;line-height:1.5}
 .ad-need .btn{margin:8px auto 0;display:flex;width:max-content}
 p.ad-need{font-size:.95rem}
@@ -457,7 +457,7 @@ body:has(.facechat) .gchat{bottom:240px}
 .ofr-ul{list-style:none;padding:0;margin:8px 0;display:flex;flex-direction:column;gap:10px}
 .ofr-item{display:flex;gap:12px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--bg2)}
 .ofr-msg{margin:6px 0 0;font-size:.92rem;opacity:.85;white-space:pre-wrap}
-/* Offline: Boards ohne Autodarts */
+/* Offline: Boards mit Eingabe am Tablet */
 .wz-hand{margin-top:16px;padding:14px 16px;border-radius:14px;border:1px dashed var(--line,#2a2f3b);background:rgba(255,255,255,.02)}
 .sumform input{font-size:1.5rem;padding:14px 16px}
 .sumform .btn{font-size:1.15rem;padding:14px 22px}
@@ -470,3 +470,17 @@ body:has(.facechat) .gchat{bottom:240px}
 body.overlay-mode .sitefooter,body.tvmode .sitefooter{display:none!important}
 .legal{max-width:860px}.legal h2{font-size:1.1rem;margin:22px 0 6px}.legal p,.legal li{line-height:1.6}
 .legal-missing{color:#ff8a5b;font-weight:600}
+
+/* Zählung: Auswahl und ArrowMind-Kamera-Zähler (Klassen aus ArrowMind) */
+.cnt-modes{display:grid;gap:8px;margin:6px 0 10px}
+.cnt-mode{display:flex;gap:10px;align-items:center;padding:12px 14px;border:1px solid var(--line,#2a2f3b);border-radius:14px;cursor:pointer}
+.cnt-mode:has(input:checked){border-color:var(--red,#ff4d5e);background:rgba(255,77,94,.06)}
+.amcam,#camPanel{--card:#141821;--mut:#8a90a2;--grn:#2fdc98;--amb:#ffb547;--red:#ff4d5e;--bg2:rgba(255,255,255,.06);--line:#2a2f3b}
+.amcam h3{margin:0}
+.amcam .note,#camPanel .note{color:var(--mut);font-size:.9rem;line-height:1.45;margin:4px 0}
+.amcam .msg{padding:10px 12px;border-radius:12px;background:var(--bg2);border:1px solid var(--line)}
+.amcam .msg.e{border-color:rgba(255,77,94,.5);color:#ffb3ba}.amcam .msg.w{border-color:rgba(255,181,71,.5)}
+.amcam .tag{font-size:.75rem;padding:3px 8px;border-radius:999px;background:var(--bg2);border:1px solid var(--line)}
+.amcam .btn2,#camPanel .btn2,#camPanel button{background:var(--bg2);color:inherit;border:1px solid var(--line);border-radius:12px;padding:8px 14px;cursor:pointer;font:inherit}
+.amcam .btn2.sm,#camPanel .btn2.sm{padding:5px 10px;font-size:.85rem}
+.amcam .btn.sm{padding:5px 10px;font-size:.85rem}

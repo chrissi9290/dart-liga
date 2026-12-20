@@ -2,11 +2,11 @@
 // Läuft nur in diesem Browser; wenn du selbst mitspielst, landet das Ergebnis in deinem Trainingsverlauf.
 import { CONFIG } from '../config.js';
 import { db, auth, refreshPlayers } from '../store.js';
-import { esc, $, $$, toast, fail, confirmBox, num, needLogin } from '../ui.js';
+import { esc, $, $$, toast, fail, confirmBox, num, needLogin, choose } from '../ui.js';
 import { newGame, replay, validateAction, currentRest, computeStats, dartLabel, dartValue, fixVisit, matchTarget, modeLabel, progressLabel } from '../x01.js';
 import { visitFinal } from '../traindata.js';
 import { bullOffLocal } from '../bulloff.js';
-import { AutodartsBoard, getBoardSettings } from '../autodarts.js';
+import { Counter, getBoardSettings } from '../counter.js';
 import { LEVELS, PLACEMENT, botDartSigma } from '../bot.js';
 import { padHtml, bindPad } from '../pad.js';
 import { sideBySide, boardDarts, announceFlash } from '../scoreboard.js';
@@ -36,20 +36,25 @@ export async function render(main, optStr) {
   }
   if (first == null) first = Math.random() < .5 ? 0 : 1;
   const game = newGame({ start: +o.start || 501, legsToWin: +o.legs || 2, setsToWin: +o.sets || 0, out: o.out || 'double', players: [{ id: 'a' }, { id: 'b' }],
-    firstStarter: first });
+    firstStarter: first, ...(getBoardSettings().mode === 'hand' ? { waitTakeout: false } : {}) });
   let placementResult = null;
-  let mod = 1, manual = false, board = null, bstate = ['off', 'nicht verbunden'], timer = null, saved = false, stopped = false, forfeit = null;
+  const hand = getBoardSettings().mode === 'hand';
+  let mod = 1, manual = hand, board = null, bstate = ['off', 'nicht verbunden'], timer = null, saved = false, stopped = false, forfeit = null;
   const pip = new Pip();
   main.classList.add('has-pip');
 
   const isBotTurn = st => botSigma != null && st.winner == null && currentRest(st).p === 1;
   const canInput = st => st.winner == null && forfeit == null && !isBotTurn(st);
 
-  const act = a => {
+  const act = async a => {
     const st = replay(game);
     if (a.t === 'next') { if (st.pendingNext && forfeit == null) { game.log.push(a); step(); } return; }
     if (!canInput(st)) return;
     const err = validateAction(st, a); if (err) return toast(err, true);
+    if (a.t === 'v' && a.total === st.rest[st.current]) {
+      const n = await choose('Mit wie vielen Darts ausgecheckt?', [{ label: '3', value: 3 }, { label: '2', value: 2 }, { label: '1', value: 1 }]);
+      if (!n) return; a.n = n;
+    }
     game.log.push(a);
     const after = replay(game);
     announceFlash(st, after); callVisit(st, after, names, a);
@@ -135,8 +140,8 @@ export async function render(main, optStr) {
     main.innerHTML = `<div class="pagehead"><div><a href="#/spielen" class="muted">← Spielen</a>
       <h1 style="margin-top:4px">${botSigma != null ? '🤖 ' : ''}${esc(names[0])} gegen ${esc(names[1])}</h1>
       <div class="muted">${placement ? 'Einstufungsspiel: Best of 5 gegen einen Bot mit Ø 65 – dein Average bestimmt deine Liga' : level ? `Computer-Gegner mit Ø ca. ${L.avg}` : 'Lokales Spiel am selben Board'}</div></div>
-      <div class="row"><span class="dot ${bstate[0] === 'connected' ? 'on' : bstate[0] === 'error' ? 'err' : ''}"></span><small>${esc(bstate[1])}</small>
-      ${board ? '' : '<button class="btn small primary" id="bcon">Autodarts verbinden</button>'}</div></div>
+      ${hand ? '<div class="row"><span class="badge">⌨ Eingabe per Hand</span> <a class="btn small ghost" href="#/board">Zählung</a></div></div>' : `<div class="row"><span class="dot ${bstate[0] === 'connected' ? 'on' : bstate[0] === 'error' ? 'err' : ''}"></span><small>${esc(bstate[1])}</small>
+      ${board ? '' : '<button class="btn small primary" id="bcon">Zähler starten</button>'}</div></div>`}
     ${done ? `<div class="hero" style="text-align:center"><h1>🏆 ${esc(names[winIdx])} gewinnt ${forfeit != null ? `${matchTarget(game.cfg)} : 0` : `${st.score[0]} : ${st.score[1]}`}</h1>
       ${forfeit != null ? `<p class="muted">${esc(names[forfeit])} hat aufgegeben.${placement ? ' Ohne fertiges Spiel gibt es keine Einstufung.' : ''}</p>` : ''}
       ${placementResult != null ? `<p style="font-size:1.3rem">Deine Einstufung: <b style="color:var(--gold)">Ø ${num(placementResult)}</b> – damit kannst du dich jetzt für eine Saison anmelden.</p>` : ''}
@@ -148,9 +153,10 @@ export async function render(main, optStr) {
       ${(() => { let v = null; for (let i = st.visits.length - 1; i >= 0; i--) if (st.visits[i].darts?.length) { v = st.visits[i]; break; }
         return v && (v.leg === st.legNo || v.finish) ? refereeHtml(checkVisit(v, { finishDart: v.finish }), { canAi: aiAvailable() }) : ''; })()}
       <div class="actionbar"><button class="btn" id="corr">✎ Korrigieren</button><button class="btn" id="undo">↶ Rückgängig</button>
-        ${allowed && CONFIG.offline ? `<button class="btn ${manual ? 'primary' : ''}" id="man">⌨ Manuell eingeben</button>` : ''}<button class="btn danger" id="abort">Spiel abbrechen</button></div>
-      ${allowed && CONFIG.offline && manual ? `<div class="card">${padHtml(mod)}</div>` : ''}
-      ${allowed && !CONFIG.offline && bstate[0] !== 'connected' && !isBotTurn(st) ? `<div class="ad-need"><b>Autodarts ist nicht verbunden.</b> Gezählt wird bei DartPulse nur mit Autodarts${placement ? ' – so ist auch dein Einstufungs-Average echt' : ''}. Erkannte Würfe kannst du jederzeit korrigieren.${board ? '' : ' <button class="btn small primary" id="bcon2">Autodarts verbinden</button>'}</div>` : ''}` : ''}
+        ${allowed ? `<button class="btn ${manual ? 'primary' : ''}" id="man">⌨ ${hand ? (manual ? 'Eingabe ausblenden' : 'Eingabe zeigen') : 'Per Hand eingeben'}</button>` : ''}<button class="btn danger" id="abort">Spiel abbrechen</button></div>
+      ${allowed && manual ? `<div class="card"><form id="fsum" class="row sumform" style="margin-bottom:12px"><input name="v" type="number" min="0" max="180" inputmode="numeric" placeholder="Summe der Aufnahme, z. B. 60" style="flex:1"><button class="btn primary">Eintragen</button></form>
+        <p class="muted" style="margin:0 0 8px"><small>Oder Dart für Dart:</small></p>${padHtml(mod)}</div>` : ''}
+      ${allowed && !hand && !manual && bstate[0] === 'error' && !isBotTurn(st) ? `<div class="ad-need"><b>Der Zähler läuft gerade nicht.</b> ${esc(bstate[1])} Du kannst jederzeit per Hand eingeben.${board ? '' : ' <button class="btn small primary" id="bcon2">Zähler starten</button>'}</div>` : ''}` : ''}
     <div class="card"><h3>Verlauf</h3><div class="history">${st.visits.slice(-20).reverse().map(v => `<div><span>${esc(names[v.p])} · Leg ${v.leg + 1}</span><span>${v.darts ? v.darts.map(dartLabel).join(' ') : ''}</span><b>${v.bust ? 'Bust' : v.total}</b></div>`).join('') || '<span class="muted">Noch keine Würfe.</span>'}</div></div>`;
     bindPad(main, { mod: { get: () => mod, set: v => mod = v }, onDart: d => act({ t: 'd', d }), onUndo: undo,
       onSkip: () => { const s = replay(game); if (canInput(s) && currentRest(s).darts.length) act({ t: 'skip' }); }, redraw: () => draw(replay(game)) });
@@ -161,12 +167,13 @@ export async function render(main, optStr) {
     on('#aicheck', () => { let v = null; const s2 = replay(game); for (let i = s2.visits.length - 1; i >= 0; i--) if (s2.visits[i].darts?.length) { v = s2.visits[i]; break; } if (v) aiCheck({ darts: v.darts, cam: 0 }); });
     on('#bcon2', connect);
     on('#man', () => { manual = !manual; draw(replay(game)); });
+    const fs = $('#fsum', main); if (fs) fs.onsubmit = e => { e.preventDefault(); const v = e.target.v.value; if (v === '') return; act({ t: 'v', total: +v }); };
     on('#again', () => { stop(); render(main, optStr).then(fn => { inner = fn; }); });
     pip.update({ darts: boardDarts(st) });
   };
   const connect = () => {
     if (board) return;
-    board = new AutodartsBoard({
+    board = new Counter({
       onDart: d => { if (canInput(replay(game))) act({ t: 'd', d }); },
       onTakeout: () => {
         const s = replay(game);
@@ -181,6 +188,6 @@ export async function render(main, optStr) {
   let inner = null;
   const stop = () => { stopped = true; clearTimeout(timer); if (board) board.disconnect(); board = null; pip.destroy(); main.classList.remove('has-pip'); };
   step();
-  if (getBoardSettings().autoConnect) connect();
+  if (!hand && getBoardSettings().autoConnect) connect();
   return () => { stop(); inner && inner(); };
 }

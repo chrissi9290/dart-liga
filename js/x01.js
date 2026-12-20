@@ -6,7 +6,7 @@ export const IMPOSSIBLE_VISITS = new Set([163, 166, 169, 172, 173, 175, 176, 178
 const BOGEY_FINISH = new Set([159, 162, 163, 165, 166, 168, 169]);
 
 // waitTakeout: Nach einer vollen Aufnahme bleibt der Spieler am Wurf, bis die Darts gezogen sind
-// (Takeout von Autodarts oder Knopf „Weiter“). So kann er vorher noch korrigieren.
+// (Darts gezogen laut Zähler oder Knopf „Weiter“). So kann er vorher noch korrigieren.
 // setsToWin > 0: Satz-Modus wie bei der PDC – legsToWin gilt dann pro Satz.
 // teams: [[idA1, idA2], [idB1, idB2]] für Doppel – die Werfer einer Seite wechseln sich ab.
 export function newGame({ start = 501, legsToWin = 3, setsToWin = 0, out = 'double', in: inMode = 'single', players, firstStarter = 0, waitTakeout = true, teams = null }) {

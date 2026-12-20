@@ -1,5 +1,5 @@
 // Supabase Edge Function "referee": KI-Bildprüfung mit Claude (Anthropic)
-// Bekommt ein Kamerabild (JPEG, Base64) und die von Autodarts erkannten Darts
+// Bekommt ein Kamerabild (JPEG, Base64) und die vom Zähler erkannten Darts
 // und lässt Claude prüfen, ob das Bild dazu passt.
 //
 // Secrets (Dashboard → Edge Functions → Secrets):

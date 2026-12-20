@@ -208,7 +208,7 @@ function lanConnect() {
     if (ev.reload) { location.reload(); return; }
     if (ev.tablets) { tabletListeners.forEach(cb => { try { cb(ev.tablets); } catch { } }); return; }
     if (ev.online) { onlineListeners.forEach(cb => { try { cb(ev.online); } catch { } }); return; }
-    if (ev.board) { (boardListeners.get(ev.board) || new Set()).forEach(cb => { try { cb(ev); } catch (err) { console.error(err); } }); return; }
+    if (ev.board) return;
     if (ev.hello) {
       setLanStatus(true);
       // nach einer Unterbrechung: alles neu holen, Ansichten neu zeichnen
@@ -251,8 +251,6 @@ export const lanApi = {
   logout() { localStorage.removeItem(LANPIN); auth._set(null); },
   pin: () => lanFetch('/api/pin').then(r => r.pin),
   storedPin: () => localStorage.getItem(LANPIN),
-  scan: () => lanFetch('/api/scan', { method: 'POST', body: '{}' }).then(r => r.found),
-  probe: (host, port) => lanFetch('/api/probe', { method: 'POST', body: JSON.stringify({ host, port }) }),
   status: () => lanFetch('/api/status'),
   online: () => lanFetch('/api/online'),
   setOnline: body => lanFetch('/api/online', { method: 'POST', body: JSON.stringify(body) }),
@@ -260,26 +258,10 @@ export const lanApi = {
   reset: keepPlayers => lanFetch('/api/reset', { method: 'POST', body: JSON.stringify({ keepPlayers }) }),
   import: data => lanFetch('/api/import', { method: 'POST', body: JSON.stringify(data) }),
 };
-// Autodarts über den Turnier-PC: Würfe je Board ("host:port") kommen per Server-Sent Events
-const boardListeners = new Map();
 const tabletListeners = new Set();
 export const onTablets = cb => { tabletListeners.add(cb); return () => tabletListeners.delete(cb); };
 const onlineListeners = new Set();
 export const onOnlineStatus = cb => { onlineListeners.add(cb); return () => onlineListeners.delete(cb); };
-export const lanBoards = {
-  subscribe(key, cb) {
-    if (!boardListeners.has(key)) boardListeners.set(key, new Set());
-    boardListeners.get(key).add(cb);
-    lanConnect();
-    // aktuellen Stand holen: Status und letzte Würfe (damit schon steckende Darts nicht doppelt zählen)
-    lanFetch('/api/boards').then(list => {
-      const b = list.find(x => x.key === key);
-      if (!b) cb({ board: key, status: 'error', text: 'Der Turnier-PC kennt dieses Board noch nicht – im Leitstand IP und Port speichern.' });
-      else { cb({ board: key, status: b.status, text: b.text }); if (b.last) cb({ board: key, msg: b.last }); }
-    }).catch(() => cb({ board: key, status: 'error', text: 'Keine Verbindung zum Turnier-PC' }));
-    return () => boardListeners.get(key)?.delete(cb);
-  },
-};
 const LAN_ADMIN = () => ({ id: 'leitung', name: 'Turnierleitung', isAdmin: true });
 
 export let db = local;
@@ -337,30 +319,6 @@ async function loadOnlineProfile(session) {
     p = await remote.insert('profiles', { id: u.id, name }).catch(() => ({ id: u.id, name }));
   }
   auth._set({ id: u.id, name: p.name, email: u.email, isAdmin: !!p.is_admin });
-  syncBridgeCode(u.id);
-}
-
-// Brücken-Code fürs Autodarts-Skript: pro Spieler gleich auf allen Geräten (privat gespeichert).
-// Ein auf diesem Gerät früher benutzter Code wird weiter mitgehört, damit ein installiertes Skript nicht ausfällt.
-export async function syncBridgeCode(uid, newCode) {
-  const KEY = 'dartliga:autodarts';
-  try {
-    const s = JSON.parse(localStorage.getItem(KEY) || '{}');
-    if (newCode) {
-      s.code = newCode; s.extra = [];
-      localStorage.setItem(KEY, JSON.stringify(s));
-      await sb.from('user_settings').upsert({ user_id: uid, bridge_code: newCode, updated_at: new Date().toISOString() });
-      return;
-    }
-    const { data } = await sb.from('user_settings').select('bridge_code').eq('user_id', uid).maybeSingle();
-    if (data?.bridge_code) {
-      if (s.code && s.code !== data.bridge_code) s.extra = [...new Set([s.code, ...(s.extra || [])])].slice(0, 2);
-      s.code = data.bridge_code;
-      localStorage.setItem(KEY, JSON.stringify(s));
-    } else if (s.code) {
-      await sb.from('user_settings').upsert({ user_id: uid, bridge_code: s.code });
-    }
-  } catch { /* Update 19 noch nicht eingespielt oder offline */ }
 }
 
 export async function initStore() {

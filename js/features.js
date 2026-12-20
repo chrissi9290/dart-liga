@@ -18,8 +18,6 @@ export const FEATURES = [
   { key: 'teams', label: 'Doppel & Mannschaften', desc: 'Teams gründen, Doppel- und Team-Ligen', nav: ['teams'], routes: [/^\/teams$/] },
   { key: 'videochat', label: 'Video-Chat', desc: 'Webcam-Bild und Ton bei Online-Spielen', routes: [] },
   { key: 'overlay', label: 'Stream-Overlay', desc: 'Einblendung für OBS / Streams', routes: [/^\/overlay\//] },
-  { key: 'eigenekameras', label: 'Eigenes Kamerasystem', desc: 'Zählen mit eigenen Webcams (Beta)', routes: [/^\/board\/eigen$/] },
-  { key: 'scolia', label: 'Scolia-Brücke', desc: 'Scolia über die Web-App (Test)', routes: [] },
 ];
 
 let state = null; // { key: bool }

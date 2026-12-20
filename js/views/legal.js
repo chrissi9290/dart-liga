@@ -11,7 +11,7 @@ const anschrift = () => `${v(L.name)}<br>${v(L.street)}<br>${v(L.city)}`;
 const mail = () => (L.email ? `<a href="mailto:${esc(L.email)}">${esc(L.email)}</a>` : missing);
 
 // Kurzer Hinweis, der auch in der Fußzeile und im Offline-Paket steht
-export const MARKEN_HINWEIS = 'DartPulse ist ein unabhängiges, kostenloses Projekt und steht in keiner Verbindung zu Autodarts GmbH, Winmau, Nodor, Scolia oder anderen Herstellern. Genannte Marken gehören ihren Inhabern und werden nur verwendet, um zu beschreiben, mit welchen Geräten DartPulse zusammenarbeiten kann.';
+export const MARKEN_HINWEIS = 'DartPulse ist ein unabhängiges, kostenloses Projekt und steht in keiner Verbindung zu Herstellern von Dartboards oder Zählsystemen. Genannte Marken gehören ihren Inhabern.';
 
 const page = (title, body) => `<article class="card legal"><h1>${title}</h1>${body}<p class="muted"><small>Stand: ${STAND}</small></p></article>`;
 
@@ -52,9 +52,9 @@ export function renderDatenschutz(main) {
     <p>Datenbank und Anmeldung laufen über Supabase (Supabase Inc., USA). Die Daten liegen auf Servern in der EU (Irland). Mit Supabase besteht ein Vertrag zur Auftragsverarbeitung mit EU-Standardvertragsklauseln.</p>
     <h2>5. E-Mails und Newsletter</h2>
     <p>Für Anmelde-Links, „Passwort vergessen“, Urkunden und – nur wenn du ihn in den Einstellungen bestellst – den Newsletter versenden wir E-Mails über Resend (Resend Inc., USA). Dabei werden deine E-Mail-Adresse und der Inhalt der Mail verarbeitet. Den Newsletter erhältst du nur mit deiner Einwilligung (Art. 6 Abs. 1 lit. a DSGVO); du kannst ihn jederzeit in den Einstellungen oder über den Link in jeder Mail abbestellen. Für die Übermittlung in die USA gelten EU-Standardvertragsklauseln.</p>
-    <h2>6. Kamera, Video und Board-Anbindung</h2>
+    <h2>6. Kamera, Video und Zählung</h2>
     <p><b>Kamera und Video-Chat:</b> Kamerabilder werden nur übertragen, wenn du die Kamera selbst einschaltest. Die Verbindung läuft direkt zwischen den Geräten der Spieler (WebRTC). Damit sich zwei Geräte finden, wird kurz ein öffentlicher Vermittlungsdienst von Google (STUN) angefragt; dabei wird deine IP-Adresse übermittelt, aber kein Bild und kein Ton. Wenn Aufnahme-Bilder je Aufnahme aktiviert sind, werden kleine Standbilder des Boards zur Spielkontrolle gespeichert und nach kurzer Zeit automatisch gelöscht.</p>
-    <p><b>Autodarts, Scolia und andere Zählsysteme:</b> Wenn du ein Zählsystem verbindest, holt dein eigener Browser die erkannten Würfe von deinem eigenen Gerät und überträgt sie in dein Spiel bei DartPulse. Für die Nutzung des Zählsystems selbst gelten die Bedingungen und Datenschutzhinweise des jeweiligen Herstellers.</p>
+    <p><b>Zählung:</b> Du kannst per Hand zählen, mit dem Kamera-Zähler oder mit einer ArrowCam. Der Kamera-Zähler wertet die Bilder deiner Webcams nur in deinem eigenen Browser aus; Kamerabilder werden dafür nicht hochgeladen. Eine ArrowCam meldet die erkannten Würfe über einen Echtzeit-Kanal (Supabase, siehe oben) an deinen Browser; übertragen werden nur Feld, Position und Status der Kamera, Bilder nur, wenn du in den Kamera-Einstellungen ein Testbild anforderst.</p>
     <p><b>KI-Schiedsrichter (nur falls eingeschaltet):</b> Ist die Bildprüfung eingeschaltet, kann bei strittigen Würfen ein Board-Bild ohne Personen an Anthropic (Anthropic PBC, USA) zur Auswertung geschickt werden. Diese Funktion ist standardmäßig aus.</p>
     <h2>7. Benachrichtigungen</h2>
     <p>Wenn du Benachrichtigungen erlaubst, wird über den Push-Dienst deines Browsers (zum Beispiel Google, Mozilla oder Apple) eine Kennung deines Geräts gespeichert, damit wir dir Erinnerungen schicken können. Das kannst du jederzeit in den Einstellungen oder im Browser abschalten (Art. 6 Abs. 1 lit. a DSGVO).</p>
@@ -76,7 +76,7 @@ export function renderNutzung(main) {
     <h2>3. Fair Play und Inhalte</h2>
     <p>Bitte spiele fair, trage Ergebnisse ehrlich ein und gehe respektvoll mit anderen um. Beleidigende, rechtswidrige oder fremde Rechte verletzende Inhalte (Spielernamen, Chat, Bewertungen) sind nicht erlaubt. Wir können solche Inhalte entfernen und Konten verwarnen oder sperren.</p>
     <h2>4. Zählsysteme anderer Hersteller</h2>
-    <p>DartPulse kann mit Zählsystemen anderer Hersteller zusammenarbeiten, zum Beispiel Autodarts oder Scolia. Diese Systeme sind nicht Teil von DartPulse. Wer ein solches System verbindet, nutzt es in eigener Verantwortung und ist selbst dafür verantwortlich, die Nutzungsbedingungen des jeweiligen Herstellers einzuhalten. Jedes Spiel kann auch ohne Zählsystem gespielt werden, mit Eingabe per Hand.</p>
+    <p>Gezählt wird per Eingabe von Hand, mit dem Kamera-Zähler oder mit einer ArrowCam. Erkennt eine Kamera einen Wurf falsch, kann er korrigiert werden; in Liga- und Turnierspielen muss der Gegner Korrekturen bestätigen. Jedes Spiel kann auch ganz ohne Kamera gespielt werden.</p>
     <p>${esc(MARKEN_HINWEIS)}</p>
     <h2>5. Haftung</h2>
     <p>DartPulse wird kostenlos und ohne Gewähr bereitgestellt. Wir haften unbeschränkt bei Vorsatz und grober Fahrlässigkeit sowie bei Verletzung von Leben, Körper oder Gesundheit. Im Übrigen ist die Haftung ausgeschlossen, soweit gesetzlich zulässig.</p>

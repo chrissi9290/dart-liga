@@ -57,7 +57,7 @@ export function announceFlash(before, after) {
   if (n180(after) > n180(before)) flash('180', 'max');
 }
 
-// Ansicht wie bei Autodarts: beide Spieler nebeneinander
+// Beide Spieler nebeneinander
 export function sideBySide(st, names, { caption = '', extra = [] } = {}) {
   const cr = currentRest(st);
   const stats = computeStats(st);

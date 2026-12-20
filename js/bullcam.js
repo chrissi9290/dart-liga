@@ -1,10 +1,8 @@
 // Ausbullen online: Kamera nah aufs Bull und Nahansicht mit Abständen
 //
 // „Spot“ = wo das Bull im Kamerabild liegt (0…1 relativ zur Bildbreite/-höhe) und wie stark gezoomt wird.
-// - Autodarts-Kamera mit Kalibrierung: automatisch aus den 4 Kalibrierpunkten berechnet.
-// - Webcam/Handy: einmal aufs Bull tippen, wird pro Kamera gemerkt.
+// - Kamera (Zähler, Webcam, Handy): einmal aufs Bull tippen, wird pro Kamera gemerkt.
 // Der Sender schickt seinen Spot mit, damit auch der Gegner richtig gezoomt sieht.
-import { getCalibration, homography, applyH, CAL_TARGETS } from './topview.js';
 import { RINGS, dartMM } from './boardsvg.js';
 import { esc } from './ui.js';
 
@@ -18,25 +16,9 @@ export const rememberSource = v => { try { v ? localStorage.setItem(SRC_KEY, v) 
 function saved() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } }
 export function saveSpot(src, spot) { const s = saved(); s[src] = spot; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { } }
 
-// Bull-Position einer kalibrierten Autodarts-Kamera: Board-Mitte (0/0 mm) ins Kamerabild abbilden
-export function calibratedSpot(i) {
-  const c = getCalibration()[i];
-  if (!c?.pts || c.pts.length !== 4 || !c.w || !c.h) return null;
-  try {
-    const H = homography(CAL_TARGETS.map(t => [t.x, t.y]), c.pts);       // mm → Bildpunkte
-    const [bx, by] = applyH(H, 0, 0);
-    // Zoom so, dass etwa ±60 mm um das Bull sichtbar sind
-    const [ux, uy] = applyH(H, 0, -60), [rx, ry] = applyH(H, 60, 0);
-    const r = Math.max(Math.hypot(ux - bx, uy - by), Math.hypot(rx - bx, ry - by));
-    const z = Math.min(8, Math.max(1.5, (Math.min(c.w, c.h) / 2) / r));
-    return { x: bx / c.w, y: by / c.h, z: +z.toFixed(2), auto: true };
-  } catch { return null; }
-}
-
 export function spotFor(src) {
   const m = saved()[src];
   if (m) return m;
-  if (/^ad\d$/.test(src)) return calibratedSpot(+src.slice(2)) || DEFAULT_SPOT;
   return DEFAULT_SPOT;
 }
 
@@ -69,7 +51,7 @@ export function zoomView(box, { muted = true } = {}) {
 // Nahansicht des Bulls mit den Darts beider Spieler, Abstandskreisen und mm-Werten
 const COLORS = ['#ff4d5e', '#5b8cff'];
 export function bullCloseup(entries) {
-  // entries: [{ name, d, mm }] – d mit x/y (Autodarts-Koordinaten)
+  // entries: [{ name, d, mm }] – d mit x/y (normierte Koordinaten)
   const pts = entries.map((e, i) => ({ ...e, i, p: e.d ? dartMM(e.d) : null })).filter(e => e.p);
   if (!pts.length) return '';
   const far = Math.max(...pts.map(e => Math.hypot(e.p.x, e.p.y)));

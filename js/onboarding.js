@@ -5,8 +5,8 @@ import { esc, fmtDate } from './ui.js';
 import { myPlacement } from './placement.js';
 import { canSee } from './features.js';
 
-// Autodarts war auf diesem Gerät schon einmal verbunden (wird in autodarts.js gesetzt)
-function boardReady() { try { return localStorage.getItem('dartliga:ad-ok') === '1'; } catch { return false; } }
+// Die Zählung wurde auf diesem Gerät schon einmal eingestellt (wird in counter.js gesetzt)
+function boardReady() { try { return !!localStorage.getItem('dartliga:counter'); } catch { return false; } }
 
 export async function mountOnboarding(el) {
   if (!el || !auth.user || !canSee('ligen')) return;
@@ -21,7 +21,7 @@ export async function mountOnboarding(el) {
   const board = boardReady();
   const steps = [
     { done: true, t: 'Konto anlegen', d: 'Erledigt – willkommen!' },
-    { done: board, t: 'Autodarts verbinden', d: 'Einmal im Board-Check die Adresse deines Board Managers eintragen.', a: '#/board', b: 'Board-Check öffnen' },
+    { done: board, t: 'Zählung wählen', d: 'Per Hand eintippen, mit Kamera oder mit der ArrowCam – einmal einstellen, fertig.', a: '#/board', b: 'Zählung öffnen' },
     ...(ranked ? [{ done: placed, t: 'Einstufungsspiel', d: 'Ein Spiel gegen den Computer. Dein Average entscheidet, in welche Liga du kommst.', a: '#/lokal/placement=1', b: 'Jetzt spielen' }] : []),
     { done: false, t: `Für „${open.name}“ anmelden`, d: `Start ${fmtDate(open.start_date)} – ein Klick auf der Ligen-Seite.`, a: '#/ligen', b: 'Zur Anmeldung' },
   ];

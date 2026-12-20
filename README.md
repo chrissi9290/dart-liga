@@ -1,6 +1,6 @@
 # 🎯 DartPulse
 
-Webseite für Online-Dart mit **Autodarts**: Ligen über 3 Monate, Tagesturniere mit Gruppenphase und KO-Runde, Kalender, Terminabsprache, Live-Spiele und Statistik. Läuft komplett auf **GitHub Pages**. Die Daten liegen in einer kostenlosen **Supabase**-Datenbank.
+Webseite für Online-Dart: Ligen über 3 Monate, Tagesturniere mit Gruppenphase und KO-Runde, Kalender, Terminabsprache, Live-Spiele und Statistik. Gezählt wird per Hand, mit dem ArrowMind-Kamera-Zähler oder mit einer ArrowCam. Läuft komplett auf **GitHub Pages**. Die Daten liegen in einer kostenlosen **Supabase**-Datenbank.
 
 ## Funktionen
 
@@ -10,8 +10,8 @@ Webseite für Online-Dart mit **Autodarts**: Ligen über 3 Monate, Tagesturniere
 - **Termine**: Auf jeder Spielseite können die beiden Spieler Termine vorschlagen, annehmen oder ablehnen und sich Nachrichten schreiben. Bestätigte Termine stehen sofort im **Kalender**.
 - **Spiel abbrechen**: Im laufenden Spiel mit doppelter Bestätigung. Wer abbricht, verliert 0 : (Legs zum Sieg); das Ergebnis geht normal in Tabelle bzw. KO-Baum.
 - **Zu Hause mit Gästen**: Lokales Spiel am selben Board mit frei eingetippten Namen (ohne Konto). Zählt nicht für Ligen.
-- **Kamera im Spiel**: Das eigene Board kommt direkt als Kamerabild vom Autodarts Board Manager. Für den Gegner überträgt die Seite eine Kamera live per WebRTC: die Autodarts-Kamera (falls der Board Manager das zulässt), eine Webcam oder ein Handy (Link „Handy als Kamera“). Groß angezeigt wird immer das Board des Spielers, der gerade wirft.
-- **Vor-Ort-Turniere (Admin)**: Im Turnier gibt es den „Vor-Ort-Leitstand“ für bis zu 6 Boards. Jedes Board bekommt Name und Autodarts-Adresse. Spiele werden einzeln oder per „Freie Boards belegen“ aufgerufen. Der Board-Bildschirm (`#/vorort/<Turnier>/<Board>`) läuft am jeweiligen Board, startet das aufgerufene Spiel, trägt das Ergebnis ein und wartet aufs nächste.
+- **Kamera im Spiel**: Für den Gegner überträgt die Seite eine Kamera live per WebRTC: eine Kamera des Kamera-Zählers, eine Webcam oder ein Handy (Link „Handy als Kamera“). Groß angezeigt wird immer das Board des Spielers, der gerade wirft.
+- **Vor-Ort-Turniere (Admin)**: Im Turnier gibt es den „Vor-Ort-Leitstand“ für bis zu 8 Boards. Spiele werden einzeln oder per „Freie Boards belegen“ aufgerufen. Der Board-Bildschirm (`#/vorort/<Turnier>/<Board>`) läuft am jeweiligen Board, startet das aufgerufene Spiel, trägt das Ergebnis ein und wartet aufs nächste. Gezählt wird so, wie es auf dem Gerät am Board unter „Zählung“ eingestellt ist.
 - **Benachrichtigungen**: Glocke mit Terminvorschlägen, „Du bist dran“ (vor Ort), Erinnerungen 48 Std. vor Spieltag-Ende und 1–2 Std. vor einem Termin, Freundschaftsanfragen, Duelle. Optional Push aufs Handy (Seite als App installierbar) und E-Mail.
 - **Einstufung & Auf-/Abstieg**: Neue Spieler spielen ein Einstufungsspiel (Best of 5 gegen einen Bot mit Ø 65). Die Ligen werden nach Stärke eingeteilt; ab der zweiten Saison steigen die besten 2 je Liga auf und die schlechtesten 2 ab (einstellbar).
 - **Countdown & Trefferbild**: Countdown bis Spieltag-Ende bzw. Termin auf der Startseite und an jedem Spiel; Trefferbild-Heatmap im Spielerprofil.
@@ -21,13 +21,12 @@ Webseite für Online-Dart mit **Autodarts**: Ligen über 3 Monate, Tagesturniere
 - **Erfolge & Abzeichen**: 27 Abzeichen in Bronze, Silber und Gold im Spielerprofil, neue werden gemeldet.
 - **Trainingsplan nach Schwäche**: wertet Checkout-Quote, Doppel-Trefferquoten je Doppel, Scoring und Trainingswerte aus und stellt einen persönlichen Plan zusammen (neue Übung „Doppel-Fokus“).
 - **Wochen-Challenge**: jede Kalenderwoche eine Übung für alle mit gleichen Zufallszahlen und eigener Bestenliste.
-- **Autodarts-Cloud-Brücke**: Für Autodarts-Versionen ohne lokale Schnittstelle. Ein Tampermonkey-Skript auf play.autodarts.io liest die erkannten Darts mit und schickt sie über Supabase Realtime an DartPulse (Board-Check → Verbindungsart „Cloud-Brücke“). Vorlage: [`tools/dartpulse-bridge.user.js`](tools/dartpulse-bridge.user.js); das fertig ausgefüllte Skript kopiert man im Board-Check.
-- **Eigenes Zählsystem (Beta)**: Bis zu drei normale Webcams zählen direkt im Browser, ohne Autodarts und ohne Scolia (Board-Check → Verbindungsart „Eigene Kameras“ → einrichten). Jede Kamera kalibriert sich auf Knopfdruck selbst (die Seite findet die roten und grünen Felder, die 40 Segmentgrenzen von Doppel- und Triple-Ring und berechnet daraus die Perspektive; die 20 ist das oberste rote Doppelfeld, mit ⟲ ⟳ lässt sich drehen) oder von Hand mit vier Klicks auf den Doppelring; die Seite vergleicht die Bilder vor und nach jedem Wurf, findet den neuen Dart und bestimmt die Spitze aus der Übereinstimmung aller Kameras (die Spitze steckt in der Board-Ebene, das Flight-Ende erscheint je Kamera woanders). Takeout wird erkannt, wenn das Board wieder wie leer aussieht. Live-Test mit Trefferbild und Empfindlichkeits-Reglern; im Spiel funktioniert es überall, wo sonst Autodarts zählt, inklusive Korrigieren und Board-Fotos.
-- **Cricket, Double-In und Partymodus**: Freundschaftsspiele, Turniere und Ligen gehen auch als Cricket oder Cricket Cut-Throat (online mit Autodarts, Statistik in MPR) und als X01 mit Double-In. Der Partymodus (Spielen → Partymodus) spielt X01, Cricket, Cut-Throat und Shanghai mit bis zu 8 Leuten am selben Board.
+- **Zählung** (Menü „Zählung“): drei Arten, pro Gerät einstellbar. **Per Hand**: Summe der Aufnahme oder Dart für Dart über das Tastenfeld. **Kamera-Zähler** (aus ArrowMind): bis zu drei Webcams zählen direkt im Browser, Bilder werden nicht hochgeladen. **ArrowCam**: eigenständige Kamera, die erkannte Würfe per Echtzeit-Kanal schickt (Kopplung über ihren Code, Kalibrieren, 20 setzen, Testbild aus der Seite). Mit Live-Test.
+- **Cricket, Double-In und Partymodus**: Freundschaftsspiele, Turniere und Ligen gehen auch als Cricket oder Cricket Cut-Throat (Statistik in MPR) und als X01 mit Double-In. Der Partymodus (Spielen → Partymodus) spielt X01, Cricket, Cut-Throat und Shanghai mit bis zu 8 Leuten am selben Board.
 - **Order of Merit**: Rangliste (Menü „Rangliste“) mit Punkten aus Turnieren (Sieg 100 … Teilnahme 5) und Ligen (3 je Sieg plus Platzierung, Liga A ×1,5), wählbar für die letzten 12 Monate oder ein Kalenderjahr.
 - **Statistik-Dashboard**: Auf jeder Spielerseite der Verlauf von Average, First 9 oder Checkout-Quote für 30/90/365 Tage oder alles, der Vergleich mit dem Zeitraum davor, der direkte Vergleich mit jedem Gegner und ein Export als Tabelle (CSV für Excel).
 - **Video- und Sprachchat**: Im Online-Spiel öffnet sich unten links ein Video-Chat; mit „Kamera und Mikro einschalten“ sehen und hören sich die Spieler über ihre Webcam. Mikro, Kamera und der Ton des Gegners lassen sich einzeln abschalten.
-- **Board-Fotos je Aufnahme**: Nach jeder Aufnahme wird ein kleines Foto vom eigenen Board gespeichert (geteilte Webcam/Handy-Kamera, oder die Autodarts-Kamera, falls sie ihre Bilder freigibt). Die Fotos erscheinen im Verlauf, bei Korrekturwünschen und auf der Spielseite für Spieler und Admin und werden nach 30 Tagen gelöscht. Abschaltbar im Board-Check.
+- **Board-Fotos je Aufnahme**: Nach jeder Aufnahme wird ein kleines Foto vom eigenen Board gespeichert (Kamera des Kamera-Zählers oder geteilte Webcam/Handy-Kamera). Die Fotos erscheinen im Verlauf, bei Korrekturwünschen und auf der Spielseite für Spieler und Admin und werden nach 30 Tagen gelöscht. Abschaltbar unter „Zählung“.
 - **Sets wie bei der PDC**: Bei Saisons, Turnieren und Freundschaftsspielen lässt sich „First to X Sets“ mit Legs je Satz einstellen. Scoreboard, Live-Ticker, Overlay und Tabellen zählen dann Sätze.
 - **Doppel und Mannschaften**: Unter „Teams“ gründen Spieler ein Doppel (2) oder eine Mannschaft (bis 10) – Mitspieler werden nur über den genauen Namen gefunden. Saisons können als Einzel, Doppel oder Mannschaft laufen, Turniere als Einzel oder Doppel. Im Doppel wechseln sich die Werfer automatisch ab (A1, B1, A2, B2), die Statistik zählt pro Werfer. Eine Mannschaftsbegegnung besteht aus mehreren Einzeln und Doppeln (Anzahl beim Anlegen der Saison); jede Mannschaft stellt ihre Spieler selbst auf, jedes gewonnene Spiel ist ein Punkt, Unentschieden gibt 1 Tabellenpunkt.
 - **Verwarnungen und Sperren**: Der Admin kann Spieler verwarnen oder für eine Zeit sperren (mit Grund, den der Spieler sieht). Gesperrte Spieler können sich nicht für Saisons oder Turniere anmelden und keine neuen Spiele starten. Wer in 90 Tagen mindestens zweimal kampflos verloren hat, taucht unter „Zu prüfen“ auf.
@@ -36,16 +35,12 @@ Webseite für Online-Dart mit **Autodarts**: Ligen über 3 Monate, Tagesturniere
 - **Immer aktuell**: Bei jedem Seitenwechsel (auch beim erneuten Klick auf die aktuelle Seite) werden die Daten frisch geladen, und der Service Worker holt bei jedem Aufruf die neueste Fassung der Seite vom Server – kein Strg+F5 mehr nötig.
 - **Schneller**: Häufig gebrauchte Daten werden einmal geladen und per Echtzeit aktuell gehalten, pro Tabelle gibt es nur noch eine Echtzeit-Verbindung, Ansichten werden erst beim Öffnen geladen und Live-Würfe lösen kein Neuzeichnen fremder Seiten mehr aus. Auch mehr als 1000 Einträge je Tabelle werden vollständig geladen.
 - **Fair Play**: Ein von einem Spieler gemeldetes Ergebnis zählt erst, wenn der Gegner es bestätigt (oder der Admin). Zum vereinbarten Termin checken beide ein („Ich bin da“, ab 15 Min. vorher; wer das Live-Spiel öffnet, ist automatisch eingecheckt). Ist nach 30 Minuten nur einer da, gewinnt er kampflos – per pg_cron alle 5 Minuten und sofort, sobald einer der Spieler die Seite offen hat. Spieler können ein Spiel abgeben (wird gegen sie gewertet) und gegen jede kampflose Wertung Einspruch einlegen; der Admin entscheidet im Admin-Bereich unter „Zu prüfen“. Ein Datenbank-Trigger verhindert, dass Spieler an der Bestätigung vorbei Ergebnisse eintragen oder Wertungen ändern.
-- **Scolia-Brücke (Test)**: Für Scolia ohne kostenpflichtigen API-Zugang. Ein Tampermonkey-Skript in der Scolia-Web-App liest die erkannten Darts und Takeouts mit und schickt sie wie die Autodarts-Brücke an DartPulse (Board-Check → Verbindungsart „Scolia-Brücke“). Das Datenformat der Scolia-Web-App ist nicht veröffentlicht; das Skript erkennt typische Meldungen und bietet im Tampermonkey-Menü einen Mitschnitt zum Anpassen. Vorlage: [`tools/dartpulse-scolia.user.js`](tools/dartpulse-scolia.user.js).
-- **Draufsicht aus 3 Kameras**: Im Board-Check pro Kamera 4 Punkte am Doppelring anklicken; die Seite entzerrt die Bilder (Homographie) und legt sie zu einer frontalen Ansicht mit eingezeichneten Treffern übereinander. Im Spiel als Quelle „Draufsicht“ im Bild-in-Bild.
 - **KI-Schiedsrichter**: Prüft jede Aufnahme automatisch (Dart am Draht mit Nachbarfeld, doppelte Erkennung, unplausibel schnelle Erkennung, nicht erkannte Darts, viele Korrekturen). Optional KI-Bildprüfung mit Claude: Kamerabild + gemeldete Darts → Urteil (siehe unten).
-- **Board-Check**: Eigene Seite, auf der man vor dem Spiel prüft, ob Autodarts verbunden ist und Darts und Takeout erkannt werden. Die Spielen-Seite zeigt den Status ebenfalls an.
-- **Spielen mit Autodarts**: X01 (301/501/701, Double-, Single- oder Master-Out, First to X Legs). Die Darts kommen direkt vom Autodarts Board Manager. Online spielt jeder an seinem eigenen Board, der Gegner sieht den Spielstand live. Dazu gibt es Checkout-Vorschläge, ein Tastenfeld zum Korrigieren, Rückgängig und eine Sprachansage.
-- **Training**: Around the Clock, Bob's 27, Checkout-Training, Scoring (T20), Shanghai und 121-Challenge – alles mit Autodarts. Dazu ein automatisches **Tagestraining** (mehrere Übungen nacheinander mit Auswertung), ein **Computer-Gegner** in 9 Stärken (Ø 30 bis 110, die Würfe werden auf einer echten Scheibengeometrie simuliert), **Online-Duelle** (beide spielen dieselbe Übung live gegeneinander), persönliche Rekorde und Bestenlisten.
+- **Spielen**: X01 (301/501/701, Double-, Single- oder Master-Out, First to X Legs). Online spielt jeder an seinem eigenen Board, der Gegner sieht den Spielstand live. Dazu gibt es Checkout-Vorschläge, Eingabe per Summe oder Tastenfeld, Rückgängig und eine Sprachansage.
+- **Training**: Around the Clock, Bob's 27, Checkout-Training, Scoring (T20), Shanghai und 121-Challenge – per Hand oder mit Kamera. Dazu ein automatisches **Tagestraining** (mehrere Übungen nacheinander mit Auswertung), ein **Computer-Gegner** in 9 Stärken (Ø 30 bis 110, die Würfe werden auf einer echten Scheibengeometrie simuliert), **Online-Duelle** (beide spielen dieselbe Übung live gegeneinander), persönliche Rekorde und Bestenlisten.
 - **Freunde & Bewertungen**: Gegner findet man über Freunde oder den genauen Spielernamen (keine öffentliche Spielerliste). Liga- und Turniergegner erscheinen automatisch. Nach jedem Spiel kann man den Gegner für Fairness und Spielweise mit 1–5 Punkten bewerten.
-- **Korrigieren statt Tippen**: Autodarts zählt, bei einem Erkennungsfehler öffnet „Korrigieren“ die Aufnahme. Im Online-Spiel muss der Gegner die Korrektur bestätigen.
-- **Board-Ansicht**: Bild-in-Bild rechts unten mit Board-Grafik (wo die Darts stecken), den drei Autodarts-Kameras oder der Kamera des Gegners.
-- **Turniere mit Startgeld**: Startgeld per PayPal.me, der Admin hakt Zahlungen ab, Preisgeld in % vom Topf oder als feste Beträge.
+- **Korrigieren**: Bei einem Erkennungsfehler der Kamera öffnet „Korrigieren“ die Aufnahme. Im Online-Spiel muss der Gegner die Korrektur bestätigen.
+- **Board-Ansicht**: Bild-in-Bild rechts unten mit Board-Grafik (wo die Darts stecken), den Kameras des Kamera-Zählers oder der Kamera des Gegners.
 - **Ansager**: britische TV-Ansage per Sprachausgabe, optional eigene Sounddateien.
 - **Statistik**: 3-Dart-Average, First 9, Checkout-Quote, höchstes Finish, 180er, 140+, bestes Leg, Average-Verlauf und eine Rangliste aller Spieler. Ergebnisse gehen automatisch in Tabelle und KO-Baum.
 - **Funktionen freischalten**: Unter Admin → „Funktionen freischalten“ legst du fest, was Spieler schon sehen (z. B. erst nur Ligen und Training). Ausgeschaltete Bereiche verschwinden aus dem Menü und zeigen „Kommt bald“; Admins sehen alles mit 🔒-Hinweis.
@@ -57,11 +52,10 @@ Webseite für Online-Dart mit **Autodarts**: Ligen über 3 Monate, Tagesturniere
 - **Liga-Teilnahmegebühr (vorbereitet)**: Pro Saison lassen sich Gebühr und PayPal.me-Name hinterlegen (Admin → Neue Saison oder „Gebühr“ bei einer offenen Saison). Solange „Gebühr verlangen“ nicht angehakt ist, sehen Spieler davon nichts. Ist sie aktiv, sehen Spieler Betrag und Bezahl-Link, der Admin hakt Zahlungen ab, und beim Start der Saison werden nur bezahlte Anmeldungen ausgelost. Den Bezahlt-Status kann nur der Admin setzen (auch in der Datenbank geschützt).
 - **Fehler melden**: Das ⚑ oben rechts öffnet ein kurzes Formular. Mitgeschickt werden auf Wunsch Seite, Browser und die letzten Fehlermeldungen der Seite. Der Admin bekommt eine Benachrichtigung und sieht alle Meldungen unter Admin → Fehlermeldungen; „Erledigt“ benachrichtigt den Melder.
 - **Selbstkontrolle der eigenen Kameras**: Beim Start und alle 2 Minuten bei leerem Board sucht die Seite das Board neu. Ist eine Kamera verrutscht (mehr als 3 Pixel), wird sie still neu kalibriert; eine von Hand gedrehte Zahlenlage bleibt erhalten.
-- **Trainingsdaten für eine eigene KI**: Optional (Board-Check → Eigene Kameras) speichert die Seite zu jedem erkannten Dart die Kamerabilder vorher/nachher, die Kalibrierung und das endgültige Ergebnis nach deinen Korrekturen – nur lokal im Browser, höchstens 5000 Darts. Export als ZIP mit `labels.json` und `labels.csv`. Ein späteres Modell lässt sich über `registerModel()` in `js/traindata.js` einhängen.
 - **Demo-Modus**: Ohne Supabase läuft alles im Browser (localStorage) – gut zum Ausprobieren.
 
 ## Offline-Turniere (ohne Internet)
-Im Ordner [`offline/`](offline/) liegt ein kleiner Server für den Turnier-PC (Windows, braucht nur Node.js). Er liefert die Seite an alle Tablets im WLAN, speichert alles in `daten/` (mit automatischen Sicherungen) und verteilt Änderungen sofort. Turnierleitung per PIN, bis zu 8 Boards mit Autodarts – der Turnier-PC verbindet sich selbst mit allen Board Managern und reicht die Würfe an die Tablets weiter; freie Boards werden automatisch mit dem nächsten Spiel belegt. Einrichtungs-Assistent: Boards im Netzwerk suchen, per Dart-Wurf zuordnen, Tablets per QR-Code koppeln, Ampeln für Autodarts und Tablets. Board-Bildschirm je Tablet, Live-Ticker für den Fernseher. Live ins Internet sendet nur ein **gekoppelter Turnier-PC** (Update 21): Der PC erzeugt einen geheimen Schlüssel (online liegt nur dessen SHA-256) und zeigt einen Kopplungscode, den der freigegebene Verein auf dartpulse.de unter „Offline-Modus“ bestätigt (Admins für eigene Übertragungen unter „Offline-Turniere live übertragen“). Der Code gilt 10 Minuten und nützt ohne das Konto nichts. Öffentlich zu sehen unter `#/turnier-live/<id>` und unter Live. **Ohne Autodarts** geht es auch: In der Einrichtung „Ohne Autodarts einrichten“ (oder je Board „ohne Autodarts (Eingabe am Tablet)“, auch gemischt) – dann wird am Tablet gezählt, als Summe der Aufnahme oder Dart für Dart; Ausbullen per Eintippen. Das fertige Paket baut `sh offline/paket-bauen.sh`; die Bedienung steht in [`offline/ANLEITUNG.txt`](offline/ANLEITUNG.txt).
+Im Ordner [`offline/`](offline/) liegt ein kleiner Server für den Turnier-PC (Windows, braucht nur Node.js). Er liefert die Seite an alle Tablets im WLAN, speichert alles in `daten/` (mit automatischen Sicherungen) und verteilt Änderungen sofort. Turnierleitung per PIN, bis zu 8 Boards, gezählt am Tablet jedes Boards (Summe der Aufnahme oder Dart für Dart, Ausbullen per Eintippen); freie Boards werden automatisch mit dem nächsten Spiel belegt. Einrichtungs-Assistent: Anzahl und Namen der Boards, Tablets per QR-Code koppeln, Ampel je Tablet. Board-Bildschirm je Tablet, Live-Ticker für den Fernseher. Live ins Internet sendet nur ein **gekoppelter Turnier-PC** (Update 21): Der PC erzeugt einen geheimen Schlüssel (online liegt nur dessen SHA-256) und zeigt einen Kopplungscode, den der freigegebene Verein auf dartpulse.de unter „Offline-Modus“ bestätigt (Admins für eigene Übertragungen unter „Offline-Turniere live übertragen“). Der Code gilt 10 Minuten und nützt ohne das Konto nichts. Öffentlich zu sehen unter `#/turnier-live/<id>` und unter Live. Kamera-Zählung gibt es offline nicht (Browser erlauben die Kamera nur über https, die ArrowCam braucht Internet). Das fertige Paket baut `sh offline/paket-bauen.sh`; die Bedienung steht in [`offline/ANLEITUNG.txt`](offline/ANLEITUNG.txt).
 
 ## Einrichtung
 
@@ -112,7 +106,7 @@ Resend kostenlos: 100 Mails pro Tag. Bei mehr Empfängern geht der Versand autom
 2. Supabase → *Edge Functions → Deploy a new function → Via Editor*, Name `referee`, Inhalt von [`supabase/functions/referee/index.ts`](supabase/functions/referee/index.ts), *Deploy*. „Verify JWT“ eingeschaltet lassen.
 3. Secret `ANTHROPIC_API_KEY` setzen.
 4. In `js/config.js` `aiReferee: true` setzen.
-Für das Bild braucht es eine Kamera, deren Bild der Browser lesen darf: geteilte Webcam/Handy oder die Kamera des Gegners im Online-Spiel. Ob die Autodarts-Kameras direkt gehen, hängt vom Board Manager ab.
+Für das Bild braucht es eine Kamera, deren Bild der Browser lesen darf: Kamera-Zähler, geteilte Webcam/Handy oder die Kamera des Gegners im Online-Spiel.
 
 ### 3. Dich zum Admin machen
 Registriere dich auf der Seite. Danach in Supabase im **SQL Editor** einmal ausführen (E-Mail anpassen):
@@ -123,12 +117,9 @@ where id = (select id from auth.users where email = 'DEINE@EMAIL.de');
 Danach neu laden: Oben erscheint der Menüpunkt **Admin**. Weitere Admins kannst du dort per Klick ernennen.
 (Im Demo-Modus ist automatisch der erste Spieler Admin.)
 
-### 4. Autodarts verbinden
-Unter **Board-Check** die IP des Board Managers eintragen (Port 3180) und auf „Verbindung testen“ klicken.
-- Läuft Autodarts (Desktop) auf **demselben PC** wie der Browser: `127.0.0.1` – das klappt ohne weitere Schritte.
-- Läuft der Board Manager auf einem **anderen Gerät** im Heimnetz (z. B. Raspberry Pi): dessen IP eintragen. Die Seite läuft über https, der Board Manager über `ws://`. Der Browser blockiert das deshalb oft. Abhilfe in Chrome/Edge: Schloss-Symbol → *Website-Einstellungen* → **Unsicherer Inhalt: Zulassen**. Fragt der Browser nach dem Zugriff auf das lokale Netzwerk: zulassen.
-
-Die Seite liest nur die erkannten Darts mit (`ws://<ip>:3180/api/events`). Sie startet, stoppt oder kalibriert das Board nicht. Getestet ist das gegen die Nachrichtenformate von Board Manager 2.0 und 2.1.
+### 4. Zählung einstellen
+Unter **Zählung** pro Gerät wählen: per Hand, Kamera-Zähler (Webcams freigeben, Kameras kalibrieren) oder ArrowCam (Code der Kamera eingeben). Der Live-Test zeigt, ob Darts und das Ziehen der Darts erkannt werden.
+Die ArrowCam-Anbindung nutzt den Echtzeit-Kanal des ArrowMind-Projekts (öffentlicher Schlüssel in `js/counter.js`).
 
 ## Aufbau
 
@@ -138,11 +129,12 @@ css/style.css         Design
 js/config.js          Supabase-Zugang + Einstellungen
 js/store.js           Datenschicht (Supabase oder Demo/localStorage) + Login
 js/x01.js             Spiel-Engine, Checkout-Wege, Statistik
-js/autodarts.js       Autodarts-Board-Manager-Anbindung
+js/counter.js         Zählung: Hand, Kamera-Zähler, ArrowCam
+js/vendor/arrowmind-cam.js  Kamera-Zähler aus ArrowMind
 js/competition.js     Spielpläne, Tabellen, Gruppen, KO-Baum
 js/training.js        Trainingsspiele (Logik)
 js/bot.js             Computer-Gegner (Wurf-Simulation)
-js/views/*.js         Seiten (Start, Ligen, Turniere, Kalender, Spiel, Spielen, Statistik, Board-Check, Admin, Einstellungen)
+js/views/*.js         Seiten (Start, Ligen, Turniere, Kalender, Spiel, Spielen, Statistik, Zählung, Admin, Einstellungen)
 supabase/schema.sql   Datenbank-Tabellen, Rechte, Echtzeit
 ```
 

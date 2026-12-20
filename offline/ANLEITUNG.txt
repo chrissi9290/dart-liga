@@ -1,8 +1,8 @@
-DartPulse Turnier – Offline-Turniere mit Autodarts oder Eingabe am Tablet
-==========================================================================
+DartPulse Turnier – Offline-Turniere mit Eingabe am Tablet
+==========================================================
 
 Alles läuft auf deinem Turnier-PC. Ein Internetanschluss ist nicht nötig,
-nur ein Router bzw. WLAN, in dem PC, Tablets und Autodarts-Boards sind.
+nur ein Router bzw. WLAN, in dem PC und Tablets sind.
 
 
 EINMALIG VORBEREITEN (zu Hause, mit Internet)
@@ -14,12 +14,12 @@ EINMALIG VORBEREITEN (zu Hause, mit Internet)
    - Ein schwarzes Fenster öffnet sich, danach der Browser mit der Turnier-Zentrale.
    - Fragt Windows nach der Firewall: "Zugriff zulassen" für PRIVATE Netzwerke.
 4. Unbedingt einmal ohne Internet testen: Internetkabel am Router ziehen
-   und prüfen, ob die Autodarts-Boards weiter Würfe erkennen.
+   und prüfen, ob ein Tablet die Zentrale weiter erreicht.
 
 
 AM TURNIERTAG
 -------------
-1. Router einschalten (ohne Internet ist okay). PC und Autodarts-Boards
+1. Router einschalten (ohne Internet ist okay). PC und Tablets
    ins selbe Netzwerk.
 2. Am PC "DartPulse Turnier starten.bat" doppelt anklicken.
    Beim allerersten Start fragt Windows einmal nach Administratorrechten
@@ -27,26 +27,22 @@ AM TURNIERTAG
    Das schwarze Fenster während des ganzen Turniers offen lassen.
 
 EINMALIGE EINRICHTUNG DER BOARDS (ca. 2 Minuten)
-3. In der Zentrale "Einrichtung starten":
-   a) "Boards suchen" - der PC findet alle Autodarts im Netzwerk selbst.
-   b) "Per Dart zuordnen" - reihum in jedes Board einen Dart werfen:
-      das erste wird Board 1, das nächste Board 2 usw.
-   c) "Speichern" - jetzt erscheinen die QR-Codes. Am besten ausdrucken
-      und an die Boards kleben.
+3. In der Zentrale "Einrichtung starten": Anzahl der Boards wählen, bei
+   Bedarf Namen ändern, "Speichern und weiter" - jetzt erscheinen die
+   QR-Codes. Am besten ausdrucken und an die Boards kleben.
 4. Tablets koppeln: Kamera-App am Tablet öffnen, auf den QR-Code des Boards
    halten, Link antippen. Fertig - das Tablet ist angemeldet und zeigt den
    Board-Bildschirm. (Tablet muss im selben WLAN sein.)
-5. In der Zentrale zeigt die Tabelle "Boards" für jedes Board zwei Ampeln:
-   Autodarts verbunden / Tablet verbunden. Alles grün = bereit.
+5. In der Zentrale zeigt die Tabelle "Boards" für jedes Board, ob sein
+   Tablet verbunden ist. Alles grün = bereit.
 
-OHNE AUTODARTS (Eingabe am Tablet)
-   Kein Autodarts vorhanden? In der Einrichtung unter "Kein Autodarts?"
-   die Anzahl der Boards wählen und "Ohne Autodarts einrichten" klicken.
-   Gemischt geht auch: bei einzelnen Boards in der Liste
-   "ohne Autodarts (Eingabe am Tablet)" auswählen.
-   Am Tablet wird dann gezählt - die ganze Aufnahme als Summe (z. B. 60)
+ZÄHLEN AM TABLET
+   Gezählt wird am Tablet - die ganze Aufnahme als Summe (z. B. 60)
    oder Dart für Dart über das Tastenfeld. Ausbullen: eintippen, ob
    Bullseye, Bull, im Board oder daneben.
+   (Kamera-Zählung gibt es nur online auf dartpulse.de: Browser erlauben
+   die Kamera nur über eine sichere Verbindung, und die ArrowCam braucht
+   Internet.)
 
 TURNIER
 6. Spieler: "Spieler" -> Namen eintragen (ein Name pro Zeile).
@@ -54,7 +50,7 @@ TURNIER
    komplett einstellbar). Spieler auf der Turnierseite eintragen, starten.
 8. Freie Boards werden automatisch mit dem nächsten Spiel belegt. Am Tablet
    "Spiel starten" tippen, dann wird ausgebullt (wer näher an der Mitte ist,
-   in mm, beginnt). Autodarts zählt, Korrekturen über "Korrigieren".
+   beginnt). Korrekturen über "Korrigieren".
 9. Nach der Gruppenphase auf der Turnierseite "KO-Runde starten".
 10. Fernseher/Beamer: "Live-Ticker (Fernseher)" öffnen.
 
@@ -91,10 +87,8 @@ TIPPS
   * "Firewall freigeben (als Administrator).bat" mit Rechtsklick
     "Als Administrator ausführen" starten (falls die Abfrage beim ersten
     Start abgelehnt wurde).
-- Ein Board wird bei der Suche nicht gefunden?
-  * Im Assistenten "IP von Hand eingeben" (steht im Autodarts Board Manager).
-  * Gibt es eine Gäste-WLAN-Funktion, nicht das Gäste-WLAN nutzen
-    (dort können sich Geräte oft gegenseitig nicht sehen).
+- Gibt es eine Gäste-WLAN-Funktion, nicht das Gäste-WLAN nutzen
+  (dort können sich Geräte oft gegenseitig nicht sehen).
 - Fällt der PC kurz aus oder wird das Fenster geschlossen: einfach wieder starten.
   Alles ist gespeichert, die Tablets verbinden sich von selbst neu.
 
@@ -112,14 +106,7 @@ WICHTIGE HINWEISE
 - DartPulse Turnier ist kostenlos. Es wickelt keine Gebühren, kein Startgeld
   und kein Preisgeld ab.
 - DartPulse ist ein unabhängiges Projekt und steht in keiner Verbindung zu
-  Autodarts GmbH, Winmau, Nodor, Scolia oder anderen Herstellern. Genannte
-  Marken gehören ihren Inhabern und werden nur verwendet, um zu beschreiben,
-  mit welchen Geräten das Programm zusammenarbeiten kann.
-- Wer ein Zählsystem eines anderen Herstellers (z. B. Autodarts) verbindet,
-  nutzt es in eigener Verantwortung und muss selbst dessen Nutzungs-
-  bedingungen einhalten. Hinweis: Die Bedingungen von Autodarts erlauben die
-  Nutzung nur privat und nicht kommerziell; wer Turniere mit Startgeld
-  veranstaltet, sollte das vorher mit Autodarts klären. Jedes Turnier kann
-  auch ganz ohne Autodarts gespielt werden (Eingabe am Tablet).
+  Herstellern von Dartboards oder Zählsystemen. Genannte Marken gehören
+  ihren Inhabern.
 - Das Programm wird ohne Gewähr bereitgestellt. Bitte vor wichtigen
   Turnieren einmal testen.

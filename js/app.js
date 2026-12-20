@@ -32,7 +32,6 @@ const routes = [
   [/^\/einstellungen$/, lazy('settings', 'render'), ''],
   [/^\/admin$/, lazy('admin', 'render'), 'admin'],
   [/^\/board$/, lazy('board', 'render'), 'board'],
-  [/^\/board\/eigen$/, lazy('ownboard', 'render'), 'board'],
   [/^\/freunde$/, lazy('friends', 'render'), 'freunde'],
   [/^\/teams$/, lazy('teams', 'render'), 'teams'],
   [/^\/party$/, lazy('party', 'renderSetup'), 'spielen'],
@@ -103,12 +102,12 @@ async function updateBell() {
 function renderUserbox() {
   const box = $('#userbox');
   if (isLan) {
-    box.innerHTML = auth.isAdmin ? '<a href="#/board" class="ub-icon" title="Board-Check">🎯</a> <span class="badge gold">Turnierleitung</span>' : '<a class="btn small primary" href="#/login">PIN eingeben</a>';
+    box.innerHTML = auth.isAdmin ? '<span class="badge gold">Turnierleitung</span>' : '<a class="btn small primary" href="#/login">PIN eingeben</a>';
     return;
   }
   $('#navadmin').classList.toggle('hidden', !auth.isAdmin);
   if (auth.user) {
-    box.innerHTML = `<button class="ub-icon ub-bug" id="bugbtn" title="Fehler melden" aria-label="Fehler melden">⚑<span class="ub-bugtxt"> Fehler?</span></button><a href="#/board" class="ub-icon" title="Board-Check">🎯</a><a href="#/nachrichten" class="bell" title="Benachrichtigungen">🔔<span id="bellc" class="bellc hidden"></span></a><a href="#/einstellungen" title="Einstellungen">👤 <span class="ub-name">${esc(auth.user.name)}</span></a>${auth.isAdmin ? ' <span class="badge gold ub-admin">Admin</span>' : ''}`;
+    box.innerHTML = `<button class="ub-icon ub-bug" id="bugbtn" title="Fehler melden" aria-label="Fehler melden">⚑<span class="ub-bugtxt"> Fehler?</span></button><a href="#/board" class="ub-icon" title="Zählung">🎯</a><a href="#/nachrichten" class="bell" title="Benachrichtigungen">🔔<span id="bellc" class="bellc hidden"></span></a><a href="#/einstellungen" title="Einstellungen">👤 <span class="ub-name">${esc(auth.user.name)}</span></a>${auth.isAdmin ? ' <span class="badge gold ub-admin">Admin</span>' : ''}`;
   } else {
     box.innerHTML = `<a class="btn small primary" href="#/login">Anmelden</a>`;
   }
@@ -123,7 +122,7 @@ async function start() {
   if (isLan) {
     document.body.classList.add('lan');
     $('#mainnav').innerHTML = `<a href="#/" data-nav="home">Zentrale</a><a href="#/turniere" data-nav="turniere">Turniere</a><a href="#/spieler" data-nav="spieler">Spieler</a>
-      <a href="#/ticker" data-nav="ticker">Live</a><a href="#/board" data-nav="board">Board-Check</a><a href="#/admin" id="navadmin" class="hidden"></a>`;
+      <a href="#/ticker" data-nav="ticker">Live</a><a href="#/admin" id="navadmin" class="hidden"></a>`;
   }
   const demoBanner = isOnline || isLan ? '' : `<div class="banner">Demo-Modus: Daten werden nur in diesem Browser gespeichert. Für echte Online-Ligen Supabase einrichten (siehe README).</div>`;
   const banners = async () => { await loadMyBan().catch(() => {}); $('#modebanner').innerHTML = demoBanner + banBanner(); };

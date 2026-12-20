@@ -5,7 +5,7 @@ import { esc, $, $$, toast, fail, confirmBox, choose, num, needLogin } from '../
 import { newMultiGame, replayMulti, multiStats, multiLabel, GAME_TYPES, CRICKET_NUMS, currentVisit, cricketMarkSymbol, SHANGHAI_MAX_ROUNDS, isMulti } from '../multigame.js';
 import { visitFinal } from '../traindata.js';
 import { bullOffLocal } from '../bulloff.js';
-import { AutodartsBoard, getBoardSettings } from '../autodarts.js';
+import { Counter, getBoardSettings } from '../counter.js';
 import { padHtml, bindPad } from '../pad.js';
 import { say } from '../caller.js';
 import { dartLabel } from '../x01.js';
@@ -22,7 +22,7 @@ export async function renderSetup(main) {
   let list = prev?.players || [{ id: auth.user.id, name: auth.user.name }];
   const draw = () => {
     main.innerHTML = `<div class="pagehead"><h1>Partymodus</h1></div>
-    <p class="muted">Bis zu 8 Spieler am selben Board – Autodarts zählt mit, oder ihr tippt die Darts ein. Gäste brauchen kein Konto.</p>
+    <p class="muted">Bis zu 8 Spieler am selben Board – der Zähler zählt mit, oder ihr tippt die Darts ein. Gäste brauchen kein Konto.</p>
     <div class="grid c2">
       <div class="card"><h2>Spieler (${list.length}/8)</h2>
         <ol class="list party-players">${list.map((p, i) => `<li><span class="pnum">${i + 1}</span><b>${esc(p.name)}</b>${p.id === auth.user.id ? ' <span class="badge">du</span>' : ''}<span class="spacer"></span>
@@ -132,7 +132,7 @@ export async function renderPlay(main) {
     if (st.winner != null && !saved) { saved = true; saveTraining(st).catch(() => {}); }
   };
   const connect = () => {
-    board = new AutodartsBoard({
+    board = new Counter({
       onDart: d => act({ t: 'd', d }),
       onTakeout: () => { const st = replayMulti(game); visitFinal(currentVisit(st)?.darts); if (st.pendingNext) act({ t: 'next' }); else if (getBoardSettings().takeoutMiss && currentVisit(st)?.darts.length) act({ t: 'skip' }); },
       onStatus: (x, t) => { bstate = [x, t]; draw(); },
@@ -198,7 +198,7 @@ export async function renderOnline(main, m, gm, { me, mySide, isPlayer, isOrga, 
     const np = $('#nextp'); if (np) np.onclick = () => act({ t: 'next' });
   };
   if (isPlayer && !finished) {
-    board = new AutodartsBoard({
+    board = new Counter({
       onDart: d => act({ t: 'd', d }),
       onTakeout: () => { const st = replayMulti(game); visitFinal(currentVisit(st)?.darts); if (st.pendingNext) act({ t: 'next' }); else if (getBoardSettings().takeoutMiss && currentVisit(st)?.darts.length && canInput(st)) act({ t: 'skip' }); },
       onStatus: (x, t) => { bstate = [x, t]; draw(); },

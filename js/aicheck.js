@@ -2,31 +2,25 @@
 // (über die Supabase Edge Function "referee"). Claude prüft, ob das Bild zur Wertung passt.
 import { CONFIG } from './config.js';
 import { isOnline, getSupabase } from './store.js';
-import { camUrls } from './camera.js';
+import { counterStreams } from './counter.js';
 import { dartLabel } from './x01.js';
 import { openModal, esc } from './ui.js';
 
 export const aiAvailable = () => isOnline && !!CONFIG.aiReferee;
 
-// Bild aus einem MediaStream (Webcam/Handy/Gegner-Kamera) oder der Autodarts-Kamera holen
+// Bild aus einem MediaStream holen (Gegner-Kamera, Kamera-Zähler, Webcam/Handy)
 async function grab({ stream, cam = 0 }) {
   const canvas = document.createElement('canvas');
-  if (stream) {
-    const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.srcObject = stream;
-    await v.play(); await new Promise(r => setTimeout(r, 200));
-    canvas.width = v.videoWidth; canvas.height = v.videoHeight; canvas.getContext('2d').drawImage(v, 0, 0); v.pause();
-  } else {
-    const img = new Image(); img.crossOrigin = 'anonymous';
-    const [a, b] = camUrls(cam);
-    await new Promise((res, rej) => { img.onload = res; img.onerror = () => { if (img.src !== b) img.src = b; else rej(new Error('Kamera nicht erreichbar')); }; img.src = a; });
-    canvas.width = img.naturalWidth; canvas.height = img.naturalHeight; canvas.getContext('2d').drawImage(img, 0, 0);
-  }
+  stream = stream || counterStreams()[cam] || counterStreams()[0];
+  if (!stream) throw new Error('Kein Kamerabild – für die KI-Prüfung bitte den Kamera-Zähler nutzen oder eine Kamera teilen.');
+  const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.srcObject = stream;
+  await v.play(); await new Promise(r => setTimeout(r, 200));
+  canvas.width = v.videoWidth; canvas.height = v.videoHeight; canvas.getContext('2d').drawImage(v, 0, 0); v.pause();
   // verkleinern spart Kosten
   const max = 1024, k = Math.min(1, max / Math.max(canvas.width, canvas.height));
   const out = document.createElement('canvas'); out.width = Math.round(canvas.width * k); out.height = Math.round(canvas.height * k);
   out.getContext('2d').drawImage(canvas, 0, 0, out.width, out.height);
-  try { return out.toDataURL('image/jpeg', 0.85).split(',')[1]; }
-  catch { throw new Error('Der Board Manager gibt seine Kamerabilder nicht frei. Für die KI-Prüfung bitte eine Webcam oder das Handy als Kamera teilen.'); }
+  return out.toDataURL('image/jpeg', 0.85).split(',')[1];
 }
 
 export async function aiCheck({ darts, stream, cam }) {

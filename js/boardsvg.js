@@ -1,4 +1,4 @@
-// Einfache Board-Ansicht wie bei Autodarts: zeigt, wo die Darts der Aufnahme stecken.
+// Einfache Board-Ansicht: zeigt, wo die Darts der Aufnahme stecken.
 import { segmentAt, aimPoint } from './bot.js';
 import { dartLabel } from './x01.js';
 
@@ -33,7 +33,7 @@ function boardBase() {
 function dartPos(d, i) {
   if (d.s === 0 && !(isFinite(d.x) && isFinite(d.y))) return null; // Miss ohne Koordinaten
   if (isFinite(d.x) && isFinite(d.y)) {
-    // Autodarts liefert normierte Koordinaten; Vorzeichen der y-Achse prüfen wir am gemeldeten Feld
+    // Zählsysteme liefern normierte Koordinaten; Vorzeichen der y-Achse prüfen wir am gemeldeten Feld
     for (const [sx, sy] of [[1, 1], [1, -1]]) {
       const x = d.x * R.dOut * sx, yMath = d.y * R.dOut * sy;
       const seg = segmentAt(x, yMath);
@@ -62,7 +62,7 @@ function wireBase() {
   return s;
 }
 
-// Position in mm (y nach unten) aus Autodarts-Koordinaten, falls sie zum gemeldeten Feld passen
+// Position in mm (y nach unten) aus normierten Koordinaten, falls sie zum gemeldeten Feld passen
 export function dartMM(d) {
   if (!(isFinite(d?.x) && isFinite(d?.y))) return null;
   for (const [sx, sy] of [[1, 1], [1, -1]]) {

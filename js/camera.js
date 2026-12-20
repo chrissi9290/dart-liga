@@ -1,26 +1,6 @@
-// Kameras im Spiel
-// 1) Eigenes Board: MJPEG-Stream direkt vom Autodarts Board Manager (<img>)
-// 2) Gegner: Live-Übertragung per WebRTC (Signalisierung über Supabase Realtime,
-//    im Demo-Modus über BroadcastChannel). Quelle: Autodarts-Kamera (falls der Board
-//    Manager das erlaubt) oder Webcam/Handy-Kamera.
-import { getBoardSettings } from './autodarts.js';
+// Kameras im Spiel: Live-Übertragung per WebRTC (Signalisierung über Supabase Realtime,
+// im Demo-Modus über BroadcastChannel). Quelle: Kamera des Zählers, Webcam oder Handy-Kamera.
 import { isOnline, getSupabase } from './store.js';
-
-// Vor-Ort-Turnier: Kameras des jeweiligen Boards statt der Board-Einstellung dieses Geräts
-let camOverride = null;
-export const setCamHost = (host, port) => { camOverride = host ? { host, port: port || 3180 } : null; };
-export function camUrls(i) {
-  const s = camOverride || getBoardSettings();
-  const base = `http://${s.host}:${s.port}`;
-  return [`${base}/api/streams/cams/${i}`, `${base}/api/streams/live?cam=${i}`];
-}
-
-// <img> mit automatischem Wechsel auf die ältere Stream-Adresse
-export function camImgHtml(i, cls = '') {
-  const [a, b] = camUrls(i);
-  return `<img class="${cls}" src="${a}" data-alt="${b}" alt="Autodarts-Kamera ${i + 1}"
-    onerror="if(this.dataset.alt){this.src=this.dataset.alt;this.dataset.alt='';}else{this.replaceWith(Object.assign(document.createElement('div'),{className:'cam-missing',textContent:'Kamera ${i + 1} nicht erreichbar'}));}">`;
-}
 
 const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
 const cid = () => Math.random().toString(36).slice(2, 10);
@@ -62,19 +42,10 @@ export class CamLink {
     this.setLocal(stream, () => stream.getTracks().forEach(t => t.stop()));
     return stream;
   }
-  async shareAutodarts(i) {
-    // Der Stream muss CORS erlauben, sonst darf der Browser die Bilder nicht weitergeben.
-    const img = new Image(); img.crossOrigin = 'anonymous';
-    const [a, b] = camUrls(i);
-    await new Promise((res, rej) => { img.onload = res; img.onerror = () => { if (img.src !== b) img.src = b; else rej(new Error('Autodarts-Kamera nicht erreichbar')); }; img.src = a; });
-    const canvas = document.createElement('canvas');
-    canvas.width = img.naturalWidth || 1280; canvas.height = img.naturalHeight || 720;
-    const ctx = canvas.getContext('2d');
-    let stream;
-    try { ctx.drawImage(img, 0, 0, canvas.width, canvas.height); canvas.getContext('2d').getImageData(0, 0, 1, 1); stream = canvas.captureStream(12); }
-    catch { img.src = ''; throw new Error('Der Board Manager erlaubt das Weitergeben seiner Kamerabilder nicht. Bitte Webcam oder Handy nutzen.'); }
-    const timer = setInterval(() => { try { ctx.drawImage(img, 0, 0, canvas.width, canvas.height); } catch { } }, 80);
-    this.setLocal(stream, () => { clearInterval(timer); img.src = ''; stream.getTracks().forEach(t => t.stop()); });
+  // vorhandenen Stream teilen (z. B. die Kamera des Kamera-Zählers) – wird beim Beenden nicht gestoppt
+  async shareStream(stream) {
+    if (!stream) throw new Error('Keine Kamera');
+    this.setLocal(stream, () => { });
     return stream;
   }
   setLocal(stream, cleanup) {

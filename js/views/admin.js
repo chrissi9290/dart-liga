@@ -46,7 +46,7 @@ export async function render(main) {
         : '<div class="empty">Nichts offen. Einsprüche, strittige oder unbestätigte Ergebnisse und verpasste Termine erscheinen hier.</div>'}</div>
     <details class="card features-card" ${Object.values(featureState()).some(v => !v) ? '' : 'open'}><summary><h2 style="display:inline">Funktionen freischalten</h2>
       <small class="muted"> · ${FEATURES.filter(f => isOn(f.key)).length} von ${FEATURES.length} an</small></summary>
-      <p class="muted">Was hier aus ist, verschwindet komplett – aus dem Menü, von der Startseite und von allen Seiten, auch für dich. Ein direkter Link zeigt nur „Kommt bald“. Spiele, Board-Check, Einstellungen und das Spielen eigener Liga-Spiele sind immer an.</p>
+      <p class="muted">Was hier aus ist, verschwindet komplett – aus dem Menü, von der Startseite und von allen Seiten, auch für dich. Ein direkter Link zeigt nur „Kommt bald“. Spiele, Zählung, Einstellungen und das Spielen eigener Liga-Spiele sind immer an.</p>
       <label class="row" style="color:var(--text);margin-bottom:10px"><input type="checkbox" id="preview" ${previewOn() ? 'checked' : ''}> Admin-Vorschau auf diesem Gerät: gesperrte Bereiche trotzdem anzeigen (mit 🔒, zum Testen)</label>
       <form id="ffeat"><div class="feat-grid">${FEATURES.map(f => `<label class="feat"><input type="checkbox" name="${f.key}" ${isOn(f.key) ? 'checked' : ''}>
         <span><b>${esc(f.label)}</b><br><small class="muted">${esc(f.desc)}</small></span></label>`).join('')}</div>

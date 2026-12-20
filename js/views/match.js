@@ -48,7 +48,7 @@ export async function render(main, id) {
         ${m.scheduled_at && m.status === 'scheduled' && canEdit ? ' <button class="btn small danger" id="cancelterm">Termin absagen</button>' : ''}</p>
       ${m.bye ? '<p>Freilos – kampflos weiter.</p>' : ''}
       <div class="row" style="justify-content:center">
-        ${ready && m.status !== 'done' && canEdit && !isTeamMatch ? `<a class="btn primary" href="#/live/${id}">🎯 Spiel starten (Autodarts)</a>${m.pending_result || !auth.isAdmin ? '' : '<button class="btn" id="manual" title="Nur für Notfälle, z. B. wenn Autodarts ausfällt">Ergebnis eintragen (Admin)</button>'}` : ''}
+        ${ready && m.status !== 'done' && canEdit && !isTeamMatch ? `<a class="btn primary" href="#/live/${id}">🎯 Spiel starten</a>${m.pending_result || !auth.isAdmin ? '' : '<button class="btn" id="manual" title="Nur für Notfälle, z. B. wenn die Zählung ausfällt">Ergebnis eintragen (Admin)</button>'}` : ''}
         ${ready && m.status !== 'done' && m.status !== 'live' && isPlayer && m.kind !== 'friendly' ? '<button class="btn ghost danger" id="decline">Spiel abgeben</button>' : ''}
         ${m.status === 'live' && !canEdit ? `<a class="btn primary" href="#/live/${id}">Live zuschauen</a>` : ''}
         ${ready && !isTeamMatch && m.status !== 'done' && canSee('overlay') ? '<button class="btn ghost" id="ovl" title="Scoreboard als Einblendung für OBS, YouTube oder Twitch">🎥 Stream-Overlay</button>' : ''}
@@ -287,7 +287,7 @@ function defaultSlot() { const d = new Date(); d.setDate(d.getDate() + 1); d.set
 
 function manualResult(m, gm) {
   const opts = n => Array.from({ length: gm.target + 1 }, (_, i) => `<option ${i === n ? 'selected' : ''}>${i}</option>`).join('');
-  openModal(`<h2>${auth.isAdmin ? 'Ergebnis eintragen' : 'Ergebnis melden'}</h2><p class="muted">Z. B. wenn ihr auf play.autodarts.io gespielt habt. Gewinner braucht ${gm.target} ${gm.unit}.${auth.isAdmin ? '' : ' Das Ergebnis zählt erst, wenn dein Gegner es bestätigt.'}</p>
+  openModal(`<h2>${auth.isAdmin ? 'Ergebnis eintragen' : 'Ergebnis melden'}</h2><p class="muted">Z. B. wenn ihr woanders gespielt habt. Gewinner braucht ${gm.target} ${gm.unit}.${auth.isAdmin ? '' : ' Das Ergebnis zählt erst, wenn dein Gegner es bestätigt.'}</p>
     <form id="fres"><div class="fields"><div><label>${esc(pname(m.p1))}</label><select name="a">${opts(0)}</select></div><div><label>${esc(pname(m.p2))}</label><select name="b">${opts(0)}</select></div></div>
     <div class="fields" style="margin-top:12px"><div><label>Average ${esc(pname(m.p1))} (optional)</label><input name="avg1" type="number" step="0.01" min="0" max="180"></div>
       <div><label>Average ${esc(pname(m.p2))} (optional)</label><input name="avg2" type="number" step="0.01" min="0" max="180"></div></div>

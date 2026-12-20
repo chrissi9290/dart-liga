@@ -2,7 +2,7 @@ import { db, auth, pname, players } from '../store.js';
 import { placementCard, myPlacement } from '../placement.js';
 import { esc, $, $$, toast, fail, openModal, fmtDT, num, autoRefresh, confirmBox, needLogin } from '../ui.js';
 import { MODES, newTraining, replay, optsText, compare, DAILY_PLAN, newSeed } from '../training.js';
-import { AutodartsBoard, getBoardSettings } from '../autodarts.js';
+import { Counter, getBoardSettings } from '../counter.js';
 import { dartLabel, dartValue } from '../x01.js';
 import { LEVELS } from '../bot.js';
 import { padHtml, bindPad } from '../pad.js';
@@ -46,7 +46,7 @@ export async function renderHome(main) {
     });
     const lb = [...lbRows.values()].sort((a, b) => compare(lbMode, +b.score, +a.score)).slice(0, 10);
 
-    main.innerHTML = `<div class="pagehead"><h1>Training</h1><div class="row" id="bstat"><span class="dot"></span> Prüfe Autodarts …</div></div>
+    main.innerHTML = `<div class="pagehead"><h1>Training</h1><div class="row" id="bstat"></div></div>
     ${myPlacement() == null ? placementCard() : ''}
     ${invites.length ? `<div class="card" style="border-color:var(--gold)"><h2>⚔️ Duell-Einladungen</h2><ul class="list">${invites.map(d => `<li>
       <div><b>${esc(pname(d.p1))}</b> fordert dich heraus: <b>${esc(MODES[d.mode].name)}</b><br><small class="muted">${esc(optsText(d.mode, d.opts))}</small></div><span class="spacer"></span>
@@ -181,7 +181,7 @@ function optionsDialog(mode, onStart, btn = 'Los geht’s') {
 }
 
 /* =================== gemeinsamer Übungs-Ablauf =================== */
-// Zeigt eine Übung an, nimmt Darts von Autodarts oder vom Tastenfeld an.
+// Zeigt eine Übung an, nimmt Darts vom Zähler oder vom Tastenfeld an.
 function runDrill(root, game, { title, onChange, onFinish, side, finishHtml }) {
   let mod = 1, board = null, bstate = ['off', 'nicht verbunden'], finished = false;
 
@@ -201,13 +201,14 @@ function runDrill(root, game, { title, onChange, onFinish, side, finishHtml }) {
     if (r.st.done && !finished) { finished = true; onFinish && onFinish(game, r); draw(r); }
   };
 
+  const hand = getBoardSettings().mode === 'hand';
   const draw = (r = replay(game)) => {
     const { st, view: v } = r;
     const showVisit = st.visitPos > 0 ? st.visit : [];
     root.innerHTML = `<div class="pagehead"><div><a href="#/training" class="muted">← Training</a><h1 style="margin-top:4px">${esc(title)}</h1>
         <div class="muted">${esc(optsText(game.mode, game.opts))}</div></div>
-      <div class="row"><span class="dot ${bstate[0] === 'connected' ? 'on' : bstate[0] === 'error' ? 'err' : ''}"></span><small>${esc(bstate[1])}</small>
-        ${board ? '<button class="btn small" id="bdis">Trennen</button>' : '<button class="btn small primary" id="bcon">Autodarts verbinden</button>'}</div></div>
+      ${hand ? '<div class="row"><span class="badge">⌨ Eingabe per Hand</span> <a class="btn small ghost" href="#/board">Zählung</a></div></div>' : `<div class="row"><span class="dot ${bstate[0] === 'connected' ? 'on' : bstate[0] === 'error' ? 'err' : ''}"></span><small>${esc(bstate[1])}</small>
+        ${board ? '<button class="btn small" id="bdis">Zähler aus</button>' : '<button class="btn small primary" id="bcon">Zähler starten</button>'}</div></div>`}
     <div class="grid c2">
       <div class="pboard active" style="text-align:center">
         <div class="name" style="justify-content:center">${esc(v.sub || '')}</div>
@@ -221,7 +222,7 @@ function runDrill(root, game, { title, onChange, onFinish, side, finishHtml }) {
         ${st.done ? '' : `<div class="visit">${[0, 1, 2].map(i => `<div class="d ${showVisit[i] ? 'filled' : ''}">${showVisit[i] ? dartLabel(showVisit[i]) : ''}</div>`).join('')}
           <div class="sum">${showVisit.reduce((a, d) => a + dartValue(d), 0) || ''}</div></div>`}
         ${st.done ? (finishHtml ? finishHtml(r) : '') : `<div class="card">${padHtml(mod)}
-          <div class="row" style="margin-top:10px"><small class="muted">Mit Autodarts kommen die Darts automatisch – das Tastenfeld ist zum Korrigieren.</small><span class="spacer"></span><button class="btn small ghost" id="giveup">Beenden</button></div></div>`}
+          <div class="row" style="margin-top:10px"><small class="muted">${hand ? 'Tippe jeden Dart ein.' : 'Der Zähler trägt die Darts ein – das Tastenfeld ist zum Korrigieren.'}</small><span class="spacer"></span><button class="btn small ghost" id="giveup">Beenden</button></div></div>`}
       </div>
     </div>`;
     bindPad(root, { mod: { get: () => mod, set: v2 => mod = v2 }, onDart: d => act({ d }), onUndo: undo, onSkip: () => act({ skip: 1 }), redraw: () => draw() });
@@ -232,7 +233,7 @@ function runDrill(root, game, { title, onChange, onFinish, side, finishHtml }) {
 
   const connect = () => {
     if (board) return;
-    board = new AutodartsBoard({
+    board = new Counter({
       onDart: d => act({ d }),
       onTakeout: () => { if (getBoardSettings().takeoutMiss) act({ skip: 1 }); },
       onStatus: (s, text) => { bstate = [s, text]; draw(); },
@@ -241,7 +242,7 @@ function runDrill(root, game, { title, onChange, onFinish, side, finishHtml }) {
   };
 
   draw();
-  if (getBoardSettings().autoConnect) connect();
+  if (!hand && getBoardSettings().autoConnect) connect();
   return {
     redraw: () => draw(),
     stop: () => { finished = true; if (board) board.disconnect(); board = null; },

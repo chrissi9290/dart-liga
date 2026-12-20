@@ -1,5 +1,5 @@
 // KI-Schiedsrichter (Stufe 1): prüft jede Aufnahme direkt im Browser auf Auffälligkeiten.
-// Grundlage sind die Autodarts-Daten (Feld, Koordinaten, Zeitpunkt) und der Spielverlauf.
+// Grundlage sind die Zähler-Daten (Feld, Koordinaten, Zeitpunkt) und der Spielverlauf.
 import { dartMM, RINGS } from './boardsvg.js';
 import { segmentAt } from './bot.js';
 import { dartLabel } from './x01.js';

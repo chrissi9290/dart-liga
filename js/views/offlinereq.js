@@ -10,7 +10,7 @@ const intro = `<div class="card ofr-intro">
   <h1 class="mb0">Offline-Modus</h1>
   <p class="lead-s">Turniere im Vereinsheim – auch ganz ohne Internet. Ein Windows-PC startet das Turnierprogramm, die Tablets an den Boards werden per QR-Code verbunden.</p>
   <ul class="ofr-list">
-    <li><b>Bis zu 8 Boards</b> – gezählt mit Autodarts oder per Hand</li>
+    <li><b>Bis zu 8 Boards</b> – gezählt per Eingabe am Tablet</li>
     <li><b>Turnierleitung per PIN</b> – freie Boards werden automatisch mit dem nächsten Spiel belegt</li>
     <li><b>Alles bleibt vor Ort</b> im eigenen WLAN, mit automatischen Sicherungen</li>
     <li><b>Live ins Netz</b> – sobald Internet da ist, steht der Stand auf dartpulse.de (nur von eurem gekoppelten PC)</li>

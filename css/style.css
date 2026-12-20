@@ -249,7 +249,7 @@ details summary{cursor:pointer;font-family:var(--cond);font-weight:700;font-size
 .star-input button{background:none;border:0;color:var(--gold);font-size:1.8rem;line-height:1;cursor:pointer;padding:0 2px}
 
 /* ==========================================================
-   Spielansicht nebeneinander (wie Autodarts) + Bild-in-Bild
+   Spielansicht nebeneinander + Bild-in-Bild
    ========================================================== */
 .duel-cap{background:var(--red);color:#fff;font-family:var(--cond);font-weight:700;font-style:italic;padding:4px 14px;border-radius:4px 4px 0 0;display:inline-block}
 .duel{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}

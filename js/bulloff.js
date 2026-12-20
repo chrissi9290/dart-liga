@@ -2,7 +2,7 @@
 // Wertung: Wer näher an der Mitte ist (Abstand in mm vom Zählsystem), beginnt – auch innerhalb von Bull und Bullseye.
 //   Ohne Koordinaten (per Hand): Bullseye (50) vor Bull (25) vor Treffer im Board. Daneben verliert immer.
 //   Nicht zu unterscheiden: nochmal, in umgekehrter Reihenfolge.
-import { AutodartsBoard, getBoardSettings } from './autodarts.js';
+import { Counter, getBoardSettings } from './counter.js';
 import { boardSvg } from './boardsvg.js';
 import { dartLabel } from './x01.js';
 import { openModal, esc, $, $$ } from './ui.js';
@@ -55,7 +55,8 @@ export function decideBull(throws, contenders) {
   return { retry: top.map(x => x.i) };
 }
 
-const boardOpts = board => board === false ? null : board || (getBoardSettings().autoConnect ? {} : null);
+// Zählt das Gerät per Hand (oder ist das Board ausdrücklich ohne Zählung), wird gleich eingetragen
+const boardOpts = board => board === false || getBoardSettings().mode === 'hand' ? null : board || (getBoardSettings().autoConnect ? {} : null);
 
 /* ---------- Am selben Board (vor Ort, Party, lokal) ---------- */
 // names: Anzeigenamen in Spielerreihenfolge. Ergebnis: Index des Beginners oder null (abgebrochen).
@@ -117,11 +118,11 @@ export function bullOffLocal({ names, board = undefined, title = 'Ausbullen' }) 
 
     const bo = boardOpts(board);
     if (bo) {
-      ad = new AutodartsBoard({ host: bo.host, port: bo.port, onDart: d => onDart(d),
+      ad = new Counter({ onDart: d => onDart(d),
         onTakeout: () => { if (result) finish(result.winner); },
-        onStatus: (s, text) => { bstate = [s, text]; draw(); } });
+        onStatus: (s, text) => { bstate = [s, text]; if (s === 'error') manualOpen = true; draw(); } });
       try { ad.connect(); } catch { }
-    } else { bstate = ['off', board === false ? 'Ohne Autodarts – bitte eintragen, was getroffen wurde' : 'kein Zählsystem verbunden – per Hand eintragen']; manualOpen = true; }
+    } else { bstate = ['off', 'Eingabe per Hand – bitte eintragen, was getroffen wurde']; manualOpen = true; }
     draw();
   });
 }

@@ -47,7 +47,7 @@ async function draw_(main) {
     <div class="stage-board">${boardSvg}</div>
     <div class="stage-copy">
       <h1 class="stage-title">${auth.user ? `Hallo <em>${esc(auth.user.name)}</em>.` : `Willkommen bei <em>${esc(CONFIG.siteName)}</em>.`}</h1>
-      <p class="stage-lead">Ligen über eine Saison, Turniere an einem Abend, Training und Online-Spiele mit Autodarts. Dein Board ist die Bühne.</p>
+      <p class="stage-lead">Ligen über eine Saison, Turniere an einem Abend, Training und Online-Spiele – gezählt per Hand, Kamera oder ArrowCam. Dein Board ist die Bühne.</p>
       ${nextHtml}
       ${liveHtml}
       <div class="row stage-actions">

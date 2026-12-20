@@ -50,8 +50,9 @@ TURNIER
 10. Fernseher/Beamer: "Live-Ticker (Fernseher)" öffnen.
 
 LIVE IM INTERNET (optional)
-11. Online unter Admin -> "Offline-Turniere live übertragen" einen Live-Code
-    erzeugen (einmal pro Turnier oder dauerhaft für alle).
+11. Den Live-Code findest du online auf dartpulse.de unter "Offline-Modus"
+    (nach der Freigabe). Im Turnierprogramm unter "Live im Internet"
+    eintragen und "Übertragung starten".
 12. Dem Turnier-PC Internet geben, z. B. Handy per USB-Kabel anschließen und
     am Handy "USB-Tethering" einschalten. Das WLAN/Netzwerk für die Tablets
     bleibt wie es ist.

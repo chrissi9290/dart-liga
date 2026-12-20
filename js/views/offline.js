@@ -88,7 +88,7 @@ export async function renderHome(main) {
       <form id="fonline" class="row" style="margin:8px 0"><input name="code" placeholder="Live-Code, z. B. ABCDE-FGH23" value="" maxlength="40" style="max-width:220px" autocomplete="off">
         <button class="btn ${on.enabled ? 'ghost' : 'primary'}">${on.enabled ? 'Code ändern' : 'Übertragung starten'}</button>
         ${on.enabled ? '<button type="button" class="btn ghost" id="onstop">Übertragung stoppen</button>' : ''}</form>
-      <p class="muted"><small>Den Live-Code erzeugst du einmal online unter Admin → „Offline-Turniere live übertragen“.${on.hasCode ? ` Eingetragen: <b>${esc(on.codeHint)}</b>` : ''}</small></p>
+      <p class="muted"><small>Den Live-Code findest du online auf dartpulse.de unter „Offline-Modus“ (nach der Freigabe).${on.hasCode ? ` Eingetragen: <b>${esc(on.codeHint)}</b>` : ''}</small></p>
       ${on.enabled ? `<p id="onstat">${onlineLine(on)}</p>` : ''}
       ${on.publicUrl ? `<div class="row" style="align-items:center;gap:16px"><div class="qr-card" style="max-width:170px;padding:8px">${qrMod.qrSvg(on.publicUrl, { size: 150 })}</div>
         <div><b>Link für Zuschauer:</b><br><span style="word-break:break-all">${esc(on.publicUrl)}</span><br><small class="muted">QR-Code auf den Fernseher oder ans Plakat – Zuschauer verfolgen alles am Handy.</small></div></div>` : ''}`}

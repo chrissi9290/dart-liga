@@ -47,6 +47,7 @@ export async function renderLobby(main) {
       </div>
       ${canSee('gastspiel') || canSee('party') ? `<div class="card"><h2>Zu Hause mit Gästen</h2>
         ${canSee('party') ? '<p class="muted" style="margin-top:0">Mehr als zwei Spieler oder Lust auf Cricket? <a href="#/party">Zum Partymodus (bis 8 Spieler)</a></p>' : ''}
+        <p class="muted" style="margin-top:0">Turnier im Vereinsheim ohne Internet? <a href="#/offline-modus">Offline-Modus für Vereine</a></p>
         ${canSee('gastspiel') ? `<p class="muted">Für Mitspieler ohne Konto: Namen eintippen und am selben Board loslegen. Das Ergebnis zählt nicht für Ligen.</p>
         <form id="fl">
           <div class="fields"><div><label>Spieler 1</label><input name="p1" value="${esc(auth.user.name)}" maxlength="24" required list="plist"></div>

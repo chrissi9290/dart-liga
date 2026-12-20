@@ -7,7 +7,7 @@ let sb = null;
 export const getSupabase = () => sb;
 
 const TABLES = ['app_settings', 'bug_reports', 'visit_snaps', 'sanctions', 'profiles', 'seasons', 'season_members', 'leagues', 'league_members', 'tournaments', 'tournament_members',
-  'matches', 'proposals', 'messages', 'player_stats', 'training_results', 'training_duels', 'friendships', 'ratings', 'notifications', 'push_subscriptions', 'newsletters', 'polls', 'poll_votes', 'league_messages', 'certificates'];
+  'matches', 'proposals', 'messages', 'player_stats', 'training_results', 'training_duels', 'friendships', 'ratings', 'notifications', 'push_subscriptions', 'newsletters', 'polls', 'poll_votes', 'league_messages', 'certificates', 'offline_requests'];
 
 /* ---------------- lokales Backend ---------------- */
 const LS = 'dartliga:';
@@ -413,5 +413,11 @@ export async function rpc(name, args) {
   if (name === 'newsletter_unsubscribe') return false;
   if (name === 'poll_results') { const vs = await db.list('poll_votes', { poll_id: args.p_poll }); const counts = {}; vs.forEach(v => (v.choices || []).forEach(c => { counts[c] = (counts[c] || 0) + 1; })); return { voters: vs.length, counts }; }
   if (name === 'poll_notify') return 0;
+  if (name === 'offline_mark_download') return null;
+  if (name === 'offline_decide') {
+    const st = { approve: 'approved', reject: 'rejected', revoke: 'revoked' }[args.p_action];
+    const tok = args.p_action === 'approve' ? Math.random().toString(36).slice(2, 7).toUpperCase() + '-' + Math.random().toString(36).slice(2, 7).toUpperCase() : null;
+    return db.update('offline_requests', args.p_id, { status: st, admin_note: args.p_note || null, decided_at: new Date().toISOString(), ...(tok ? { live_token: tok } : args.p_action === 'revoke' ? { live_token: null } : {}) });
+  }
   throw new Error('Unbekannte Funktion ' + name);
 }

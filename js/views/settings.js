@@ -21,6 +21,7 @@ export async function render(main) {
     </div>
 
     <div class="card" id="ncard"></div>
+    <div class="card"><h2>Für Vereine: Offline-Modus</h2><p class="muted" style="margin-top:0">Turniere im Vereinsheim, auch ohne Internet – mit bis zu 8 Boards. Auf Anfrage nach Freigabe.</p><a class="btn" href="#/offline-modus">Offline-Modus ansehen und anfragen</a></div>
     <div class="card"><h2>Autodarts</h2>
       <p class="muted">Verbindung, IP-Adresse und Live-Test findest du im Board-Check.</p>
       <a class="btn primary" href="#/board">Zum Board-Check</a>

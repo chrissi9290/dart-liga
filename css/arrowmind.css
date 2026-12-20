@@ -438,3 +438,22 @@ body:has(.facechat) .gchat{bottom:240px}
 .bc-leg i{width:14px;height:14px;border-radius:50%;border:2px solid #fff;flex:none}
 .bc-leg span{margin-left:auto;font-family:var(--cond);font-weight:600}
 @media (max-width:640px){.bc-grid{grid-template-columns:1fr}}
+
+/* ---------- Offline-Modus für Vereine ---------- */
+.ofr-intro .eyebrow-s{margin:0 0 6px;color:var(--orange);font-weight:600}
+.ofr-intro .lead-s{font-size:1.08rem;color:var(--white);opacity:.85;max-width:720px}
+.ofr-list{margin:14px 0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+.ofr-form{display:grid;grid-template-columns:2fr 2fr 1fr;gap:12px}
+.ofr-form textarea{width:100%}
+@media (max-width:700px){.ofr-form{grid-template-columns:1fr}}
+.ofr-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:14px 0}
+.ofr-steps>div{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:14px}
+.ofr-steps p{margin:6px 0 10px}
+@media (max-width:800px){.ofr-steps{grid-template-columns:1fr}}
+.ofr-code{font-family:var(--cond);font-size:1.5rem;font-weight:700;letter-spacing:.08em;margin:4px 0 8px;color:var(--amb)}
+.ofr-note{background:var(--bg2);border-left:3px solid var(--orange);padding:8px 12px;border-radius:8px}
+.ofr-ok{border-color:rgba(47,220,152,.4)}
+.ofr-pkg{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin-bottom:10px}
+.ofr-ul{list-style:none;padding:0;margin:8px 0;display:flex;flex-direction:column;gap:10px}
+.ofr-item{display:flex;gap:12px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--bg2)}
+.ofr-msg{margin:6px 0 0;font-size:.92rem;opacity:.85;white-space:pre-wrap}

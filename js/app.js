@@ -16,6 +16,7 @@ const routes = [
   [/^\/?$/, lazy('home', 'render'), 'home'],
   [/^\/login$/, lazy('login', 'render'), ''],
   [/^\/passwort-neu$/, lazy('login', 'renderNewPassword'), ''],
+  [/^\/offline-modus$/, lazy('offlinereq', 'render'), ''],
   [/^\/ligen$/, lazy('leagues', 'renderList'), 'ligen'],
   [/^\/liga\/([\w-]+)$/, lazy('leagues', 'renderDetail'), 'ligen'],
   [/^\/turniere$/, lazy('tournaments', 'renderList'), 'turniere'],

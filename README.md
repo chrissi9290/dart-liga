@@ -166,3 +166,12 @@ Nach dem Ende eines Turniers (Finale gespielt) oder einer Liga („Liga abschlie
 - Auf der Turnier- bzw. Liga-Seite gibt es danach den Bereich „🏅 Urkunden“ zum Herunterladen; Admins können dort erneut senden.
 - Im Admin-Bereich: Beispiel-Urkunden ansehen.
 - Einrichtung: `supabase/update-17-urkunden.sql` ausführen und die Edge Function `supabase/functions/certificates` (index.ts + cert.js) anlegen, „Verify JWT“ aus. Sie nutzt dieselben Secrets wie der Newsletter. Die Schrift liegt in `fonts/cert-glyphs.json`.
+
+## Offline-Modus für Vereine (Update 20)
+Andere Vereine können den Offline-Modus nutzen – nach Freigabe durch den Admin.
+- Spieler fragen unter **#/offline-modus** an (Link in Einstellungen und auf „Spielen“): Verein, Ort, Boards, Nachricht.
+- Der Admin bekommt eine Benachrichtigung und entscheidet unter Admin → „Offline-Modus – Freigaben“ (Freigeben / Ablehnen / Freigabe entziehen).
+- Bei der Freigabe wird automatisch eine Live-Übertragung mit Live-Code angelegt. Der Spieler sieht Download und Code auf seiner Seite.
+- Das Paket liegt im **privaten Speicher „offline“** (Supabase Storage). Herunterladen können es nur Admins und freigegebene Spieler (zeitlich begrenzter Link). Hochladen: Admin → „Paket hochladen …“ mit `DartPulse-Turnier.zip` aus `sh offline/paket-bauen.sh`.
+- „Freigabe entziehen“ sperrt den Download und macht den Live-Code ungültig.
+- Einrichtung: `supabase/update-20-offline-freigabe.sql` ausführen.

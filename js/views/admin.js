@@ -146,7 +146,7 @@ export async function render(main) {
     };
     $$('[data-offpair]').forEach(b => b.onclick = async () => {
       const code = (prompt('Code vom Turnier-PC (steht unter „Live im Internet“):') || '').trim(); if (!code) return;
-      try { const r = await rpc('offline_pair_confirm', { p_code: code, p_event: b.dataset.offpair }); toast(`${r?.label || 'Turnier-PC'} verbunden`); draw(); } catch (err) { fail(err); }
+      try { const r = await rpc('offline_pair_confirm', { p_code: code, p_event: b.dataset.offpair }); if (r?.error) throw new Error(r.error); toast(`${r?.label || 'Turnier-PC'} verbunden`); draw(); } catch (err) { fail(err); }
     });
     $$('[data-offunpair]').forEach(b => b.onclick = async () => {
       if (!await confirmBox('Alle PCs dieser Übertragung trennen? Sie können dann nichts mehr senden.')) return;

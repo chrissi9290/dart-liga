@@ -92,6 +92,7 @@ export async function render(main) {
       const btn = fp.querySelector('button'); btn.disabled = true;
       try {
         const r = await rpc('offline_pair_confirm', { p_code: code });
+        if (r?.error) throw new Error(r.error);
         toast(`${r?.label || 'Turnier-PC'} ist verbunden`);
         if (pairParam()) history.replaceState(null, '', '#/offline-modus');
         draw();

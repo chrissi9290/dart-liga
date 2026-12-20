@@ -70,9 +70,11 @@ revoke all on function public.offline_pair_start(text, text) from public;
 grant execute on function public.offline_pair_start(text, text) to anon, authenticated;
 
 -- 2. Verein (angemeldet): Code bestätigen. Admins dürfen eine Übertragung angeben (p_event).
+--    Ein falscher Code wird gezählt (8 in 15 Minuten = Sperre) und als {error} zurückgegeben – kein raise,
+--    sonst würde der Fehlversuch mit zurückgerollt.
 create or replace function public.offline_pair_confirm(p_code text, p_event uuid default null) returns json
 language plpgsql security definer set search_path = public as $$
-declare pr offline_pairings; ev uuid; c text;
+declare pr offline_pairings; ev uuid; c text; rq offline_requests;
 begin
   if auth.uid() is null then raise exception 'Bitte anmelden'; end if;
   if (select count(*) from offline_pair_fails where user_id = auth.uid() and at > now() - interval '15 minutes') >= 8 then
@@ -83,16 +85,23 @@ begin
     ev := p_event;
     if not exists (select 1 from offline_events where id = ev) then raise exception 'Übertragung nicht gefunden'; end if;
   else
-    select event_id into ev from offline_requests where user_id = auth.uid() and status = 'approved' and event_id is not null
-      order by decided_at desc nulls last limit 1;
-    if ev is null then raise exception 'Für dein Konto ist der Offline-Modus nicht freigegeben'; end if;
+    select * into rq from offline_requests where user_id = auth.uid() and status = 'approved'
+      order by decided_at desc nulls last limit 1 for update;
+    if rq.id is null then raise exception 'Für dein Konto ist der Offline-Modus nicht freigegeben'; end if;
   end if;
   c := upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
   if length(c) = 8 then c := substr(c, 1, 4) || '-' || substr(c, 5, 4); end if;
   select * into pr from offline_pairings where code = c and expires_at > now() for update;
   if pr.code is null then
     insert into offline_pair_fails (user_id) values (auth.uid());
-    raise exception 'Code unbekannt oder abgelaufen – am Turnier-PC einen neuen Code anzeigen lassen';
+    return json_build_object('error', 'Code unbekannt oder abgelaufen – am Turnier-PC einen neuen Code anzeigen lassen');
+  end if;
+  if p_event is null then
+    ev := rq.event_id;
+    if ev is null or not exists (select 1 from offline_events where id = ev) then   -- Übertragung fehlt: neu anlegen
+      insert into offline_events (name, created_by) values (rq.club, auth.uid()) returning id into ev;
+      update offline_requests set event_id = ev where id = rq.id;
+    end if;
   end if;
   insert into offline_devices (event_id, secret_hash, label, paired_by) values (ev, pr.secret_hash, pr.label, auth.uid())
     on conflict (secret_hash) do update set event_id = excluded.event_id, label = excluded.label, paired_by = excluded.paired_by, created_at = now();

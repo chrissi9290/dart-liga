@@ -1,6 +1,7 @@
 // Offline-Modus für Vereine: Anfrage stellen → Freigabe durch den Admin → Paket herunterladen
 import { db, auth, isOnline, getSupabase, rpc } from '../store.js';
 import { esc, $, toast, fail, confirmBox, fmtDate, openModal } from '../ui.js';
+import { CONFIG } from '../config.js';
 
 export const PKG = 'DartPulse-Turnier.zip';
 
@@ -125,7 +126,7 @@ export async function mountOfflineAdmin(el) {
     el.innerHTML = `<h2>Offline-Modus – Freigaben</h2>
       <p class="muted" style="margin-top:0">Spieler fragen unter <a href="#/offline-modus">Offline-Modus</a> an. Nach deiner Freigabe können sie das Paket herunterladen und bekommen automatisch einen Live-Code.</p>
       <div class="ofr-pkg"><div><b>Paket:</b> ${pkg ? `${esc(PKG)} · ${(pkg.metadata?.size / 1048576 || 0).toFixed(1).replace('.', ',')} MB · hochgeladen ${fmtDate(pkg.updated_at || pkg.created_at)}` : '<span class="badge red">noch nicht hochgeladen</span>'}</div>
-        ${isOnline ? `<label class="btn small ${pkg ? 'ghost' : 'primary'}" style="cursor:pointer">${pkg ? 'Neues Paket hochladen …' : 'Paket hochladen …'}<input type="file" id="ofpkg" accept=".zip,application/zip" hidden></label>` : '<small class="muted">nur online</small>'}</div>
+        ${isOnline ? `<span class="row" style="gap:6px;flex-wrap:wrap"><button class="btn small ${pkg ? 'ghost' : 'primary'}" id="ofbuild" title="Baut das Paket aus dem aktuellen Stand der Webseite">${pkg ? 'Paket neu bauen' : 'Paket bauen'}</button><label class="btn small ghost" style="cursor:pointer">Eigene ZIP hochladen …<input type="file" id="ofpkg" accept=".zip,application/zip" hidden></label></span>` : '<small class="muted">nur online</small>'}</div>
       <h3>Offene Anfragen (${open.length})</h3>${open.length ? `<ul class="ofr-ul">${open.map(row).join('')}</ul>` : '<p class="muted">Keine offenen Anfragen.</p>'}
       ${done.length ? `<details><summary class="muted">Entschiedene Anfragen (${done.length})</summary><ul class="ofr-ul">${done.map(row).join('')}</ul></details>` : ''}`;
     const act = async (id, action, ask) => {
@@ -137,6 +138,17 @@ export async function mountOfflineAdmin(el) {
     el.querySelectorAll('[data-ofa]').forEach(b => b.onclick = () => act(b.dataset.ofa, 'approve', 'Freigeben – Nachricht an den Spieler (optional)'));
     el.querySelectorAll('[data-ofr]').forEach(b => b.onclick = () => act(b.dataset.ofr, 'reject', 'Ablehnen – Grund für den Spieler (optional)'));
     el.querySelectorAll('[data-ofx]').forEach(b => b.onclick = async () => { if (await confirmBox('Freigabe entziehen? Der Download wird gesperrt und der Live-Code ungültig.')) act(b.dataset.ofx, 'revoke'); });
+    const bb = $('#ofbuild', el);
+    if (bb) bb.onclick = async () => {
+      bb.disabled = true; bb.textContent = 'Wird gebaut …';
+      try {
+        const { data } = await getSupabase().auth.getSession();
+        const r = await fetch(`${CONFIG.supabaseUrl}/functions/v1/offline-package`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CONFIG.supabaseAnonKey, Authorization: `Bearer ${data.session?.access_token || ''}` }, body: '{}' });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.ok) throw new Error(j.error || `Paket konnte nicht gebaut werden (${r.status})`);
+        toast(`Paket fertig – ${j.files} Dateien`); draw();
+      } catch (e) { fail(e); bb.disabled = false; bb.textContent = 'Paket neu bauen'; }
+    };
     const up = $('#ofpkg', el);
     if (up) up.onchange = async () => {
       const file = up.files[0]; if (!file) return;

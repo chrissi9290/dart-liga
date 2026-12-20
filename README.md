@@ -172,6 +172,6 @@ Andere Vereine können den Offline-Modus nutzen – nach Freigabe durch den Admi
 - Spieler fragen unter **#/offline-modus** an (Link in Einstellungen und auf „Spielen“): Verein, Ort, Boards, Nachricht.
 - Der Admin bekommt eine Benachrichtigung und entscheidet unter Admin → „Offline-Modus – Freigaben“ (Freigeben / Ablehnen / Freigabe entziehen).
 - Bei der Freigabe wird automatisch eine Live-Übertragung mit Live-Code angelegt. Der Spieler sieht Download und Code auf seiner Seite.
-- Das Paket liegt im **privaten Speicher „offline“** (Supabase Storage). Herunterladen können es nur Admins und freigegebene Spieler (zeitlich begrenzter Link). Hochladen: Admin → „Paket hochladen …“ mit `DartPulse-Turnier.zip` aus `sh offline/paket-bauen.sh`.
+- Das Paket liegt im **privaten Speicher „offline“** (Supabase Storage). Herunterladen können es nur Admins und freigegebene Spieler (zeitlich begrenzter Link). Bauen: Admin → **„Paket neu bauen“** – die Edge Function `offline-package` (Verify JWT aus) stellt das Paket aus dem aktuellen Stand des Repositorys zusammen und legt es im Speicher ab. Nach Änderungen an der Seite einfach erneut klicken. Alternativ eine eigene ZIP aus `sh offline/paket-bauen.sh` hochladen.
 - „Freigabe entziehen“ sperrt den Download und macht den Live-Code ungültig.
 - Einrichtung: `supabase/update-20-offline-freigabe.sql` ausführen.

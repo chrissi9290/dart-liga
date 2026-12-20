@@ -31,7 +31,8 @@ async function build() {
   if (!app.includes('index.html') || root.length < ROOT_FILES.length) throw new Error('Im Repository fehlen Dateien für das Paket');
   const files: Record<string, Uint8Array> = {};
   const get = async (p: string) => {
-    const r = await fetch(`https://raw.githubusercontent.com/${REPO}/${BRANCH}/${p.split('/').map(encodeURIComponent).join('/')}`);
+    // über die genaue Version laden: kein veralteter Zwischenspeicher
+    const r = await fetch(`https://raw.githubusercontent.com/${REPO}/${t.sha}/${p.split('/').map(encodeURIComponent).join('/')}`);
     if (!r.ok) throw new Error(`Datei nicht ladbar: ${p} (${r.status})`);
     return new Uint8Array(await r.arrayBuffer());
   };

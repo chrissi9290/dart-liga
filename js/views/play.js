@@ -13,7 +13,8 @@ import { CamLink } from '../camera.js';
 import { padHtml, bindPad } from '../pad.js';
 import { newGame, replay, validateAction, currentRest, computeStats, dartLabel, dartValue, fixVisit, matchTarget, modeLabel, progressLabel, throwerOf } from '../x01.js';
 import { visitFinal } from '../traindata.js';
-import { bullOffLocal, onlineBullState, writeOnlineBull, bullText, decideBull } from '../bulloff.js';
+import { bullOffLocal, onlineBullState, writeOnlineBull, bullText, decideBull, bullDist } from '../bulloff.js';
+import { zoomView, spotFor, saveSpot, DEFAULT_SPOT, bullCloseup, rememberedSource, rememberSource } from '../bullcam.js';
 import { AutodartsBoard, getBoardSettings } from '../autodarts.js';
 import { recordResult, legsToWinFor, sideOfUser, matchTeams } from '../competition.js';
 import { checkinInfo } from '../fairplay.js';
@@ -134,30 +135,95 @@ export async function renderGame(main, id, opts = {}) {
     m = await db.update('matches', id, { live_state: game, status: 'live', legs1: 0, legs2: 0 });
   }
   function onlineBullPhase() {
-    let ad = null, bstate = ['off', 'nicht verbunden'], inner = null, stopped = false, writing = false, manualOpen = false;
+    let ad = null, bstate = ['off', 'nicht verbunden'], inner = null, stopped = false, writing = false, handedOver = false, camMsg2 = '';
     const mine = mySide >= 0 ? mySide : null;
+    const pidOf = side => side === 0 ? m.p1 : m.p2;
+    // Kamera: beim Ausbullen sieht man beide Boards – nah aufs Bull gezoomt
+    const bcam = opts.cam || (game?.mode !== 'local' ? new CamLink({ room: id, playerId: me || 'gast' }) : null);
+    const views = {};
+    main.innerHTML = `<div class="card bo-online" style="max-width:920px;margin:0 auto">
+      <div id="bo-head"></div>
+      <div class="bc-grid">${[0, 1].map(side => `<div class="bc-panel" id="bc-${side}"><div class="bc-top"><b>${esc(side === mine ? 'Dein Board' : `Board von ${pname(pidOf(side))}`)}</b><span class="bc-res"></span></div>
+        <div class="bc-media"><div class="bc-empty"></div></div><div class="bc-ctl"></div></div>`).join('')}</div>
+      <div id="bo-body"></div></div>`;
+    for (const side of [0, 1]) {
+      const media = $(`#bc-${side} .bc-media`, main);
+      views[side] = zoomView(media);
+      if (side === mine) media.addEventListener('click', e => {
+        if (!bcam?.local) return;
+        const pt = views[side].pointAt(e);
+        const spot = { x: +pt.x.toFixed(4), y: +pt.y.toFixed(4), z: views[side].spot.z };
+        saveSpot(bcam.source || 'web', spot); bcam.setSpot(spot); drawCams();
+      });
+    }
+    const shareBull = async src => {
+      if (!bcam) return;
+      try {
+        if (src === 'phone') {
+          const url = `${location.href.split('#')[0]}#/kamera/${id}`;
+          camMsg2 = `Öffne auf dem Handy (mit deinem Konto angemeldet): ${url}`;
+          try { await navigator.clipboard.writeText(url); toast('Link kopiert'); } catch { }
+        } else if (src.startsWith('ad')) await bcam.shareAutodarts(+src.slice(2));
+        else if (src === 'web') await bcam.shareWebcam();
+        if (src !== 'phone') { bcam.source = src; bcam.setSpot(spotFor(src)); camMsg2 = ''; }
+        rememberSource(src);
+      } catch (e) { camMsg2 = e.message; }
+      drawCams();
+    };
+    const drawCams = () => {
+      if (stopped) return;
+      const S = onlineBullState(m);
+      for (const side of [0, 1]) {
+        const pid = pidOf(side), own = side === mine, v = views[side];
+        const stream = own ? bcam?.local : bcam?.streams.get(pid);
+        const spot = own ? (bcam?.spot || DEFAULT_SPOT) : (bcam?.spots.get(pid) || DEFAULT_SPOT);
+        v.setStream(stream || null); v.setSpot(spot);
+        const panel = $(`#bc-${side}`, main);
+        const d = S.t[`${side}-${S.round}`];
+        panel.classList.toggle('thrown', !!d); panel.classList.toggle('win', S.winner === side);
+        $('.bc-res', panel).textContent = d ? bullText(d) : 'wirft …';
+        $('.bc-empty', panel).hidden = !!stream;
+        $('.bc-empty', panel).innerHTML = stream ? '' : own
+          ? 'Teile deine Kamera, dann sieht dein Gegner deinen Bull-Wurf aus der Nähe.'
+          : `${esc(pname(pid))} teilt noch keine Kamera.`;
+        if (own && bcam) {
+          const src = bcam.source || '';
+          $('.bc-ctl', panel).innerHTML = `<select class="btn small" data-bcsrc style="width:auto">
+              <option value="">📷 ${bcam.local ? 'Kamera wechseln' : 'Kamera teilen'} …</option>
+              <option value="ad0">Autodarts-Kamera 1</option><option value="ad1">Autodarts-Kamera 2</option><option value="ad2">Autodarts-Kamera 3</option>
+              <option value="web">Webcam</option><option value="phone">Handy als Kamera</option></select>
+            ${bcam.local ? `<button class="btn small ghost" data-bz="-" title="weiter weg">−</button><button class="btn small ghost" data-bz="+" title="näher ran">+</button>
+              <small class="muted">${spot.auto ? 'Bull aus der Kalibrierung' : 'Tipp aufs Bull, um es mittig zu setzen'}</small>` : ''}
+            ${camMsg2 ? `<small class="muted bc-msg">${esc(camMsg2)}</small>` : ''}`;
+          const sel = $('[data-bcsrc]', panel); sel.value = ''; sel.onchange = () => sel.value && shareBull(sel.value);
+          panel.querySelectorAll('[data-bz]').forEach(btn => btn.onclick = () => {
+            const cur = bcam.spot || DEFAULT_SPOT;
+            const z = Math.min(8, Math.max(1, cur.z * (btn.dataset.bz === '+' ? 1.25 : 0.8)));
+            const sp = { x: cur.x, y: cur.y, z: +z.toFixed(2) }; saveSpot(src || 'web', sp); bcam.setSpot(sp); drawCams();
+          });
+        }
+      }
+    };
+    if (bcam) {
+      bcam.onRemote = () => drawCams(); bcam.onRemoteGone = () => drawCams(); bcam.onSpot = () => drawCams();
+      if (!opts.cam) bcam.join().then(() => { const r = rememberedSource(); if (mine != null && r && r !== 'phone' && !bcam.local) shareBull(r); }).catch(e => console.warn(e));
+    }
     const draw = () => {
       if (stopped) return;
       const S = onlineBullState(m), names2 = [pname(m.p1), pname(m.p2)];
-      const cell = side => {
-        const d = S.t[`${side}-${S.round}`];
-        return `<div class="bo-p ${S.winner === side ? 'win' : ''} ${d ? '' : 'now'}"><div class="bo-name">${esc(names2[side])}${side === mine ? ' (du)' : ''}</div>
-          <div class="bo-res">${d ? esc(bullText(d)) : 'wirft auf das Bull …'}</div></div>`;
-      };
-      main.innerHTML = `<div class="card" style="max-width:720px;margin:0 auto">
-        <h1 style="margin-top:0">Ausbullen${S.round > 1 ? ` <small class="muted">– Runde ${S.round}</small>` : ''}</h1>
-        <p class="muted">Jeder wirft einen Dart auf das Bull an seinem Board. Wer näher an der Mitte ist, beginnt.</p>
-        ${mine != null ? `<p class="bo-state"><span class="dot ${bstate[0]}"></span> Dein Board: ${esc(bstate[1])}</p>` : ''}
-        <div class="bo-grid">${cell(0)}${cell(1)}</div>
+      const cur = [0, 1].map(side => ({ name: names2[side], d: S.t[`${side}-${S.round}`] || null }));
+      const close = bullCloseup(cur.map(c => ({ ...c, mm: bullDist(c.d) })));
+      $('#bo-head', main).innerHTML = `<h1 style="margin-top:0">Ausbullen${S.round > 1 ? ` <small class="muted">– Runde ${S.round}</small>` : ''}</h1>
+        <p class="muted">Jeder wirft einen Dart auf das Bull an seinem Board. Gewertet wird der Abstand zur Mitte – auch außerhalb von Bull und 25. Wer näher dran ist, beginnt.</p>
+        ${mine != null ? `<p class="bo-state"><span class="dot ${bstate[0]}"></span> Dein Board: ${esc(bstate[1])}</p>` : ''}`;
+      $('#bo-body', main).innerHTML = `${close}
         ${S.hist.length ? `<p class="muted"><small>${S.hist.map(h => `Runde ${h.round}: ${esc(bullText(h.a))} gegen ${esc(bullText(h.c))} – unentschieden, nochmal`).join('<br>')}</small></p>` : ''}
         ${S.winner != null ? `<div class="bo-win">🎯 ${esc(names2[S.winner])} beginnt</div><p class="muted" style="text-align:center">Das Spiel startet …</p>`
           : mine != null && !S.mine(mine) && bstate[0] !== 'connected' && bstate[0] !== 'on' ? `<p class="ad-need">Verbinde Autodarts, damit dein Bull-Wurf erkannt wird.</p>` : ''}
         ${auth.isAdmin && S.winner == null ? `<details class="bo-manual"><summary class="muted">Turnierleitung: direkt festlegen</summary><div class="row" style="margin-top:8px">
-            <button class="btn small ghost" data-pick="0">${esc(names2[0])} beginnt</button><button class="btn small ghost" data-pick="1">${esc(names2[1])} beginnt</button></div></details>` : ''}
-      </div>`;
-      const det = $('.bo-manual', main); if (det) det.ontoggle = () => { manualOpen = det.open; };
-      $$('[data-hand]', main).forEach(b => b.onclick = () => myDart({ 50: { s: 25, m: 2 }, 25: { s: 25, m: 1 }, in: { s: 20, m: 1 }, out: { s: 0, m: 1 } }[b.dataset.hand]));
+            <button class="btn small ghost" data-pick="0">${esc(names2[0])} beginnt</button><button class="btn small ghost" data-pick="1">${esc(names2[1])} beginnt</button></div></details>` : ''}`;
       $$('[data-pick]', main).forEach(b => b.onclick = () => startWith(+b.dataset.pick));
+      drawCams();
       if (S.winner != null) startWith(S.winner);
     };
     async function myDart(d) {
@@ -180,18 +246,22 @@ export async function renderGame(main, id, opts = {}) {
         }
         await new Promise(r => setTimeout(r, 1500));
         if (stopped) return;
-        stop(false);
-        inner = await renderGame(main, id, opts);
+        // Darts stecken noch – kurz Zeit lassen, das Ergebnis zu sehen
+        await new Promise(r => setTimeout(r, 2500));
+        if (stopped) return;
+        handedOver = true; stop(false);
+        inner = await renderGame(main, id, { ...opts, cam: bcam });
       } catch (e) { starting = false; fail(e); }
     }
     function stop(all = true) {
       stopped = true; unsub(); ad?.disconnect(); ad = null;
+      if (!handedOver) bcam?.close();
       if (all && typeof inner === 'function') inner();
     }
     const unsub = db.subscribe('matches', p => {
       const row = p.new; if (!row || row.id !== id) return;
       m = row;
-      if (row.live_state && !starting) { starting = true; stop(false); renderGame(main, id, opts).then(c => { inner = c; }); return; }
+      if (row.live_state && !starting) { starting = true; handedOver = true; stop(false); renderGame(main, id, { ...opts, cam: bcam }).then(c => { inner = c; }); return; }
       draw();
     });
     if (mine != null) {
@@ -346,17 +416,29 @@ export async function renderGame(main, id, opts = {}) {
   // ---- Kamera teilen (für den Gegner) ----
   const startCamLink = async () => {
     if (game.mode === 'local' || cam) return;
+    if (opts.cam) {                                  // läuft schon seit dem Ausbullen
+      cam = opts.cam;
+      cam.onRemote = (pid, stream) => { remote.set(pid, stream); draw(); };
+      cam.onRemoteGone = pid => { remote.delete(pid); draw(); };
+      cam.onSpot = () => {};
+      for (const [pid, st] of cam.streams) remote.set(pid, st);
+      draw(); return;
+    }
     cam = new CamLink({
       room: id, playerId: me || 'gast',
       onRemote: (pid, stream) => { remote.set(pid, stream); draw(); },
       onRemoteGone: pid => { remote.delete(pid); draw(); },
     });
     try { await cam.join(); } catch (e) { console.warn(e); }
+    const r = rememberedSource();
+    if (isPlayer && !finished && r && r !== 'phone' && !cam.local) shareCam(r);
   };
   const shareCam = async src => {
     try {
       if (src.startsWith('ad')) { await cam.shareAutodarts(+src.slice(2)); camMsg = 'Deine Autodarts-Kamera wird an deinen Gegner übertragen.'; }
       if (src === 'web') { await cam.shareWebcam(); camMsg = 'Deine Webcam wird übertragen.'; }
+      if (src !== 'phone') { cam.source = src; cam.setSpot(spotFor(src)); }
+      rememberSource(src);
       if (src === 'phone') {
         const url = `${location.href.split('#')[0]}#/kamera/${id}`;
         camMsg = `Öffne auf dem Handy (mit deinem Konto angemeldet): ${url}`;
@@ -514,8 +596,18 @@ export async function renderPhoneCam(main, id) {
     <video id="pv" autoplay playsinline muted style="width:100%;max-height:60vh;background:#000;border-radius:8px"></video>
     <div class="row" style="justify-content:center;margin-top:12px"><button class="btn primary" id="go">Kamera starten</button></div>
     <p class="muted" id="pmsg"></p></div>`;
+  $('#pv').onclick = e => {           // Bull antippen: so zoomt der Gegner beim Ausbullen richtig
+    if (!cam.local) return;
+    const r = e.target.getBoundingClientRect(), v = e.target;
+    // Bild steht mit object-fit: contain im Video-Element – Rand herausrechnen
+    const k = Math.min(r.width / v.videoWidth, r.height / v.videoHeight), w = v.videoWidth * k, h = v.videoHeight * k;
+    const x = (e.clientX - r.left - (r.width - w) / 2) / w, y = (e.clientY - r.top - (r.height - h) / 2) / h;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return;
+    const spot = { x: +x.toFixed(4), y: +y.toFixed(4), z: 2.5 }; saveSpot('phone', spot); cam.setSpot(spot);
+    $('#pmsg').textContent = 'Bull gesetzt – dein Gegner sieht es beim Ausbullen nah heran.';
+  };
   $('#go').onclick = async () => {
-    try { const s = await cam.shareWebcam(); $('#pv').srcObject = s; $('#pmsg').textContent = 'Wird übertragen. Lass diese Seite geöffnet.'; $('#go').remove(); }
+    try { const s = await cam.shareWebcam(); cam.setSpot(spotFor('phone')); $('#pv').srcObject = s; $('#pmsg').textContent = 'Wird übertragen. Tippe einmal aufs Bull im Bild. Lass diese Seite geöffnet.'; $('#go').remove(); }
     catch (e) { $('#pmsg').textContent = `Kamera nicht verfügbar: ${e.message}`; }
   };
   return () => cam.close();

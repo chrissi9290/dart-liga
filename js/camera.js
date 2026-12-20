@@ -26,9 +26,13 @@ const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.goo
 const cid = () => Math.random().toString(36).slice(2, 10);
 
 export class CamLink {
-  constructor({ room, playerId, onRemote, onRemoteGone, onStatus }) {
+  constructor({ room, playerId, onRemote, onRemoteGone, onStatus, onSpot }) {
     this.room = room; this.playerId = playerId; this.id = cid();
     this.onRemote = onRemote || (() => {}); this.onRemoteGone = onRemoteGone || (() => {}); this.onStatus = onStatus || (() => {});
+    this.onSpot = onSpot || (() => {});
+    this.streams = new Map();   // Spieler → laufender Stream des Gegners (bleibt beim Wechsel Ausbullen → Spiel erhalten)
+    this.spots = new Map();     // Spieler → wo das Bull in seinem Kamerabild liegt
+    this.spot = null; this.source = '';
     this.local = null; this.send = new Map(); this.recv = new Map(); this.pending = new Map();
     this.peerPlayer = new Map(); this.closed = false; this.cleanupSource = null;
   }
@@ -77,7 +81,10 @@ export class CamLink {
     this.stopSharing(false);
     this.local = stream; this.cleanupSource = cleanup;
     this.post({ t: 'ready' }); // alle Zuschauer melden sich, wir schicken jedem ein Angebot
+    if (this.spot) this.post({ t: 'spot', spot: this.spot });
   }
+  // Wo das Bull in meinem Kamerabild liegt – an alle Zuschauer
+  setSpot(spot) { this.spot = spot; if (this.local) this.post({ t: 'spot', spot }); }
   stopSharing(announce = true) {
     for (const pc of this.send.values()) pc.close();
     this.send.clear();
@@ -90,7 +97,8 @@ export class CamLink {
   async handle(m) {
     if (this.closed || m.from === this.id || (m.to && m.to !== this.id)) return;
     try {
-      if (m.t === 'hello') { if (this.local) await this.offerTo(m.from); }
+      if (m.t === 'hello') { if (this.local) { await this.offerTo(m.from); if (this.spot) this.post({ t: 'spot', spot: this.spot, to: m.from }); } }
+      else if (m.t === 'spot') { this.spots.set(m.player, m.spot); this.onSpot(m.player, m.spot); }
       else if (m.t === 'ready') this.post({ t: 'hello', to: m.from });
       else if (m.t === 'offer') await this.acceptOffer(m);
       else if (m.t === 'answer') { const pc = this.send.get(m.from); if (pc) { await pc.setRemoteDescription(m.sdp); this.flush(`s:${m.from}`, pc); } }
@@ -103,7 +111,7 @@ export class CamLink {
       else if (m.t === 'unshare' || m.t === 'bye') {
         const pc = this.recv.get(m.from); if (pc) { pc.close(); this.recv.delete(m.from); }
         if (m.t === 'bye') { const s = this.send.get(m.from); if (s) { s.close(); this.send.delete(m.from); } }
-        this.onRemoteGone(m.player, m.from);
+        this.streams.delete(m.player); this.onRemoteGone(m.player, m.from);
       }
     } catch (e) { console.warn('Kamera-Signal', e); }
   }
@@ -122,9 +130,9 @@ export class CamLink {
     const old = this.recv.get(m.from); if (old) old.close();
     const pc = new RTCPeerConnection({ iceServers: ICE });
     this.recv.set(m.from, pc);
-    pc.ontrack = e => this.onRemote(m.player, e.streams[0], m.from);
+    pc.ontrack = e => { this.streams.set(m.player, e.streams[0]); this.onRemote(m.player, e.streams[0], m.from); };
     pc.onicecandidate = e => e.candidate && this.post({ t: 'ice', dir: 'r', to: m.from, c: e.candidate.toJSON() });
-    pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) this.onRemoteGone(m.player, m.from); };
+    pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) { this.streams.delete(m.player); this.onRemoteGone(m.player, m.from); } };
     await pc.setRemoteDescription(m.sdp);
     this.flush(`r:${m.from}`, pc);
     await pc.setLocalDescription(await pc.createAnswer());

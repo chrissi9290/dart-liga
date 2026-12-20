@@ -414,3 +414,27 @@ body:has(.facechat) .gchat{bottom:240px}
 .bridge-steps{padding-left:22px;margin:0 0 12px;display:flex;flex-direction:column;gap:12px}
 .bridge-steps .hint{margin-top:6px;font-size:.86rem;color:var(--muted);line-height:1.45}
 .bridge-steps code{font-size:.85em;padding:1px 6px;border-radius:6px;background:var(--bg2)}
+
+/* ---------- Ausbullen online: Kameras nah aufs Bull ---------- */
+.bc-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}
+.bc-panel{border-radius:20px;background:var(--bg2);border:1px solid var(--line2);padding:10px;display:flex;flex-direction:column;gap:8px;transition:border-color .2s,box-shadow .2s}
+.bc-panel.thrown{border-color:rgba(255,181,71,.55)}
+.bc-panel.win{border-color:var(--green2);box-shadow:0 0 0 1px var(--green2) inset,0 0 30px -8px rgba(47,220,152,.6)}
+.bc-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.bc-top b{font-family:var(--cond);font-weight:600;font-size:.95rem}
+.bc-res{font-weight:600;color:var(--amb);font-size:.9rem;text-align:right}
+.bc-panel.win .bc-res{color:var(--green2)}
+.bc-view{position:relative;overflow:hidden;border-radius:14px;background:#000;aspect-ratio:4/3}
+.bc-view video{position:absolute;object-fit:fill;max-width:none;transition:left .25s,top .25s,width .25s,height .25s;cursor:crosshair}
+.bc-view::after{content:"";position:absolute;left:50%;top:50%;width:18%;aspect-ratio:1;transform:translate(-50%,-50%);border:1.5px dashed rgba(255,255,255,.35);border-radius:50%;pointer-events:none}
+.bc-empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:18px;color:var(--muted);font-size:.92rem;z-index:1;background:#0d0f15}
+.bc-empty[hidden]{display:none}
+.bc-ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bc-ctl .bc-msg{flex-basis:100%;overflow-wrap:anywhere}
+.bc-close{display:flex;gap:18px;align-items:center;justify-content:center;flex-wrap:wrap;margin:6px 0 10px}
+.bc-svg{width:min(260px,70vw);aspect-ratio:1;border-radius:50%;border:1px solid var(--line2)}
+.bc-legend{display:flex;flex-direction:column;gap:10px;min-width:180px}
+.bc-leg{display:flex;align-items:center;gap:10px}
+.bc-leg i{width:14px;height:14px;border-radius:50%;border:2px solid #fff;flex:none}
+.bc-leg span{margin-left:auto;font-family:var(--cond);font-weight:600}
+@media (max-width:640px){.bc-grid{grid-template-columns:1fr}}

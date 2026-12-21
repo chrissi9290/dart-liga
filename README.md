@@ -128,7 +128,7 @@ css/style.css         Design
 js/config.js          Supabase-Zugang + Einstellungen
 js/store.js           Datenschicht (Supabase oder Demo/localStorage) + Login
 js/x01.js             Spiel-Engine, Checkout-Wege, Statistik
-js/counter.js         Zählung: Hand, Kamera-Zähler, ArrowCam
+js/counter.js         Zählung: Handy, Handy-Kamera, Pi-Zähler (offline: Hand)
 js/vendor/arrowmind-cam.js  Kamera-Zähler aus ArrowMind
 js/competition.js     Spielpläne, Tabellen, Gruppen, KO-Baum
 js/training.js        Trainingsspiele (Logik)

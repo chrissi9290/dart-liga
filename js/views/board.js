@@ -22,7 +22,7 @@ export async function render(main) {
   <div class="card"><h2>Womit filmst du dein Board?</h2>
     <div class="cnt-ways">
       <button type="button" class="cnt-way" data-group="handy"><b>📱 Handy</b><span>Ein Handy oder Tablet auf einem Stativ vor dem Board. Ohne Installation.</span></button>
-      <button type="button" class="cnt-way" data-group="pi"><b>🎥 3 Kameras</b><span>Drei USB-Kameras rund ums Board an einem Raspberry Pi. Am genauesten, läuft fest am Board.</span></button>
+      <button type="button" class="cnt-way" data-group="pi"><b>🎥 3 Kameras</b><span>1–3 USB-Kameras rund ums Board an einem Raspberry Pi oder Windows-PC – auch an einer vorhandenen Autodarts-Anlage. Am genauesten.</span></button>
     </div>
     <div id="csub"></div>
   </div>
@@ -64,10 +64,45 @@ export async function render(main) {
     const go = $('#tgo'); if (go) go.onclick = startTest;
     const st = $('#tstop'); if (st) st.onclick = () => { stopTest(); live.status = 'off'; live.text = ''; drawLive(); };
   }
+  // Steuerung des gekoppelten Zählers (wie in ArrowMind): Gerät, wer zählt, Kameras einzeln, Gerät-Einstellungen
+  const TXT = { aus: 'Nicht verbunden', verbinde: 'Verbinde …', online: 'Verbunden', bereit: 'Zählt', kalibriert: 'Kalibriert …', ausrichten: 'Ausrichten', verdeckt: 'Board verdeckt', fehler: 'Problem', offline: 'Antwortet nicht', pause: 'Autodarts zählt' };
+  const cmd = (a, x = {}) => { if (!arrowcamCmd(normCode(s.arrowcam), a, x)) { toast('Gerät noch nicht verbunden – kurz warten', true); return false; } return true; };
   function drawSnaps() {
-    const el = $('#csnaps'); if (!el || !usesCode(s.mode)) return;
-    const e = acEntry(normCode(s.arrowcam)); const list = e ? Object.values(e.snaps) : [];
-    el.innerHTML = list.map(x => `<figure style="margin:0"><img src="data:image/jpeg;base64,${x.jpg}" alt="Kamerabild" style="width:100%;max-width:320px;border-radius:10px"><figcaption class="muted"><small>${esc(x.label)}</small></figcaption></figure>`).join('');
+    const el = $('#cdev'); if (!el || !usesCode(s.mode)) return;
+    const e = acEntry(normCode(s.arrowcam)), info = (e && e.info) || {}, handy = info.kind === 'handy' || s.mode === 'handycam';
+    const st = e ? e.state : 'verbinde', cams = info.cams || [], snaps = (e && e.snaps) || {};
+    const pause = info.state === 'pause';
+    const tiles = cams.length ? cams.map(c => { const sn = snaps[c.id]; return `<div class="cnt-cam">${sn ? `<img src="data:image/jpeg;base64,${sn.jpg}" alt="Kamerabild ${esc(c.label)}">` : '<div class="cnt-noimg">kein Bild</div>'}
+        <div class="row" style="justify-content:space-between;gap:6px;margin-top:6px"><b>${esc(c.label)}</b><span class="badge ${c.calibrated ? 'green' : ''}">${c.calibrated ? 'Ring ' + Math.round((c.q || 0) * 100) + ' %' : 'nicht kalibriert'}</span></div>
+        ${c.msg && !c.calibrated ? `<p class="muted" style="margin:4px 0 0"><small>${esc(c.msg)}</small></p>` : ''}
+        ${pause ? '' : `<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button class="btn small" data-ac="calibrate" data-cam="${esc(c.id)}">Kalibrieren</button><button class="btn small ghost" data-rot="18" data-cam="${esc(c.id)}" title="20 liegt ein Feld daneben">↻</button><button class="btn small ghost" data-rot="-18" data-cam="${esc(c.id)}">↺</button></div>`}</div>`; }).join('')
+      : Object.entries(snaps).map(([k, x]) => `<div class="cnt-cam"><img src="data:image/jpeg;base64,${x.jpg}" alt="Kamerabild"><b>${esc(x.label || k)}</b></div>`).join('');
+    el.innerHTML = `<div class="row" style="gap:10px;margin-top:14px;align-items:center;flex-wrap:wrap"><span class="dot ${['bereit', 'online'].includes(st) ? 'on' : ['fehler', 'offline'].includes(st) ? 'err' : ''}"></span><b>${esc(TXT[st] || st)}</b>
+        ${info.name ? `<span class="muted">${esc(info.name)} · ${handy ? 'Handy als Kamera' : esc(info.platform || '') + ' · v' + esc(info.version || '')}</span>` : ''}</div>
+      ${info.msg ? `<p class="muted" style="margin:6px 0 0">${esc(info.msg)}</p>` : ''}
+      ${info.autodarts ? `<h3 style="margin-top:14px">Wer nutzt die Kameras?</h3><div class="cnt-ways" style="margin-top:6px">
+          <button type="button" class="cnt-way${info.mode !== 'autodarts' ? ' on' : ''}" data-zmode="arrowmind"><b>Kamera-Zähler zählt</b><span>Autodarts ist angehalten</span></button>
+          <button type="button" class="cnt-way${info.mode === 'autodarts' ? ' on' : ''}" data-zmode="autodarts"><b>Autodarts zählt</b><span>Der Zähler gibt die Kameras frei</span></button></div>
+        <p class="muted"><small>Auf diesem Pi ist auch Autodarts installiert. Eine Kamera kann nur ein Programm gleichzeitig nutzen – hier wählst du, wer zählt. Die Wahl bleibt nach einem Neustart erhalten. Spielen in DartPulse geht nur mit „Kamera-Zähler zählt“.</small></p>` : ''}
+      ${pause ? '' : `<div class="row" style="margin-top:12px;flex-wrap:wrap;gap:8px">
+        <button class="btn small primary" data-ac="calibrate">${handy ? 'Kalibrieren' : 'Alle kalibrieren'}</button><button class="btn small" data-ac="set20">Ausrichten (Pfeil in die 20)</button>
+        <button class="btn small" data-ac="reset">Board neu einlesen</button><button class="btn small" data-ac="snapshot">${handy ? 'Kamerabild zeigen' : 'Kamerabilder zeigen'}</button>
+        ${handy ? '' : '<button class="btn small ghost" data-ac="rescan">Kameras neu suchen</button>'}</div>`}
+      ${tiles ? `<div class="cnt-cams">${tiles}</div>` : ''}
+      <details style="margin-top:12px"><summary class="muted" style="cursor:pointer">Gerät</summary>
+        <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px"><input id="zcName" maxlength="40" placeholder="Name, z. B. Board 1 Vereinsheim" value="${esc(info.name || '')}" style="flex:1 1 200px"><button class="btn small" id="zcRen">Umbenennen</button></div>
+        <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px"><label class="muted" style="margin:0">Empfindlichkeit</label><input type="range" id="zcSens" min="0.6" max="1.8" step="0.1" value="1" style="flex:1 1 140px">
+          ${handy ? '' : '<button class="btn small ghost" data-ac="update">Update prüfen</button><button class="btn small ghost" data-ac="restart">Neu starten</button>'}</div></details>`;
+    el.querySelectorAll('[data-ac]').forEach(b => b.onclick = () => { const a = b.dataset.ac; if (!cmd(a, b.dataset.cam ? { cam: b.dataset.cam } : {})) return; toast('Befehl gesendet'); if (!['snapshot', 'restart', 'update'].includes(a)) setTimeout(() => cmd('snapshot'), 3000); });
+    el.querySelectorAll('[data-rot]').forEach(b => b.onclick = () => cmd('rotate', { deg: +b.dataset.rot, cam: b.dataset.cam }) && toast('Gedreht'));
+    el.querySelectorAll('[data-zmode]').forEach(b => b.onclick = () => {
+      const m = b.dataset.zmode; if (m === info.mode || (m === 'arrowmind' && info.mode !== 'autodarts')) return;
+      if (!cmd('mode', { v: m })) return;
+      toast(m === 'autodarts' ? 'Gebe die Kameras frei und starte Autodarts …' : 'Halte Autodarts an und übernehme die Kameras …');
+      if (e) { e.info = { ...info, mode: m }; drawSnaps(); } setTimeout(() => cmd('snapshot'), 6000);
+    });
+    const ren = el.querySelector('#zcRen'); if (ren) ren.onclick = () => cmd('rename', { v: el.querySelector('#zcName').value.trim() }) && toast('Name gesendet');
+    const sens = el.querySelector('#zcSens'); if (sens) sens.onchange = ev => cmd('sens', { v: +ev.target.value });
   }
 
   function drawSub() {
@@ -93,8 +128,8 @@ export async function render(main) {
       const pi = s.mode === 'pi';
       let qr = '';
       if (!pi) { try { const q = await import('../vendor/qrcode.js'); qr = q.qrSvg(handyUrl(), { size: 150 }); } catch { } }
-      box.innerHTML = `<div class="card"><h2>${pi ? 'Zähler am Raspberry Pi koppeln' : 'Handy-Kamera koppeln'}</h2>
-        ${pi ? `<ol class="steps-list"><li>Den ArrowMind-Zähler auf dem Raspberry Pi installieren – Schritt für Schritt in der <a href="#/zaehler-anleitung">Anleitung</a>.</li>
+      box.innerHTML = `<div class="card"><h2>${pi ? 'Zähler (Raspberry Pi / PC) koppeln' : 'Handy-Kamera koppeln'}</h2>
+        ${pi ? `<ol class="steps-list"><li>Den Zähler auf dem Raspberry Pi (auch neben Autodarts) oder einem Windows-PC installieren – Schritt für Schritt in der <a href="#/zaehler-anleitung">Anleitung</a>.</li>
             <li>Am Ende der Installation steht ein <b>Board-Code</b> (auch auf der Statusseite <code>http://arrowcam.local:8080</code>).</li>
             <li>Den Code hier eintragen, dann <b>Alle kalibrieren</b> und <b>Ausrichten</b>.</li></ol>`
         : `<div class="row" style="gap:18px;align-items:center;flex-wrap:wrap">${qr ? `<div class="qr-card" style="max-width:170px;padding:8px">${qr}</div>` : ''}
@@ -102,18 +137,14 @@ export async function render(main) {
             <li>Handy quer aufs Stativ, etwa 1 m vor das Board, <b>Kamera starten</b>.</li>
             <li>Den <b>Board-Code</b> vom Handy hier eintragen.</li></ol></div>`}
         <form id="facode" class="row" style="margin-top:12px"><input name="code" value="${esc(s.arrowcam || '')}" placeholder="Board-Code" maxlength="10" autocapitalize="characters" autocomplete="off" style="max-width:240px;text-transform:uppercase;letter-spacing:.12em"><button class="btn primary">Koppeln & testen</button></form>
-        ${s.arrowcam ? `<div class="row" style="margin-top:12px;flex-wrap:wrap;gap:8px">
-          <button class="btn small" data-ac="calibrate">${pi ? 'Alle kalibrieren' : 'Kalibrieren'}</button><button class="btn small" data-ac="set20">Ausrichten (Pfeil in die 20)</button>
-          <button class="btn small" data-ac="reset">Board neu einlesen</button><button class="btn small" data-ac="snapshot">Kamerabild zeigen</button>
-          ${pi ? '<button class="btn small ghost" data-ac="restart">Zähler neu starten</button>' : ''}</div>
-          <p class="muted"><small>Die Befehle gehen an das gekoppelte Gerät, solange der Test läuft.</small></p><div id="csnaps" class="row" style="gap:10px;flex-wrap:wrap"></div>` : ''}</div>`;
+        ${s.arrowcam ? '<div id="cdev"></div>' : ''}</div>`;
       $('#facode').onsubmit = e => {
         e.preventDefault(); const c = normCode(e.target.code.value);
         if (c.length < 6) return toast('Der Board-Code hat 8 Zeichen', true);
         saveS({ arrowcam: c }); drawBox(); startTest();
       };
-      box.querySelectorAll('[data-ac]').forEach(b => b.onclick = () => { if (!arrowcamCmd(normCode(s.arrowcam), b.dataset.ac)) return toast('Bitte zuerst den Test starten', true); toast('Befehl gesendet'); });
       drawSnaps();
+      if (s.arrowcam && !test) startTest();   // Gerät gleich verbinden, damit die Steuerung funktioniert
     } else box.innerHTML = '';
     drawLive();
   }

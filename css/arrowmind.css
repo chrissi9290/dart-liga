@@ -516,3 +516,9 @@ body.overlay-mode .sitefooter,body.tvmode .sitefooter{display:none!important}
 .intro-ad-ways{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:0 0 16px;text-align:left}
 .intro-ad-ways div{padding:16px 18px;border-radius:18px;background:var(--bg2);border:1px solid var(--line);display:flex;flex-direction:column;gap:4px}
 .intro-ad-ways span{color:var(--muted);font-size:.92rem}
+/* Steuerung des gekoppelten Zählers (Kamerabilder je Kamera) */
+.cnt-cams{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-top:12px}
+.cnt-cam{background:var(--bg2);border:1px solid var(--line,rgba(255,255,255,.08));border-radius:14px;padding:10px}
+.cnt-cam img{width:100%;border-radius:10px;display:block}
+.cnt-noimg{aspect-ratio:4/3;border-radius:10px;display:grid;place-items:center;color:var(--muted);background:rgba(0,0,0,.25);font-size:.9rem}
+.zc-cmd{flex-wrap:wrap;align-items:flex-start}.zc-cmd code{white-space:pre-wrap;word-break:break-all;overflow:visible;min-width:0;flex:1 1 200px}

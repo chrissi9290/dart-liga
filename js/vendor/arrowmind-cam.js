@@ -1,7 +1,6 @@
-/* ArrowMind-Kamera-Zähler – übernommen aus ArrowMind (arrowmind.de, gleicher Autor), in DartPulse für alle Spieler.
-   Original: chrissi9290/dart-training js/cam.js. Änderungen: nur Texte (ohne Fremdmarken) und Freischaltung für alle.
-   (Beta)
-   Eine Kamera (Handy/Tablet auf Stativ) oder bis zu drei USB-Kameras am Lichtring.
+/* Kamera-Zähler aus ArrowMind (arrowmind.de) – in DartPulse eingebunden. */
+/* ArrowMind – Kamera-Zähler (Beta)
+   Eine Kamera (Handy/Tablet auf Stativ) oder bis zu drei Kameras am Lichtring (USB-Kameras am PC).
    Jede Kamera kalibriert sich selbst (rote/grüne Ringe → Homographie), erkennt neue Pfeile per Bildvergleich und
    meldet die Spitze in Board-Millimetern. Der Koordinator führt die Meldungen aller Kameras zu einem Wurf zusammen.
    Läuft komplett im Browser, es wird nichts hochgeladen. */
@@ -42,7 +41,7 @@
   /* ---------- Kamera-Objekt ---------- */
   function mkCam(id, label) {
     const k = { id, label: label || (id === 'env' ? 'Handy-Kamera' : 'Kamera'), video: null, stream: null, H: null, Hi: null, cal: null,
-      cv: null, cx: null, h: 0, ref: null, empty: null, prev: null, roi: null, roiN: 0, dartMask: null, moving: false, still: 0, tick: 0, busy: false, lean: null, blocked: 0, status: 'aus', info: '', last: null, trace: [], timer: null };
+      cv: null, cx: null, h: 0, ref: null, empty: null, prev: null, roi: null, roiN: 0, dartMask: null, moving: false, still: 0, tick: 0, busy: false, lean: null, blocked: 0, status: 'aus', info: '', last: null, trace: [], timer: null, health: { ring: [], ringBad: 0, resets: [], darts: 0, dupes: 0, black: 0, frozen: 0, hash: 0, sameSince: 0 } };
     const c = store.cal[id]; if (c) { if (c.H) useH(k, c.H); else if (c.pts) setPts(k, c.pts); k.cal = c }
     return k;
   }
@@ -83,11 +82,19 @@
     if (k.busy || !C.on || C.calib >= 0 || !k.H) return; k.busy = true;
     try {
       const g = grab(k); if (!g) return;
+      { /* Überwachung: schwarzes oder eingefrorenes Bild erkennen */
+        let sum = 0, hash = 0; for (let i = 0; i < g.length; i += 997) { sum += g[i]; hash = (hash * 31 + g[i]) | 0 }
+        const mean = sum / Math.ceil(g.length / 997), now = Date.now(), H = k.health;
+        if (mean < 8) { if (!H.black) H.black = now; if (now - H.black > 3000) camStatus(k, 'aus', 'Bild schwarz – Linse verdeckt oder Licht aus?') }
+        else H.black = 0;
+        if (hash === H.hash) { if (!H.sameSince) H.sameSince = now; if (now - H.sameSince > 5000 && !H.frozen) { H.frozen = 1; camStatus(k, 'aus', 'Bild eingefroren – Kamera neu starten.') } }
+        else { H.hash = hash; H.sameSince = 0; H.frozen = 0 } }
       if (!k.roi) buildRoi(k);
       if (!k.ref) { k.ref = g; k.empty = g; k.prev = g; camStatus(k, 'bereit', 'Bereit'); return }
       let mot = 0; const N = W * k.h; for (let i = 0; i < N; i++) if (k.roi[i] && df(g, k.prev, i) > 18) mot++;
       k.prev = g; k.tick++;
       if (mot > Math.max(10, k.roiN * 0.0004)) { if (!k.moving) camStatus(k, 'bewegung', 'Bewegung'); k.moving = true; k.still = 0; return }
+      if (!k.moving && k.blocked && k.tick % 30 === 0) { analyze(k, g); return }
       if (!k.moving && (k.tick % 180 === 0 || k.needCheck) && !k.recal) { k.needCheck = false; recheck(k) }
       if (!k.moving) { if (k.tick % 15 === 0) for (let i = 0; i < g.length; i++) { if (Math.abs(g[i] - k.ref[i]) < 10) k.ref[i] = (k.ref[i] * 3 + g[i]) >> 2; if (k.empty && Math.abs(g[i] - k.empty[i]) < 10) k.empty[i] = (k.empty[i] * 3 + g[i]) >> 2 } return }
       if (++k.still < 3) return;
@@ -170,7 +177,9 @@
   const votes = {};
   function event(k, ev) {
     if (ev.type === 'cand') { pend.push({ k, xy: ev.xy, alt: ev.alt, conf: ev.conf }); if (!pendT) pendT = setTimeout(fuse, C.cams.filter(c => c.H).length > 1 ? 550 : 0); return }
-    if ((ev.type === 'takeout' || ev.type === 'reset') && Date.now() - lastTake > 1500) { lastTake = Date.now(); setStatus('bereit', ev.type === 'takeout' ? 'Darts gezogen. Bereit.' : 'Neu eingelesen. Bereit.'); emit(ev) }
+    if (ev.type === 'reset') { const H = k.health, now = Date.now(); H.resets = H.resets.filter(t => now - t < 600000); H.resets.push(now);
+      if (H.resets.length >= 5) setStatus('bewegung', 'Überwachung: viele Bildwechsel – Licht oder Schatten prüfen.') }
+    if ((ev.type === 'takeout' || ev.type === 'reset') && Date.now() - lastTake > 1500) { lastTake = Date.now(); if (ev.type === 'takeout') C.lastDart = null; setStatus('bereit', ev.type === 'takeout' ? 'Darts gezogen. Bereit.' : 'Neu eingelesen. Bereit.'); emit(ev) }
   }
   function fuse() {
     pendT = null; const L = pend; pend = []; if (!L.length) return;
@@ -209,12 +218,14 @@
       if (best.g.length > 1 || list.length < 2) break }
     const g = best.g, wsum = g.reduce((s, x) => s + x.conf, 0) || 1, xy = [g.reduce((s, x) => s + x.xy[0] * x.conf, 0) / wsum, g.reduce((s, x) => s + x.xy[1] * x.conf, 0) / wsum];
     const d = C.score(xy[0], xy[1]); d.cam = true; d.cams = list.length; d.agree = g.length;
+    if (C.lastDart && Date.now() - C.lastDart.at < 1200 && Math.hypot(xy[0] - C.lastDart.xy[0], xy[1] - C.lastDart.xy[1]) <= 8) { list.forEach(c => c.k.health.dupes++); return }
+    C.lastDart = { at: Date.now(), xy }; list.forEach(c => c.k.health.darts++);
     C.last = { d, at: Date.now() }; C.log.unshift(DT.nm(d)); C.log = C.log.slice(0, 9);
     setStatus('treffer', `Erkannt: ${DT.nm(d)}` + (C.cams.length > 1 ? ` (${g.length}/${list.length} Kameras)` : ''));
     emit({ type: 'dart', d });
   }
   function rotateCam(k, deg) { useH(k, mul(rotM(deg), k.H).map((v, i, a) => v / a[8])); saveCal(k, { auto: k.cal && k.cal.auto, q: k.cal && k.cal.q }); k.roi = null }
-  function emit(ev) { if (ev.type === 'dart') DT.AD && DT.AD.external(ev.d); C.onEvent && C.onEvent(ev); panel() }
+  function emit(ev) { if (C.relay) { C.relay(ev); return } if (ev.type === 'dart') DT.Auto && DT.Auto.external(ev.d); C.onEvent && C.onEvent(ev); panel() }
   function camStatus(k, s, txt) { k.status = s; k.info = txt; if (C.cams.length === 1) { C.status = s; C.info = txt === 'Bereit' ? 'Bereit.' : txt } panel() }
   function setStatus(s, txt) { C.status = s; C.info = txt; panel() }
 
@@ -318,8 +329,20 @@
   function check(k) { if (!k.Hi) return 0; const F = frameRGB(k, 320); if (!F) return 1; F.d = balance(F.d); let hit = 0, tot = 0;
     for (let a = 0; a < 360; a += 5) { const p = toImage(k, 166 * Math.cos(a * Math.PI / 180), 166 * Math.sin(a * Math.PI / 180)), c = pix(F, p[0], p[1]); if (!c) continue; tot++; if (isRG(...c)) hit++ } return tot ? hit / tot : 0 }
   C.check = () => check(C.cams[0]);
+  C.health = () => C.cams.map(k => { const H = k.health, ring = H.ring.length ? H.ring[H.ring.length - 1] : null;
+    let score = 100; const warn = [];
+    if (ring != null && ring < 0.5) { score -= 35; warn.push('Kalibrierung sitzt nicht mehr sicher') }
+    else if (ring != null && ring < 0.7) { score -= 15; warn.push('Kalibrierung wird unsicher') }
+    if (H.resets.length >= 5) { score -= 20; warn.push('Viele Bildwechsel – Licht/Schatten prüfen') }
+    if (H.black) { score -= 30; warn.push('Bild schwarz') }
+    if (H.frozen) { score -= 30; warn.push('Bild eingefroren') }
+    return { cam: k.id, label: k.label, score: Math.max(0, score), warnings: warn, ring, darts: H.darts, dupes: H.dupes } });
   async function recheck(k) {
-    if (!C.on || k.recal || !k.Hi) return; if (check(k) >= 0.5) return;
+    if (!C.on || k.recal || !k.Hi) return;
+    const q = check(k); k.health.ring = k.health.ring.slice(-11).concat([+q.toFixed(2)]);
+    if (q >= 0.5) { k.health.ringBad = 0; return }
+    if (++k.health.ringBad < 2) return;   /* Hand/Pfeile verdecken kurz – erst beim 2. Mal reagieren */
+    k.health.ringBad = 0;
     k.recal = true; camStatus(k, 'bewegung', 'Kalibriere neu …');
     const r = await autoCal(k, toImage(k, 0, 135));
     k.recal = false; if (!C.on) return;
@@ -341,7 +364,7 @@
     const multi = C.cams.length > 1;
     const v = k.id === 'env' ? { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } : { deviceId: { exact: k.id }, width: { ideal: multi ? 800 : 1280 }, height: { ideal: multi ? 600 : 720 } };
     try { k.stream = await navigator.mediaDevices.getUserMedia({ video: v, audio: false }) }
-    catch (e) { C.err = `${k.label}: nicht verfügbar (${e.message || e.name}). Nutzt gerade ein anderes Programm die Kamera? Dann dieses beenden.`; return false }
+    catch (e) { C.err = `${k.label}: nicht verfügbar (${e.message || e.name}). Nutzt gerade ein anderes Programm die Kamera? Bitte schließen.`; return false }
     if (!k.video) { k.video = document.createElement('video'); k.video.setAttribute('playsinline', ''); k.video.muted = true; k.video.autoplay = true; k.video.style.cssText = 'width:100%;height:auto;display:block;border-radius:10px;background:#000' }
     k.video.srcObject = k.stream; try { await k.video.play() } catch (e) {}
     await new Promise(r => { if (k.video.videoWidth) r(); else k.video.onloadedmetadata = () => r() });
@@ -356,18 +379,18 @@
     if (!await openAll()) return false;
     for (const k of C.cams) if (k.cal && k.cal.ar && Math.abs(k.cal.ar - k.video.videoWidth / k.video.videoHeight) > 0.05) { C.err = `${k.label}: Bildformat hat sich geändert – bitte neu kalibrieren.`; return false }
     if (!C.ready()) { C.err = 'Nicht alle Kameras sind kalibriert.'; return false }
-    try { DT.AD.disconnect(true) } catch (e) {}
+    if (!C.relay) try { DT.ArrowCam && DT.ArrowCam.on && DT.ArrowCam.disconnect(true) } catch (e) {}
     C.on = true; pend = []; C.cams.forEach((k, i) => { k.lean = null; k.ref = k.prev = null; k.roi = null; k.moving = false; k.still = 0; clearInterval(k.timer); setTimeout(() => { k.timer = setInterval(() => step(k), 110) }, i * 37) });
-    DT.AD.setState('an', 'Kamera-Zähler aktiv (Beta)'); setStatus('bereit', C.cams.length > 1 ? `${C.cams.length} Kameras laufen …` : 'Kamera läuft …'); return true;
+    if (!C.relay) DT.Auto.setState('an', 'Kamera-Zähler aktiv (Beta)'); setStatus('bereit', C.cams.length > 1 ? `${C.cams.length} Kameras laufen …` : 'Kamera läuft …'); return true;
   };
-  C.stop = () => { C.on = false; C.cams.forEach(k => { clearInterval(k.timer); k.timer = null }); closeAll(); if (DT.AD.state === 'an' && !DT.AD.ws && !DT.AD.timer) DT.AD.setState('aus', 'Kamera-Zähler beendet'); setStatus('aus', '') };
+  C.stop = () => { C.on = false; C.cams.forEach(k => { clearInterval(k.timer); k.timer = null }); closeAll(); if (!C.relay && DT.Auto.state === 'an' && !(DT.ArrowCam && DT.ArrowCam.on)) DT.Auto.setState('aus', 'Kamera-Zähler beendet'); setStatus('aus', '') };
   C.resetRef = () => { C.cams.forEach(k => { k.ref = null; k.empty = null; k.lean = null; if (k.dartMask) k.dartMask.fill(0) }); setStatus('bereit', 'Neu eingelesen. Bereit.') };
 
   /* ---------- schwebendes Feld während der Zählung ---------- */
   const DOT = { bereit: 'var(--grn)', bewegung: 'var(--amb)', treffer: 'var(--red)' };
   function panel() {
     let p = document.getElementById('camPanel');
-    if (!C.on) { if (p) p.remove(); return }
+    if (!C.on || C.headless) { if (p) p.remove(); return }
     const n = C.cams.length;
     if (!p) { p = document.createElement('div'); p.id = 'camPanel';
       p.style.cssText = 'position:fixed;right:12px;bottom:100px;z-index:40;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:8px;box-shadow:0 14px 40px rgba(0,0,0,.4);display:flex;flex-direction:column;gap:6px;font-size:13px';
@@ -400,15 +423,15 @@
     g.fillStyle = '#fff'; g.font = `bold ${Math.round(o.width / 20)}px Inter,sans-serif`; g.textAlign = 'center'; g.fillText('20', ...P(0, 194));
     if (k.last && Date.now() - k.last.at < 8000) { g.fillStyle = '#ff4d5e'; g.beginPath(); g.arc(k.last.tip[0] * o.width, k.last.tip[1] * o.height, Math.max(3, o.width / 60), 0, 7); g.fill() } }
 
-  /* ---------- Einstellungen: Karte nur für Admins ---------- */
+  /* ---------- Einstellungen: Karte „Dieses Gerät filmt“ ---------- */
   C.card = el => {
     if (!el) return;
-    if (!(DT.Store && DT.Store.isAdmin)) { el.hidden = true; el.innerHTML = ''; return }
+    if (C.relay) { el.hidden = false; el.innerHTML = '<h3>Kamera-Zähler auf diesem Gerät</h3><p class="note" style="margin-top:6px">Dieses Gerät läuft gerade als Kamera für ein anderes Gerät (<a href="#kamera">Handy als Kamera</a>).</p>'; return }
     el.hidden = false;
     const n = C.cams.length, cal = C.calib >= 0 ? C.cams[C.calib] : null, stp = cal ? STEPS[C.taps.length] : null;
     const devList = C.devs ? C.devs.map(d => `<label style="display:flex;gap:10px;align-items:center;font-weight:500;margin:8px 0;cursor:pointer"><input type="checkbox" data-dev="${esc(d.deviceId)}"${store.sel.includes(d.deviceId) ? ' checked' : ''} style="width:20px;height:20px;min-height:0;flex:none;margin:0"><span>${esc(d.label)}</span></label>`).join('') : '';
-    el.innerHTML = `<div class="row" style="justify-content:space-between;gap:8px"><h3>Kamera-Zähler</h3><span class="tag b">Beta</span></div>
-      <p class="note" style="margin-top:4px"><b>Eine Kamera:</b> Handy oder Tablet fest aufs Stativ vor das Board (etwa 1 m, leicht seitlich), ganzes Board mit Rand im Bild.<br><b>Bis zu drei USB-Kameras am Lichtring:</b> per USB an Laptop oder Mini-PC, 120° versetzt, schräg aufs Board. Andere Programme, die die Kameras nutzen, vorher beenden.</p>
+    el.innerHTML = `<div class="row" style="justify-content:space-between;gap:8px"><h3>Dieses Gerät filmt</h3><span class="tag b">Beta</span></div>
+      <p class="note" style="margin-top:4px">Kamera und Spiel auf einem Gerät: <b>Handy oder Tablet</b> quer aufs Stativ, etwa 1 m vor das Board, leicht seitlich, ganzes Board mit Rand im Bild. Am PC gehen auch <b>bis zu 3 USB-Kameras</b>, 120° versetzt am Board. <a href="#zaehler">Anleitung</a></p>
       <details style="margin-top:10px"${C.devs ? ' open' : ''}><summary style="cursor:pointer;font-weight:600">Kameras wählen (${n === 1 && C.cams[0].id === 'env' ? 'Handy-Kamera' : n + ' gewählt'})</summary>
         <div style="margin-top:8px">${devList || '<p class="note">Tippe auf „Kameras suchen“, um angeschlossene Kameras zu sehen.</p>'}
         <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn2 sm" id="camFind">Kameras suchen</button>${C.devs ? '<button class="btn2 sm" id="camUse">Auswahl übernehmen</button><button class="btn2 sm" id="camEnv">Nur Handy-Kamera</button>' : ''}</div>

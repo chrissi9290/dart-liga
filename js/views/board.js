@@ -1,33 +1,36 @@
-// Zählung: Wie kommen die Darts ins Spiel? Eingabe per Hand, ArrowMind-Kamera-Zähler oder ArrowCam.
+// Zählung: Wie kommen die Darts ins Spiel? Kamera-Zähler von ArrowMind –
+// Handy (dieses Gerät filmt oder ein anderes Handy filmt) oder 3 Kameras an einem Raspberry Pi.
 import { esc, $, toast } from '../ui.js';
-import { getBoardSettings, saveBoardSettings, Counter, MODES, loadCam, arrowcamCmd, normCode } from '../counter.js';
+import { getBoardSettings, saveBoardSettings, Counter, MODES, loadCam, arrowcamCmd, normCode, usesCode, acEntry } from '../counter.js';
 import { dartLabel } from '../x01.js';
 import { getCaller, saveCaller, voices, say, words, SOUND_SLOTS, saveSound, hasSound } from '../caller.js';
 import { boardSvg } from '../boardsvg.js';
 import { captureSnap } from '../snapshots.js';
+import { autodartsNotice } from '../notice.js';
 
-const INFO = {
-  hand: 'Im Spiel tippst du die <b>Summe jeder Aufnahme</b> ein (z. B. 60) oder gibst <b>Dart für Dart</b> ein. Bei Online-Spielen sieht dein Gegner jede Eingabe sofort; Korrekturen muss er bestätigen.',
-  cam: 'Der <b>Kamera-Zähler</b> von ArrowMind erkennt deine Darts selbst – mit dem Handy oder Tablet auf einem Stativ vor dem Board, oder mit bis zu drei USB-Kameras am Lichtring. Alles läuft in deinem Browser, es werden keine Bilder hochgeladen. <b>Beta:</b> Erkannte Darts kannst du jederzeit korrigieren.',
-  arrowcam: 'Die <b>ArrowCam</b> ist ein kleines Zählgerät (Raspberry Pi mit Kamera) am Board. Sie erkennt die Darts selbst und schickt sie übers Internet. Hier nur den <b>Board-Code</b> eintragen, der nach der Installation auf dem Gerät steht. <b>Beta.</b>',
-};
+const handyUrl = () => `${location.origin}${location.pathname}#/handykamera`;
 
 export async function render(main) {
   let s = getBoardSettings();
   let test = null;
   const live = { status: 'off', text: '', darts: [], log: [] };
+  const group = () => s.mode === 'pi' ? 'pi' : s.mode ? 'handy' : '';
 
   main.innerHTML = `<div class="pagehead"><h1>Zählung</h1><a class="btn" href="#/spielen">Zum Spielen →</a></div>
-  <p class="muted">Lege fest, wie deine Darts ins Spiel kommen. Du kannst das jederzeit ändern – und im Spiel immer auch per Hand eingeben oder korrigieren.</p>
-  <div class="card"><h2>So wird gezählt</h2>
-    <div class="cnt-modes">${Object.entries(MODES).map(([k, t]) => `<label class="cnt-mode"><input type="radio" name="cmode" value="${k}" ${s.mode === k ? 'checked' : ''}><span><b>${esc(t)}</b></span></label>`).join('')}</div>
-    <p class="muted" id="cinfo" style="margin-bottom:0"></p>
+  ${autodartsNotice()}
+  <p class="muted">Bei DartPulse zählt eine Kamera mit – der Kamera-Zähler von ArrowMind erkennt jeden Dart selbst. Erkennt er einen Dart falsch, korrigierst du die Aufnahme; im Spiel gegen andere bestätigt dein Gegner die Korrektur.</p>
+  <div class="card"><h2>Womit filmst du dein Board?</h2>
+    <div class="cnt-ways">
+      <button type="button" class="cnt-way" data-group="handy"><b>📱 Handy</b><span>Ein Handy oder Tablet auf einem Stativ vor dem Board. Ohne Installation.</span></button>
+      <button type="button" class="cnt-way" data-group="pi"><b>🎥 3 Kameras</b><span>Drei USB-Kameras rund ums Board an einem Raspberry Pi. Am genauesten, läuft fest am Board.</span></button>
+    </div>
+    <div id="csub"></div>
   </div>
   <div id="cbox"></div>
   <div class="card" id="clive"></div>
   <div class="card"><h2>Optionen</h2>
-    <label class="row" style="color:var(--text)"><input type="checkbox" id="otake" ${s.takeoutMiss ? 'checked' : ''}> Beim Herausziehen fehlende Darts als daneben werten (Kamera/ArrowCam)</label>
-    <label class="row" style="color:var(--text)"><input type="checkbox" id="osnap" ${s.snapshots !== false ? 'checked' : ''}> Nach jeder Aufnahme ein Board-Foto speichern (für Korrekturen, 30 Tage – nur mit Kamera-Zähler)</label>
+    <label class="row" style="color:var(--text)"><input type="checkbox" id="otake" ${s.takeoutMiss ? 'checked' : ''}> Beim Herausziehen fehlende Darts als daneben werten</label>
+    <label class="row" style="color:var(--text)"><input type="checkbox" id="osnap" ${s.snapshots !== false ? 'checked' : ''}> Nach jeder Aufnahme ein Board-Foto speichern (für Korrekturen, 30 Tage – wenn dieses Gerät filmt)</label>
     <div class="row" style="margin-top:8px"><button type="button" class="btn small ghost" id="snaptest">Foto testen</button></div><div id="snapout"></div>
   </div>
   <div class="card" id="callercard"></div>`;
@@ -37,7 +40,7 @@ export async function render(main) {
   $('#osnap').onchange = e => saveS({ snapshots: e.target.checked });
   $('#snaptest').onclick = async () => {
     try { const img = await captureSnap({}); $('#snapout').innerHTML = `<img src="${img}" alt="Testfoto" style="max-width:260px;border-radius:10px;margin-top:8px">`; }
-    catch (e) { $('#snapout').innerHTML = `<p class="muted">${esc(e.message)} – Fotos gibt es nur, während der Kamera-Zähler läuft.</p>`; }
+    catch (e) { $('#snapout').innerHTML = `<p class="muted">${esc(e.message)} – Fotos gibt es nur, während dieses Gerät filmt.</p>`; }
   };
 
   const stopTest = () => { if (test) { test.disconnect(); test = null; } };
@@ -46,13 +49,13 @@ export async function render(main) {
     test = new Counter({
       onDart: d => { live.darts.push(d); if (live.darts.length > 3) live.darts = [d]; live.log.unshift(dartLabel(d)); live.log = live.log.slice(0, 12); drawLive(); },
       onTakeout: () => { live.darts = []; live.log.unshift('— gezogen —'); drawLive(); },
-      onStatus: (st, text) => { live.status = st; live.text = text; drawLive(); },
+      onStatus: (st, text) => { live.status = st; live.text = text; drawLive(); drawSnaps(); },
     });
-    test.connect();
+    test.connect(); drawLive();
   };
   function drawLive() {
     const el = $('#clive'); if (!el) return;
-    if (s.mode === 'hand') { el.innerHTML = `<h2>Test</h2><p class="muted">Bei Eingabe per Hand gibt es nichts zu verbinden. Im Spiel erscheint das Eingabefeld automatisch.</p>`; return; }
+    if (!s.mode) { el.innerHTML = '<h2>Test</h2><p class="muted">Wähle oben zuerst, womit du filmst.</p>'; return; }
     el.innerHTML = `<h2>Test</h2>
       <p class="row"><span class="dot ${live.status === 'connected' ? 'on' : live.status === 'error' ? 'err' : ''}"></span><span>${esc(live.text || 'nicht gestartet')}</span></p>
       <div class="row" style="gap:16px;align-items:flex-start;flex-wrap:wrap"><div style="width:220px">${boardSvg(live.darts)}</div>
@@ -61,32 +64,61 @@ export async function render(main) {
     const go = $('#tgo'); if (go) go.onclick = startTest;
     const st = $('#tstop'); if (st) st.onclick = () => { stopTest(); live.status = 'off'; live.text = ''; drawLive(); };
   }
+  function drawSnaps() {
+    const el = $('#csnaps'); if (!el || !usesCode(s.mode)) return;
+    const e = acEntry(normCode(s.arrowcam)); const list = e ? Object.values(e.snaps) : [];
+    el.innerHTML = list.map(x => `<figure style="margin:0"><img src="data:image/jpeg;base64,${x.jpg}" alt="Kamerabild" style="width:100%;max-width:320px;border-radius:10px"><figcaption class="muted"><small>${esc(x.label)}</small></figcaption></figure>`).join('');
+  }
+
+  function drawSub() {
+    main.querySelectorAll('[data-group]').forEach(b => b.classList.toggle('on', b.dataset.group === group()));
+    const sub = $('#csub');
+    sub.innerHTML = group() === 'handy' ? `<div class="cnt-modes" style="margin-top:14px">
+        ${['cam', 'handycam'].map(k => `<label class="cnt-mode"><input type="radio" name="cmode" value="${k}" ${s.mode === k ? 'checked' : ''}><span><b>${k === 'cam' ? 'Dieses Gerät filmt' : 'Ein anderes Handy filmt'}</b><br><small class="muted">${k === 'cam' ? 'Kamera und Spiel auf einem Gerät – z. B. Tablet aufs Stativ, Bildschirm zu dir.' : 'Ein Handy filmt das Board, gespielt wird hier auf PC, Tablet oder einem zweiten Handy.'}</small></span></label>`).join('')}</div>` : '';
+    sub.querySelectorAll('[name=cmode]').forEach(r => r.onchange = () => setMode(r.value));
+  }
+  function setMode(m) { stopTest(); saveS({ mode: m }); live.status = 'off'; live.text = ''; drawSub(); drawBox(); }
+  main.querySelectorAll('[data-group]').forEach(b => b.onclick = () => {
+    if (b.dataset.group === 'pi') setMode('pi');
+    else if (group() !== 'handy') setMode('cam');
+  });
 
   async function drawBox() {
-    $('#cinfo').innerHTML = INFO[s.mode];
     const box = $('#cbox');
     if (s.mode === 'cam') {
       box.innerHTML = '<div class="card amcam" id="camCard"><p class="muted">Kamera-Zähler wird geladen …</p></div>';
       try { const C = await loadCam(); C.card($('#camCard')); }
       catch (e) { $('#camCard').innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
-    } else if (s.mode === 'arrowcam') {
-      box.innerHTML = `<div class="card"><h2>ArrowCam koppeln</h2>
-        <form id="facode" class="row"><input name="code" value="${esc(s.arrowcam || '')}" placeholder="Board-Code" maxlength="10" autocapitalize="characters" autocomplete="off" style="max-width:240px;text-transform:uppercase;letter-spacing:.12em"><button class="btn primary">Speichern & testen</button></form>
+    } else if (usesCode(s.mode)) {
+      const pi = s.mode === 'pi';
+      let qr = '';
+      if (!pi) { try { const q = await import('../vendor/qrcode.js'); qr = q.qrSvg(handyUrl(), { size: 150 }); } catch { } }
+      box.innerHTML = `<div class="card"><h2>${pi ? 'Zähler am Raspberry Pi koppeln' : 'Handy-Kamera koppeln'}</h2>
+        ${pi ? `<ol class="steps-list"><li>Den ArrowMind-Zähler auf dem Raspberry Pi installieren – Schritt für Schritt in der <a href="#/zaehler-anleitung">Anleitung</a>.</li>
+            <li>Am Ende der Installation steht ein <b>Board-Code</b> (auch auf der Statusseite <code>http://arrowcam.local:8080</code>).</li>
+            <li>Den Code hier eintragen, dann <b>Alle kalibrieren</b> und <b>Ausrichten</b>.</li></ol>`
+        : `<div class="row" style="gap:18px;align-items:center;flex-wrap:wrap">${qr ? `<div class="qr-card" style="max-width:170px;padding:8px">${qr}</div>` : ''}
+            <ol class="steps-list" style="flex:1;min-width:240px"><li>Auf dem Kamera-Handy den QR-Code scannen oder <b>${esc(handyUrl().replace(/^https?:\/\//, ''))}</b> öffnen – ohne Anmeldung.</li>
+            <li>Handy quer aufs Stativ, etwa 1 m vor das Board, <b>Kamera starten</b>.</li>
+            <li>Den <b>Board-Code</b> vom Handy hier eintragen.</li></ol></div>`}
+        <form id="facode" class="row" style="margin-top:12px"><input name="code" value="${esc(s.arrowcam || '')}" placeholder="Board-Code" maxlength="10" autocapitalize="characters" autocomplete="off" style="max-width:240px;text-transform:uppercase;letter-spacing:.12em"><button class="btn primary">Koppeln & testen</button></form>
         ${s.arrowcam ? `<div class="row" style="margin-top:12px;flex-wrap:wrap;gap:8px">
-          <button class="btn small" data-ac="calibrate">Kalibrieren</button><button class="btn small" data-ac="set20">Ausrichten (Pfeil in die 20)</button>
-          <button class="btn small" data-ac="reset">Board neu einlesen</button><button class="btn small ghost" data-ac="restart">Gerät neu starten</button></div>
-          <p class="muted"><small>Die Befehle gehen an die gekoppelte ArrowCam, solange der Test läuft.</small></p>` : ''}</div>`;
+          <button class="btn small" data-ac="calibrate">${pi ? 'Alle kalibrieren' : 'Kalibrieren'}</button><button class="btn small" data-ac="set20">Ausrichten (Pfeil in die 20)</button>
+          <button class="btn small" data-ac="reset">Board neu einlesen</button><button class="btn small" data-ac="snapshot">Kamerabild zeigen</button>
+          ${pi ? '<button class="btn small ghost" data-ac="restart">Zähler neu starten</button>' : ''}</div>
+          <p class="muted"><small>Die Befehle gehen an das gekoppelte Gerät, solange der Test läuft.</small></p><div id="csnaps" class="row" style="gap:10px;flex-wrap:wrap"></div>` : ''}</div>`;
       $('#facode').onsubmit = e => {
         e.preventDefault(); const c = normCode(e.target.code.value);
         if (c.length < 6) return toast('Der Board-Code hat 8 Zeichen', true);
         saveS({ arrowcam: c }); drawBox(); startTest();
       };
       box.querySelectorAll('[data-ac]').forEach(b => b.onclick = () => { if (!arrowcamCmd(normCode(s.arrowcam), b.dataset.ac)) return toast('Bitte zuerst den Test starten', true); toast('Befehl gesendet'); });
+      drawSnaps();
     } else box.innerHTML = '';
     drawLive();
   }
 
-  main.querySelectorAll('[name=cmode]').forEach(r => r.onchange = () => { stopTest(); saveS({ mode: r.value }); live.status = 'off'; live.text = ''; drawBox(); });
+  drawSub();
   await drawBox();
   drawCaller();
   return () => stopTest();
@@ -127,7 +159,7 @@ if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => drawCal
 export function boardStatusWidget(el) {
   if (!el) return () => { };
   const s = getBoardSettings();
-  const label = { hand: '⌨ Eingabe per Hand', cam: '📷 Kamera-Zähler', arrowcam: '🎯 ArrowCam' }[s.mode] || '⌨ Eingabe per Hand';
-  el.innerHTML = `<span>${label}</span> <a class="btn small" href="#/board">Zählung ändern</a>`;
+  const label = { cam: '📱 Dieses Gerät filmt', handycam: '📱 Handy-Kamera', pi: '🎥 3 Kameras (Raspberry Pi)' }[s.mode];
+  el.innerHTML = label ? `<span>${label}</span> <a class="btn small" href="#/board">Zählung ändern</a>` : '<span>Noch keine Zählung eingerichtet</span> <a class="btn small primary" href="#/board">Zählung einrichten</a>';
   return () => { };
 }

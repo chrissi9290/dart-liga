@@ -2,7 +2,7 @@ import { db, auth, pname, players } from '../store.js';
 import { placementCard, myPlacement } from '../placement.js';
 import { esc, $, $$, toast, fail, openModal, fmtDT, num, autoRefresh, confirmBox, needLogin } from '../ui.js';
 import { MODES, newTraining, replay, optsText, compare, DAILY_PLAN, newSeed } from '../training.js';
-import { Counter, getBoardSettings } from '../counter.js';
+import { Counter, getBoardSettings, handInput } from '../counter.js';
 import { dartLabel, dartValue } from '../x01.js';
 import { LEVELS } from '../bot.js';
 import { padHtml, bindPad } from '../pad.js';
@@ -201,7 +201,7 @@ function runDrill(root, game, { title, onChange, onFinish, side, finishHtml }) {
     if (r.st.done && !finished) { finished = true; onFinish && onFinish(game, r); draw(r); }
   };
 
-  const hand = getBoardSettings().mode === 'hand';
+  const hand = handInput();
   const draw = (r = replay(game)) => {
     const { st, view: v } = r;
     const showVisit = st.visitPos > 0 ? st.visit : [];
@@ -221,8 +221,8 @@ function runDrill(root, game, { title, onChange, onFinish, side, finishHtml }) {
       <div>${side ? side() : ''}
         ${st.done ? '' : `<div class="visit">${[0, 1, 2].map(i => `<div class="d ${showVisit[i] ? 'filled' : ''}">${showVisit[i] ? dartLabel(showVisit[i]) : ''}</div>`).join('')}
           <div class="sum">${showVisit.reduce((a, d) => a + dartValue(d), 0) || ''}</div></div>`}
-        ${st.done ? (finishHtml ? finishHtml(r) : '') : `<div class="card">${padHtml(mod)}
-          <div class="row" style="margin-top:10px"><small class="muted">${hand ? 'Tippe jeden Dart ein.' : 'Der Zähler trägt die Darts ein – das Tastenfeld ist zum Korrigieren.'}</small><span class="spacer"></span><button class="btn small ghost" id="giveup">Beenden</button></div></div>`}
+        ${st.done ? (finishHtml ? finishHtml(r) : '') : `<div class="card">${handInput() ? padHtml(mod) : `<details class="padfix"><summary>✎ Korrigieren – Dart ändern oder fehlenden Dart eintragen</summary>${padHtml(mod)}</details>`}
+          <div class="row" style="margin-top:10px"><small class="muted">${hand ? 'Tippe jeden Dart ein.' : 'Der Kamera-Zähler trägt die Darts ein.'}</small><span class="spacer"></span><button class="btn small ghost" id="giveup">Beenden</button></div></div>`}
       </div>
     </div>`;
     bindPad(root, { mod: { get: () => mod, set: v2 => mod = v2 }, onDart: d => act({ d }), onUndo: undo, onSkip: () => act({ skip: 1 }), redraw: () => draw() });

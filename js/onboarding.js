@@ -21,7 +21,7 @@ export async function mountOnboarding(el) {
   const board = boardReady();
   const steps = [
     { done: true, t: 'Konto anlegen', d: 'Erledigt – willkommen!' },
-    { done: board, t: 'Zählung wählen', d: 'Per Hand eintippen, mit Kamera oder mit der ArrowCam – einmal einstellen, fertig.', a: '#/board', b: 'Zählung öffnen' },
+    { done: board, t: 'Zählung wählen', d: 'Handy aufs Stativ oder 3 Kameras am Raspberry Pi – einmal einrichten, fertig.', a: '#/board', b: 'Zählung öffnen' },
     ...(ranked ? [{ done: placed, t: 'Einstufungsspiel', d: 'Ein Spiel gegen den Computer. Dein Average entscheidet, in welche Liga du kommst.', a: '#/lokal/placement=1', b: 'Jetzt spielen' }] : []),
     { done: false, t: `Für „${open.name}“ anmelden`, d: `Start ${fmtDate(open.start_date)} – ein Klick auf der Ligen-Seite.`, a: '#/ligen', b: 'Zur Anmeldung' },
   ];

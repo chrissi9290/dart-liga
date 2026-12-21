@@ -26,7 +26,7 @@ export async function render(main) {
     <div class="card" id="ncard"></div>
     <div class="card"><h2>Für Vereine: Offline-Modus</h2><p class="muted" style="margin-top:0">Turniere im Vereinsheim, auch ohne Internet – mit bis zu 8 Boards. Auf Anfrage nach Freigabe.</p><a class="btn" href="#/offline-modus">Offline-Modus ansehen und anfragen</a></div>
     <div class="card"><h2>Zählung</h2>
-      <p class="muted">Per Hand, mit Kamera-Zähler oder ArrowCam – Auswahl und Live-Test findest du unter „Zählung“.</p>
+      <p class="muted">Handy oder 3 Kameras am Raspberry Pi – Auswahl, Anleitung und Live-Test findest du unter „Zählung“.</p>
       <a class="btn primary" href="#/board">Zur Zählung</a>
     </div>
   </div>`;

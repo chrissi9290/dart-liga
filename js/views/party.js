@@ -5,7 +5,7 @@ import { esc, $, $$, toast, fail, confirmBox, choose, num, needLogin } from '../
 import { newMultiGame, replayMulti, multiStats, multiLabel, GAME_TYPES, CRICKET_NUMS, currentVisit, cricketMarkSymbol, SHANGHAI_MAX_ROUNDS, isMulti } from '../multigame.js';
 import { visitFinal } from '../traindata.js';
 import { bullOffLocal } from '../bulloff.js';
-import { Counter, getBoardSettings } from '../counter.js';
+import { Counter, getBoardSettings, handInput } from '../counter.js';
 import { padHtml, bindPad } from '../pad.js';
 import { say } from '../caller.js';
 import { dartLabel } from '../x01.js';
@@ -22,7 +22,7 @@ export async function renderSetup(main) {
   let list = prev?.players || [{ id: auth.user.id, name: auth.user.name }];
   const draw = () => {
     main.innerHTML = `<div class="pagehead"><h1>Partymodus</h1></div>
-    <p class="muted">Bis zu 8 Spieler am selben Board – der Zähler zählt mit, oder ihr tippt die Darts ein. Gäste brauchen kein Konto.</p>
+    <p class="muted">Bis zu 8 Spieler am selben Board – der Kamera-Zähler zählt mit. Gäste brauchen kein Konto.</p>
     <div class="grid c2">
       <div class="card"><h2>Spieler (${list.length}/8)</h2>
         <ol class="list party-players">${list.map((p, i) => `<li><span class="pnum">${i + 1}</span><b>${esc(p.name)}</b>${p.id === auth.user.id ? ' <span class="badge">du</span>' : ''}<span class="spacer"></span>
@@ -122,7 +122,7 @@ export async function renderPlay(main) {
       ${st.winner != null ? finishHtml(st, names, '<div class="row"><button class="btn primary" id="again">Nochmal</button><a class="btn" href="#/party">Neues Spiel</a></div>') : `
       ${boardHtml(st, names)}
       <p class="center"><b>${esc(names[st.current])}</b> ist am Wurf${s.type === 'shanghai' ? ` – Ziel: ${Math.min(st.round, SHANGHAI_MAX_ROUNDS)}` : ''}</p>
-      <div class="card">${padHtml(mod)}${st.pendingNext ? '<button class="btn primary" id="nextp" style="margin-top:10px;width:100%">Nächster Spieler</button>' : ''}</div>`}`;
+      <div class="card">${handInput() ? padHtml(mod) : `<details class="padfix"><summary>✎ Korrigieren – Dart ändern oder fehlenden Dart eintragen</summary>${padHtml(mod)}</details>`}${st.pendingNext ? '<button class="btn primary" id="nextp" style="margin-top:10px;width:100%">Nächster Spieler</button>' : ''}</div>`}`;
     const pad = main.querySelector('.pad');
     if (pad) bindPad(pad, { mod: { get: () => mod, set: v => { mod = v; } }, onDart: d => act({ t: 'd', d }), onUndo: () => { game.log.pop(); draw(); }, onSkip: () => act({ t: 'skip' }), redraw: draw });
     const np = $('#nextp'); if (np) np.onclick = () => act({ t: 'next' });
@@ -190,7 +190,7 @@ export async function renderOnline(main, m, gm, { me, mySide, isPlayer, isOrga, 
       <div class="row muted" style="margin-bottom:10px"><span class="badge">${esc(multiLabel(game.cfg))}</span>${isPlayer ? `<span class="dot ${bstate[0]}"></span> Zählsystem: ${esc(bstate[1])}` : ''}</div>
       ${st.winner != null ? finishHtml(st, names(), `<a class="btn" href="#/spiel/${id}">Zum Spiel</a>`) : `${boardHtml(st, names())}
       <p class="center"><b>${esc(names()[st.current])}</b> ist am Wurf${canInput(st) ? ' – du bist dran' : ''}</p>
-      ${canInput(st) ? `<div class="card">${padHtml(mod)}${st.pendingNext ? '<button class="btn primary" id="nextp" style="margin-top:10px;width:100%">Darts gezogen</button>' : ''}</div>` : ''}`}`;
+      ${canInput(st) ? `<div class="card">${handInput() ? padHtml(mod) : `<details class="padfix"><summary>✎ Korrigieren – Dart ändern oder fehlenden Dart eintragen</summary>${padHtml(mod)}</details>`}${st.pendingNext ? '<button class="btn primary" id="nextp" style="margin-top:10px;width:100%">Darts gezogen</button>' : ''}</div>` : ''}`}`;
     const pad = main.querySelector('.pad');
     if (pad) bindPad(pad, { mod: { get: () => mod, set: v => { mod = v; } }, onDart: d => act({ t: 'd', d }),
       onUndo: async () => { const cv = currentVisit(replayMulti(game)); if (!cv || cv.p !== mySide && game.mode !== 'local') return toast('Nur die eigene, laufende Aufnahme lässt sich zurücknehmen', true); game.log.pop(); draw(); persist(replayMulti(game)); },

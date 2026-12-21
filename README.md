@@ -1,6 +1,6 @@
 # 🎯 DartPulse
 
-Webseite für Online-Dart: Ligen über 3 Monate, Tagesturniere mit Gruppenphase und KO-Runde, Kalender, Terminabsprache, Live-Spiele und Statistik. Gezählt wird per Hand, mit dem ArrowMind-Kamera-Zähler oder mit einer ArrowCam. Läuft komplett auf **GitHub Pages**. Die Daten liegen in einer kostenlosen **Supabase**-Datenbank.
+Webseite für Online-Dart: Ligen über 3 Monate, Tagesturniere mit Gruppenphase und KO-Runde, Kalender, Terminabsprache, Live-Spiele und Statistik. Gezählt wird mit dem Kamera-Zähler von ArrowMind – per Handy oder mit 3 Kameras an einem Raspberry Pi (Autodarts ist derzeit nicht möglich, die Anfrage läuft). Läuft komplett auf **GitHub Pages**. Die Daten liegen in einer kostenlosen **Supabase**-Datenbank.
 
 ## Funktionen
 
@@ -21,7 +21,7 @@ Webseite für Online-Dart: Ligen über 3 Monate, Tagesturniere mit Gruppenphase 
 - **Erfolge & Abzeichen**: 27 Abzeichen in Bronze, Silber und Gold im Spielerprofil, neue werden gemeldet.
 - **Trainingsplan nach Schwäche**: wertet Checkout-Quote, Doppel-Trefferquoten je Doppel, Scoring und Trainingswerte aus und stellt einen persönlichen Plan zusammen (neue Übung „Doppel-Fokus“).
 - **Wochen-Challenge**: jede Kalenderwoche eine Übung für alle mit gleichen Zufallszahlen und eigener Bestenliste.
-- **Zählung** (Menü „Zählung“): drei Arten, pro Gerät einstellbar. **Per Hand**: Summe der Aufnahme oder Dart für Dart über das Tastenfeld. **Kamera-Zähler** (aus ArrowMind): bis zu drei Webcams zählen direkt im Browser, Bilder werden nicht hochgeladen. **ArrowCam**: eigenständige Kamera, die erkannte Würfe per Echtzeit-Kanal schickt (Kopplung über ihren Code, Kalibrieren, 20 setzen, Testbild aus der Seite). Mit Live-Test.
+- **Zählung** (Menü „Zählung“): pro Gerät **Handy** (dieses Gerät filmt, oder ein anderes Handy filmt über `#/handykamera` und wird per Board-Code gekoppelt) oder **3 Kameras** (ArrowMind-Zähler auf einem Raspberry Pi oder Windows-PC, Kopplung per Board-Code, Kalibrieren/Ausrichten/Kamerabild aus der Seite). Anleitung unter `#/zaehler-anleitung`. Handeingabe gibt es nur im Offline-Turnier; online lassen sich erkannte Darts korrigieren (der Gegner bestätigt). Beim ersten Besuch erscheint ein Hinweis, dass Autodarts derzeit nicht möglich ist (`js/notice.js`).
 - **Cricket, Double-In und Partymodus**: Freundschaftsspiele, Turniere und Ligen gehen auch als Cricket oder Cricket Cut-Throat (Statistik in MPR) und als X01 mit Double-In. Der Partymodus (Spielen → Partymodus) spielt X01, Cricket, Cut-Throat und Shanghai mit bis zu 8 Leuten am selben Board.
 - **Order of Merit**: Rangliste (Menü „Rangliste“) mit Punkten aus Turnieren (Sieg 100 … Teilnahme 5) und Ligen (3 je Sieg plus Platzierung, Liga A ×1,5), wählbar für die letzten 12 Monate oder ein Kalenderjahr.
 - **Statistik-Dashboard**: Auf jeder Spielerseite der Verlauf von Average, First 9 oder Checkout-Quote für 30/90/365 Tage oder alles, der Vergleich mit dem Zeitraum davor, der direkte Vergleich mit jedem Gegner und ein Export als Tabelle (CSV für Excel).
@@ -36,8 +36,8 @@ Webseite für Online-Dart: Ligen über 3 Monate, Tagesturniere mit Gruppenphase 
 - **Schneller**: Häufig gebrauchte Daten werden einmal geladen und per Echtzeit aktuell gehalten, pro Tabelle gibt es nur noch eine Echtzeit-Verbindung, Ansichten werden erst beim Öffnen geladen und Live-Würfe lösen kein Neuzeichnen fremder Seiten mehr aus. Auch mehr als 1000 Einträge je Tabelle werden vollständig geladen.
 - **Fair Play**: Ein von einem Spieler gemeldetes Ergebnis zählt erst, wenn der Gegner es bestätigt (oder der Admin). Zum vereinbarten Termin checken beide ein („Ich bin da“, ab 15 Min. vorher; wer das Live-Spiel öffnet, ist automatisch eingecheckt). Ist nach 30 Minuten nur einer da, gewinnt er kampflos – per pg_cron alle 5 Minuten und sofort, sobald einer der Spieler die Seite offen hat. Spieler können ein Spiel abgeben (wird gegen sie gewertet) und gegen jede kampflose Wertung Einspruch einlegen; der Admin entscheidet im Admin-Bereich unter „Zu prüfen“. Ein Datenbank-Trigger verhindert, dass Spieler an der Bestätigung vorbei Ergebnisse eintragen oder Wertungen ändern.
 - **KI-Schiedsrichter**: Prüft jede Aufnahme automatisch (Dart am Draht mit Nachbarfeld, doppelte Erkennung, unplausibel schnelle Erkennung, nicht erkannte Darts, viele Korrekturen). Optional KI-Bildprüfung mit Claude: Kamerabild + gemeldete Darts → Urteil (siehe unten).
-- **Spielen**: X01 (301/501/701, Double-, Single- oder Master-Out, First to X Legs). Online spielt jeder an seinem eigenen Board, der Gegner sieht den Spielstand live. Dazu gibt es Checkout-Vorschläge, Eingabe per Summe oder Tastenfeld, Rückgängig und eine Sprachansage.
-- **Training**: Around the Clock, Bob's 27, Checkout-Training, Scoring (T20), Shanghai und 121-Challenge – per Hand oder mit Kamera. Dazu ein automatisches **Tagestraining** (mehrere Übungen nacheinander mit Auswertung), ein **Computer-Gegner** in 9 Stärken (Ø 30 bis 110, die Würfe werden auf einer echten Scheibengeometrie simuliert), **Online-Duelle** (beide spielen dieselbe Übung live gegeneinander), persönliche Rekorde und Bestenlisten.
+- **Spielen**: X01 (301/501/701, Double-, Single- oder Master-Out, First to X Legs). Online spielt jeder an seinem eigenen Board, der Gegner sieht den Spielstand live. Dazu gibt es Checkout-Vorschläge, Rückgängig, Korrigieren und eine Sprachansage.
+- **Training**: Around the Clock, Bob's 27, Checkout-Training, Scoring (T20), Shanghai und 121-Challenge – mit dem Kamera-Zähler. Dazu ein automatisches **Tagestraining** (mehrere Übungen nacheinander mit Auswertung), ein **Computer-Gegner** in 9 Stärken (Ø 30 bis 110, die Würfe werden auf einer echten Scheibengeometrie simuliert), **Online-Duelle** (beide spielen dieselbe Übung live gegeneinander), persönliche Rekorde und Bestenlisten.
 - **Freunde & Bewertungen**: Gegner findet man über Freunde oder den genauen Spielernamen (keine öffentliche Spielerliste). Liga- und Turniergegner erscheinen automatisch. Nach jedem Spiel kann man den Gegner für Fairness und Spielweise mit 1–5 Punkten bewerten.
 - **Korrigieren**: Bei einem Erkennungsfehler der Kamera öffnet „Korrigieren“ die Aufnahme. Im Online-Spiel muss der Gegner die Korrektur bestätigen.
 - **Board-Ansicht**: Bild-in-Bild rechts unten mit Board-Grafik (wo die Darts stecken), den Kameras des Kamera-Zählers oder der Kamera des Gegners.
@@ -118,8 +118,7 @@ Danach neu laden: Oben erscheint der Menüpunkt **Admin**. Weitere Admins kannst
 (Im Demo-Modus ist automatisch der erste Spieler Admin.)
 
 ### 4. Zählung einstellen
-Unter **Zählung** pro Gerät wählen: per Hand, Kamera-Zähler (Webcams freigeben, Kameras kalibrieren) oder ArrowCam (Code der Kamera eingeben). Der Live-Test zeigt, ob Darts und das Ziehen der Darts erkannt werden.
-Die ArrowCam-Anbindung nutzt den Echtzeit-Kanal des ArrowMind-Projekts (öffentlicher Schlüssel in `js/counter.js`).
+Unter **Zählung** pro Gerät wählen: **Handy** (dieses Gerät filmt / ein anderes Handy filmt) oder **3 Kameras** (Raspberry Pi). Die Anleitung mit Installationsbefehl steht unter `#/zaehler-anleitung`. Handy-Kamera und Pi-Zähler melden die Würfe über den Echtzeit-Kanal des ArrowMind-Projekts (öffentlicher Schlüssel in `js/counter.js`).
 
 ## Aufbau
 

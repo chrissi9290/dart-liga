@@ -15,7 +15,7 @@ import { newGame, replay, validateAction, currentRest, computeStats, dartLabel, 
 import { visitFinal } from '../traindata.js';
 import { bullOffLocal, onlineBullState, writeOnlineBull, bullText, decideBull, bullDist } from '../bulloff.js';
 import { zoomView, spotFor, saveSpot, DEFAULT_SPOT, bullCloseup, rememberedSource, rememberSource } from '../bullcam.js';
-import { Counter, getBoardSettings, counterStreams } from '../counter.js';
+import { Counter, getBoardSettings, counterStreams, handInput } from '../counter.js';
 import { recordResult, legsToWinFor, sideOfUser, matchTeams } from '../competition.js';
 import { checkinInfo } from '../fairplay.js';
 import { banGuard } from '../sanctions.js';
@@ -103,7 +103,7 @@ export async function renderGame(main, id, opts = {}) {
       if (!game) { if (m.status === 'done') { location.hash = `#/spiel/${id}`; return; } try { banGuard(); } catch (e) { fail(e); location.hash = `#/spiel/${id}`; return; } }
       return renderMultiOnline(main, m, gm0, { me, mySide, isPlayer, isOrga });
     } }
-  const handMode = !!opts.manualInput || getBoardSettings().mode === 'hand';   // per Hand gezählt: Eingabefeld von Anfang an offen
+  const handMode = !!opts.manualInput || handInput();   // nur im Offline-Turnier wird per Hand gezählt
   let mod = 1, manual = handMode;
   let board = null, boardState = ['off', 'nicht verbunden'];
   let saving = Promise.resolve();
@@ -220,7 +220,7 @@ export async function renderGame(main, id, opts = {}) {
       $('#bo-body', main).innerHTML = `${close}
         ${S.hist.length ? `<p class="muted"><small>${S.hist.map(h => `Runde ${h.round}: ${esc(bullText(h.a))} gegen ${esc(bullText(h.c))} – unentschieden, nochmal`).join('<br>')}</small></p>` : ''}
         ${S.winner != null ? `<div class="bo-win">🎯 ${esc(names2[S.winner])} beginnt</div><p class="muted" style="text-align:center">Das Spiel startet …</p>`
-          : mine != null && !S.mine(mine) ? `<div class="bo-hand"><p style="margin:0 0 6px">${bstate[0] === 'connected' ? 'Wird dein Wurf nicht erkannt? ' : ''}<b>Dein Bull-Wurf:</b></p>
+          : handMode && mine != null && !S.mine(mine) ? `<div class="bo-hand"><p style="margin:0 0 6px">${bstate[0] === 'connected' ? 'Wird dein Wurf nicht erkannt? ' : ''}<b>Dein Bull-Wurf:</b></p>
               <div class="row"><button class="btn small" data-bh="50">Bullseye 50</button><button class="btn small" data-bh="25">Bull 25</button>
               <button class="btn small" data-bh="in">im Board</button><button class="btn small" data-bh="out">daneben</button></div>
               <p class="muted" style="margin:6px 0 0"><small>Per Hand zählt das getroffene Feld: Bullseye vor Bull vor Board. Gleichstand: nochmal.</small></p></div>` : ''}
@@ -490,7 +490,7 @@ export async function renderGame(main, id, opts = {}) {
       ${(isPlayer || isOrga) ? `<div class="actionbar">
         <button class="btn" id="corr" ${f ? 'disabled' : ''}>✎ Korrigieren</button>
         <button class="btn" id="undo" ${!game.log.length || f ? 'disabled' : ''}>↶ Rückgängig</button>
-        ${allowed ? `<button class="btn ${manual ? 'primary' : ''}" id="man">⌨ ${handMode ? (manual ? 'Eingabe ausblenden' : 'Eingabe zeigen') : 'Per Hand eingeben'}</button>` : ''}
+        ${allowed && handMode ? `<button class="btn ${manual ? 'primary' : ''}" id="man">⌨ ${manual ? 'Eingabe ausblenden' : 'Eingabe zeigen'}</button>` : ''}
         ${game.mode === 'online' && isPlayer ? `<select id="camsrc" class="btn" style="width:auto"><option value="">📷 Kamera für Gegner …</option>${cam?.local ? '<option value="stop">Teilen beenden</option>' : ''}
           ${counterStreams().length ? '<option value="cnt">Kamera vom Zähler</option>' : ''}<option value="web">Webcam</option><option value="phone">Handy als Kamera …</option></select>` : ''}
         <button class="btn danger" id="forfeit">Spiel abbrechen</button></div>
@@ -498,7 +498,7 @@ export async function renderGame(main, id, opts = {}) {
         ${allowed && manual ? `<div class="card">
           <form id="fsum" class="row sumform" style="margin-bottom:12px"><input name="v" type="number" min="0" max="180" inputmode="numeric" placeholder="Summe der Aufnahme, z. B. 60" style="flex:1" ${handMode ? 'autofocus' : ''}><button class="btn primary">Eintragen</button></form>
           <p class="muted" style="margin:0 0 8px"><small>Oder Dart für Dart:</small></p>${padHtml(mod)}</div>` : ''}
-        ${allowed && !handMode && !manual && boardState[0] === 'error' ? `<div class="ad-need"><b>Der Zähler läuft gerade nicht.</b> ${esc(boardState[1])} Du kannst jederzeit per Hand eingeben.${board ? '' : ' <button class="btn small primary" id="bcon2">Zähler starten</button>'}</div>` : ''}` : ''}` : ''}
+        ${allowed && !handMode && !manual && boardState[0] === 'error' ? `<div class="ad-need"><b>Der Zähler läuft gerade nicht.</b> ${esc(boardState[1])} <a href="#/board">Zählung prüfen</a>${board ? '' : ' <button class="btn small primary" id="bcon2">Zähler starten</button>'}</div>` : ''}` : ''}` : ''}
     <div class="card"><h3>Verlauf</h3><div class="history">${history || '<span class="muted">Noch keine Würfe.</span>'}</div></div>`;
 
     bindPad(main, { mod: { get: () => mod, set: v => mod = v }, onDart: d => act({ t: 'd', d }), onUndo: undo,

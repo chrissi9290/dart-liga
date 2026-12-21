@@ -2,7 +2,7 @@
 // Wertung: Wer näher an der Mitte ist (Abstand in mm vom Zählsystem), beginnt – auch innerhalb von Bull und Bullseye.
 //   Ohne Koordinaten (per Hand): Bullseye (50) vor Bull (25) vor Treffer im Board. Daneben verliert immer.
 //   Nicht zu unterscheiden: nochmal, in umgekehrter Reihenfolge.
-import { Counter, getBoardSettings } from './counter.js';
+import { Counter, getBoardSettings, handInput } from './counter.js';
 import { boardSvg } from './boardsvg.js';
 import { dartLabel } from './x01.js';
 import { openModal, esc, $, $$ } from './ui.js';
@@ -56,7 +56,7 @@ export function decideBull(throws, contenders) {
 }
 
 // Zählt das Gerät per Hand (oder ist das Board ausdrücklich ohne Zählung), wird gleich eingetragen
-const boardOpts = board => board === false || getBoardSettings().mode === 'hand' ? null : board || (getBoardSettings().autoConnect ? {} : null);
+const boardOpts = board => board === false || handInput() ? null : board || (getBoardSettings().autoConnect ? {} : null);
 
 /* ---------- Am selben Board (vor Ort, Party, lokal) ---------- */
 // names: Anzeigenamen in Spielerreihenfolge. Ergebnis: Index des Beginners oder null (abgebrochen).
@@ -84,11 +84,11 @@ export function bullOffLocal({ names, board = undefined, title = 'Ausbullen' }) 
         ${result ? `<div class="bo-win">🎯 ${esc(names[result.winner])} beginnt</div>
           <p class="muted" style="text-align:center">${ad ? 'Darts ziehen – das Spiel startet dann von selbst.' : 'Darts ziehen und „Spiel starten“ tippen.'}</p>
           <div class="row" style="justify-content:center"><button class="btn primary" id="bo-go">Spiel starten</button></div>`
-        : `<details class="bo-manual" ${manualOpen ? 'open' : ''}><summary class="muted">Per Hand eintragen</summary>
-            <p><b>${esc(names[cur])}</b> hat getroffen:</p>
+        : `<details class="bo-manual" ${manualOpen ? 'open' : ''}><summary class="muted">${handInput() ? 'Per Hand eintragen' : 'Wer beginnt – direkt festlegen'}</summary>
+            ${handInput() ? `<p><b>${esc(names[cur])}</b> hat getroffen:</p>
             <div class="row"><button class="btn small" data-hand="50">Bullseye 50</button><button class="btn small" data-hand="25">Bull 25</button>
               <button class="btn small" data-hand="in">im Board</button><button class="btn small" data-hand="out">daneben</button></div>
-            <p style="margin-top:10px">Oder direkt festlegen:</p>
+            <p style="margin-top:10px">Oder direkt festlegen:</p>` : ''}
             <div class="row">${names.map((n, i) => `<button class="btn small ghost" data-pick="${i}">${esc(n)} beginnt</button>`).join('')}
               <button class="btn small ghost" data-pick="r">Zufall</button></div></details>`}
         <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="btn ghost small" id="bo-cancel">Abbrechen</button></div>`;
@@ -120,9 +120,10 @@ export function bullOffLocal({ names, board = undefined, title = 'Ausbullen' }) 
     if (bo) {
       ad = new Counter({ onDart: d => onDart(d),
         onTakeout: () => { if (result) finish(result.winner); },
-        onStatus: (s, text) => { bstate = [s, text]; if (s === 'error') manualOpen = true; draw(); } });
+        onStatus: (s, text) => { bstate = [s, text]; draw(); } });
       try { ad.connect(); } catch { }
-    } else { bstate = ['off', 'Eingabe per Hand – bitte eintragen, was getroffen wurde']; manualOpen = true; }
+    } else if (handInput()) { bstate = ['off', 'Eingabe per Hand – bitte eintragen, was getroffen wurde']; manualOpen = true; }
+    else bstate = ['error', 'Zähler aus – unter „Zählung“ einrichten oder direkt festlegen'];
     draw();
   });
 }

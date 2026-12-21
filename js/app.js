@@ -32,6 +32,8 @@ const routes = [
   [/^\/einstellungen$/, lazy('settings', 'render'), ''],
   [/^\/admin$/, lazy('admin', 'render'), 'admin'],
   [/^\/board$/, lazy('board', 'render'), 'board'],
+  [/^\/handykamera$/, lazy('handycam', 'render'), ''],
+  [/^\/zaehler-anleitung$/, lazy('zaehlerguide', 'render'), 'board'],
   [/^\/freunde$/, lazy('friends', 'render'), 'freunde'],
   [/^\/teams$/, lazy('teams', 'render'), 'teams'],
   [/^\/party$/, lazy('party', 'renderSetup'), 'spielen'],
@@ -64,6 +66,8 @@ if (isLan) routes.unshift(
   [/^\/brett\/(\d+)$/, lazy('offline', 'renderBrett'), ''],
 );
 
+import { introSeen, renderIntro } from './notice.js';
+const INTRO_SKIP = /^\/(handykamera|zaehler-anleitung|impressum|datenschutz|nutzungsbedingungen|overlay\/|kamera\/|passwort-neu)/;
 let cleanup = null;
 let routeSeq = 0;
 async function route() {
@@ -80,6 +84,8 @@ async function route() {
       // Noch nicht freigeschaltete Bereiche: Spieler sehen „Kommt bald“, Admins einen Hinweis
       const feat = featureForPath(path);
       if (feat && !isOn(feat.key) && !previewOn()) { main.innerHTML = comingSoonHtml(feat); window.scrollTo(0, 0); return; }
+      // Erste Seite (einmal je Gerät): Hinweis, dass Autodarts derzeit nicht möglich ist
+      if (!isLan && !introSeen() && !INTRO_SKIP.test(path)) { renderIntro(main, () => route()); window.scrollTo(0, 0); return; }
       main.innerHTML = '<p class="muted">Lade …</p>';
       // Jede Seite zeigt frische Daten: Zwischenspeicher leeren, Spielerliste neu holen
       try { db.invalidateAll?.(); await refreshPlayers(); } catch { }

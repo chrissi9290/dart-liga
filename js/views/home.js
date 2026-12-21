@@ -5,6 +5,7 @@ import { esc, $, matchCard, fmtDateLong, fmtDT, badge, autoRefresh, countdownHtm
 import { boardArt } from '../boardart.js';
 import { sideOfUser } from '../competition.js';
 import { replay } from '../x01.js';
+import { autodartsNotice } from '../notice.js';
 
 let boardSvg = null; // einmal erzeugen, die Einblend-Animation läuft nur beim ersten Laden
 
@@ -47,7 +48,7 @@ async function draw_(main) {
     <div class="stage-board">${boardSvg}</div>
     <div class="stage-copy">
       <h1 class="stage-title">${auth.user ? `Hallo <em>${esc(auth.user.name)}</em>.` : `Willkommen bei <em>${esc(CONFIG.siteName)}</em>.`}</h1>
-      <p class="stage-lead">Ligen über eine Saison, Turniere an einem Abend, Training und Online-Spiele – gezählt per Hand, Kamera oder ArrowCam. Dein Board ist die Bühne.</p>
+      <p class="stage-lead">Ligen über eine Saison, Turniere an einem Abend, Training und Online-Spiele – gezählt mit der Kamera: Handy oder 3 Kameras am Raspberry Pi. Dein Board ist die Bühne.</p>
       ${nextHtml}
       ${liveHtml}
       <div class="row stage-actions">
@@ -58,6 +59,7 @@ async function draw_(main) {
     </div>
     <div class="oche" aria-hidden="true"></div>
   </section>
+  ${autodartsNotice()}
   <div id="onb"></div>
   <div id="nlask"></div>
   <div id="polls"></div>

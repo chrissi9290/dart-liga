@@ -1,23 +1,29 @@
-// Zählung in DartPulse – ohne Fremdsysteme.
-// Drei Wege, wie Darts ins Spiel kommen:
-//   hand      – Eingabe per Hand (Summe der Aufnahme oder Dart für Dart)
-//   cam       – ArrowMind-Kamera-Zähler: Handy/Tablet oder bis zu 3 USB-Kameras, läuft komplett im Browser
-//   arrowcam  – ArrowCam: eigenes Zählgerät (Raspberry Pi am Board), meldet Würfe per Board-Code
+// Zählung in DartPulse – mit dem Kamera-Zähler von ArrowMind.
+// Online wird immer mit Kamera gezählt:
+//   cam       – Handy: dieses Gerät filmt das Board und spielt zugleich (Zähler läuft im Browser)
+//   handycam  – Handy: ein anderes Handy filmt (Seite #/handykamera) und meldet die Würfe per Board-Code
+//   pi        – 3 Kameras: ArrowMind-Zähler auf einem Raspberry Pi am Board, meldet die Würfe per Board-Code
+// Nur im Offline-Turnier (ohne Internet) wird am Tablet per Hand gezählt.
 // Die Klasse Counter hat die Schnittstelle, die alle Spielansichten erwarten:
 //   new Counter({ onDart, onTakeout, onStatus }).connect() / .disconnect()
 // Ein Dart ist { s, m, x?, y? } – s = Feld (0 = daneben, 25 = Bull), m = 1/2/3, x/y normiert (1 = 170 mm, Mitte 0/0).
 
+import { CONFIG } from './config.js';
 const KEY = 'dartliga:counter';
 const OLD = 'dartliga:autodarts';   // frühere Einstellungen (werden einmalig übernommen und gelöscht)
 
-// ArrowCam-Geräte melden sich im Live-Kanal von ArrowMind (öffentlicher Schlüssel, nur Realtime)
+// Handy-Kamera und Pi-Zähler melden sich im Live-Kanal von ArrowMind (öffentlicher Schlüssel, nur Realtime)
 const ARROWMIND = { url: 'https://hlhcbsytlbouzmdwcyse.supabase.co', key: 'sb_publishable_XgzatFR2iwgNXU0OBlhGDw_0rEjWKpu' };
 
 export const MODES = {
-  hand: 'Eingabe per Hand',
-  cam: 'Kamera-Zähler (Handy, Tablet oder USB-Kameras)',
-  arrowcam: 'ArrowCam (Zählgerät am Board)',
+  cam: 'Handy – dieses Gerät filmt',
+  handycam: 'Handy – ein anderes Handy filmt',
+  pi: '3 Kameras am Raspberry Pi',
 };
+// Handeingabe gibt es nur noch im Offline-Turnier
+export const handInput = () => !!CONFIG.offline;
+// braucht einen Board-Code (Handy-Kamera oder Raspberry Pi)
+export const usesCode = mode => mode === 'handycam' || mode === 'pi';
 
 export function getBoardSettings() {
   let s = null;
@@ -29,8 +35,9 @@ export function getBoardSettings() {
     if (o.takeoutMiss === false) s.takeoutMiss = false;
     try { localStorage.setItem(KEY, JSON.stringify(s)); localStorage.removeItem(OLD); } catch { }
   }
-  s = { mode: 'hand', autoConnect: true, takeoutMiss: true, arrowcam: '', ...s };
-  if (!MODES[s.mode]) s.mode = 'hand';
+  s = { mode: '', autoConnect: true, takeoutMiss: true, arrowcam: '', ...s };
+  if (s.mode === 'arrowcam') s.mode = 'pi';          // frühere Einstellung
+  if (!MODES[s.mode]) s.mode = '';                    // '' = noch nicht eingerichtet
   return s;
 }
 export function saveBoardSettings(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { } }
@@ -67,7 +74,8 @@ export function loadCam() {
   DT.segmentAt = segmentAt;
   DT.nm = amName;
   DT.Store = DT.Store || { isAdmin: true };   // in DartPulse dürfen alle Spieler den Zähler nutzen
-  DT.AD = DT.AD || { state: 'aus', info: '', ws: null, timer: null, setState(s, t) { this.state = s; this.info = t; }, external() { }, disconnect() { } };
+  DT.Auto = DT.Auto || { state: 'aus', info: '', setState(s, t) { this.state = s; this.info = t; }, external() { }, onStatus: null };
+  DT.Store.ensure = DT.Store.ensure || arrowmindClient;
   camLoad = new Promise((ok, no) => {
     const sc = document.createElement('script');
     sc.src = new URL('./vendor/arrowmind-cam.js', import.meta.url).href;
@@ -97,7 +105,7 @@ export function counterStreams() {
 
 // ---------- ArrowCam ----------
 let amClient = null;
-async function arrowmindClient() {
+export async function arrowmindClient() {
   if (amClient) return amClient;
   if (!window.supabase?.createClient) await new Promise((ok, no) => {
     const sc = document.createElement('script'); sc.src = new URL('./vendor/supabase.js', import.meta.url).href;
@@ -112,7 +120,7 @@ async function acJoin(code, user) {
   let e = acChannels.get(code);
   if (!e) {
     const sb = await arrowmindClient();
-    e = { users: new Set(), seen: 0, info: null, lastId: '', state: 'verbinde' };
+    e = { users: new Set(), seen: 0, info: null, lastId: '', state: 'verbinde', snaps: {} };
     acChannels.set(code, e);
     e.ch = sb.channel('arrowcam-' + code, { config: { broadcast: { self: false }, private: false } })
       .on('broadcast', { event: 'dart' }, m => {
@@ -122,6 +130,7 @@ async function acJoin(code, user) {
       })
       .on('broadcast', { event: 'takeout' }, () => { e.seen = Date.now(); for (const u of e.users) u.onTakeout(); })
       .on('broadcast', { event: 'status' }, m => { e.seen = Date.now(); e.info = m.payload || {}; e.state = e.info.state || 'online'; acNotify(e); })
+      .on('broadcast', { event: 'snap' }, m => { const p = m.payload || {}; if (p.jpg) { e.snaps[p.cam || 0] = { jpg: p.jpg, label: p.label || '' }; acNotify(e); } })
       .subscribe(st => {
         if (st === 'SUBSCRIBED') {
           e.ch.send({ type: 'broadcast', event: 'hello', payload: {} });
@@ -151,6 +160,7 @@ export function arrowcamCmd(code, a, extra = {}) {
   e.ch.send({ type: 'broadcast', event: 'cmd', payload: { a, ...extra } });
   return true;
 }
+export const acEntry = code => acChannels.get(code);
 export const normCode = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 // ---------- die Zählquelle fürs Spiel ----------
@@ -159,14 +169,12 @@ export class Counter {
     this.onDart = onDart || (() => { }); this.onTakeout = onTakeout || (() => { }); this.onStatus = onStatus || (() => { });
     this.mode = null; this.closed = false;
   }
-  get manual() { return this.mode === 'hand'; }
-
   async connect() {
     const s = getBoardSettings();
     this.closed = false; this.mode = s.mode;
     if (s.mode === 'cam') return this.connectCam();
-    if (s.mode === 'arrowcam') return this.connectArrowCam(normCode(s.arrowcam));
-    this.onStatus('off', 'Eingabe per Hand');
+    if (usesCode(s.mode)) return this.connectArrowCam(normCode(s.arrowcam));
+    this.onStatus('error', 'Noch keine Zählung eingerichtet – unter „Zählung“ Handy oder 3 Kameras wählen.');
   }
 
   async connectCam() {
@@ -174,7 +182,7 @@ export class Counter {
     let C;
     try { C = await loadCam(); } catch (e) { return this.onStatus('error', e.message); }
     if (this.closed) return;
-    if (!C.ready()) return this.onStatus('error', 'Der Kamera-Zähler ist noch nicht eingerichtet. Unter „Zählung“ einmal kalibrieren – oder per Hand eingeben.');
+    if (!C.ready()) return this.onStatus('error', 'Die Kamera ist noch nicht eingerichtet. Unter „Zählung“ einmal kalibrieren.');
     clearTimeout(camStopTimer);
     camUsers.add(this);
     C.onEvent = camDispatch;
@@ -182,24 +190,26 @@ export class Counter {
       C.err = '';
       const ok = await C.start();
       if (this.closed) return;
-      if (!ok) { camUsers.delete(this); return this.onStatus('error', C.err || 'Kamera konnte nicht starten – bitte per Hand eingeben.'); }
+      if (!ok) { camUsers.delete(this); return this.onStatus('error', C.err || 'Kamera konnte nicht starten – unter „Zählung“ prüfen.'); }
     }
     this.onStatus('connected', C.cams.length > 1 ? `Kamera-Zähler läuft (${C.cams.length} Kameras)` : 'Kamera-Zähler läuft');
   }
 
   async connectArrowCam(code) {
-    if (code.length < 6) return this.onStatus('error', 'Bitte unter „Zählung“ den Board-Code deiner ArrowCam eintragen.');
-    this.code = code;
-    this.onStatus('connecting', `Verbinde mit ArrowCam ${code} …`);
-    try { await acJoin(code, this); } catch (e) { this.onStatus('error', `ArrowCam nicht erreichbar: ${e.message}`); }
+    const what = this.mode === 'pi' ? 'Zähler (Raspberry Pi)' : 'Handy-Kamera';
+    if (code.length < 6) return this.onStatus('error', `Bitte unter „Zählung“ den Board-Code der ${what === 'Handy-Kamera' ? 'Handy-Kamera' : 'Zähler-Installation'} eintragen.`);
+    this.code = code; this.what = what;
+    this.onStatus('connecting', `Verbinde mit ${what} ${code} …`);
+    try { await acJoin(code, this); } catch (e) { this.onStatus('error', `${what} nicht erreichbar: ${e.message}`); }
   }
   _acStatus(e) {
     if (this.closed) return;
-    if (e.state === 'offline') this.onStatus('error', `ArrowCam ${this.code} antwortet nicht. Ist sie eingeschaltet und im WLAN?`);
-    else if (e.state === 'verbinde') this.onStatus('connecting', `Verbinde mit ArrowCam ${this.code} …`);
-    else if (e.state === 'fehler') this.onStatus('error', `ArrowCam meldet ein Problem: ${e.info?.msg || 'bitte unter „Zählung“ prüfen'}`);
-    else if (e.state === 'verdeckt') this.onStatus('connected', 'ArrowCam: Board verdeckt');
-    else this.onStatus('connected', `ArrowCam ${this.code} zählt`);
+    const w = this.what || 'Zähler';
+    if (e.state === 'offline') this.onStatus('error', this.mode === 'pi' ? `${w} ${this.code} antwortet nicht. Ist der Pi eingeschaltet und im WLAN?` : `${w} ${this.code} antwortet nicht. Ist auf dem Kamera-Handy die Seite „Handy als Kamera“ offen?`);
+    else if (e.state === 'verbinde') this.onStatus('connecting', `Verbinde mit ${w} ${this.code} …`);
+    else if (e.state === 'fehler') this.onStatus('error', `${w} meldet ein Problem: ${e.info?.msg || 'bitte unter „Zählung“ prüfen'}`);
+    else if (e.state === 'verdeckt') this.onStatus('connected', `${w}: Board verdeckt`);
+    else this.onStatus('connected', `${w} zählt`);
   }
 
   disconnect() {
@@ -208,6 +218,6 @@ export class Counter {
       camUsers.delete(this);
       if (!camUsers.size) { clearTimeout(camStopTimer); camStopTimer = setTimeout(() => { if (!camUsers.size) window.DT?.Cam?.stop(); }, 4000); }
     }
-    if (this.mode === 'arrowcam' && this.code) acLeave(this.code, this);
+    if (usesCode(this.mode) && this.code) acLeave(this.code, this);
   }
 }

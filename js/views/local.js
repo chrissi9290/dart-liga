@@ -6,7 +6,7 @@ import { esc, $, $$, toast, fail, confirmBox, num, needLogin, choose } from '../
 import { newGame, replay, validateAction, currentRest, computeStats, dartLabel, dartValue, fixVisit, matchTarget, modeLabel, progressLabel } from '../x01.js';
 import { visitFinal } from '../traindata.js';
 import { bullOffLocal } from '../bulloff.js';
-import { Counter, getBoardSettings } from '../counter.js';
+import { Counter, getBoardSettings, handInput } from '../counter.js';
 import { LEVELS, PLACEMENT, botDartSigma } from '../bot.js';
 import { padHtml, bindPad } from '../pad.js';
 import { sideBySide, boardDarts, announceFlash } from '../scoreboard.js';
@@ -36,9 +36,9 @@ export async function render(main, optStr) {
   }
   if (first == null) first = Math.random() < .5 ? 0 : 1;
   const game = newGame({ start: +o.start || 501, legsToWin: +o.legs || 2, setsToWin: +o.sets || 0, out: o.out || 'double', players: [{ id: 'a' }, { id: 'b' }],
-    firstStarter: first, ...(getBoardSettings().mode === 'hand' ? { waitTakeout: false } : {}) });
+    firstStarter: first, ...(handInput() ? { waitTakeout: false } : {}) });
   let placementResult = null;
-  const hand = getBoardSettings().mode === 'hand';
+  const hand = handInput();
   let mod = 1, manual = hand, board = null, bstate = ['off', 'nicht verbunden'], timer = null, saved = false, stopped = false, forfeit = null;
   const pip = new Pip();
   main.classList.add('has-pip');
@@ -153,10 +153,10 @@ export async function render(main, optStr) {
       ${(() => { let v = null; for (let i = st.visits.length - 1; i >= 0; i--) if (st.visits[i].darts?.length) { v = st.visits[i]; break; }
         return v && (v.leg === st.legNo || v.finish) ? refereeHtml(checkVisit(v, { finishDart: v.finish }), { canAi: aiAvailable() }) : ''; })()}
       <div class="actionbar"><button class="btn" id="corr">✎ Korrigieren</button><button class="btn" id="undo">↶ Rückgängig</button>
-        ${allowed ? `<button class="btn ${manual ? 'primary' : ''}" id="man">⌨ ${hand ? (manual ? 'Eingabe ausblenden' : 'Eingabe zeigen') : 'Per Hand eingeben'}</button>` : ''}<button class="btn danger" id="abort">Spiel abbrechen</button></div>
+        ${allowed && hand ? `<button class="btn ${manual ? 'primary' : ''}" id="man">⌨ ${manual ? 'Eingabe ausblenden' : 'Eingabe zeigen'}</button>` : ''}<button class="btn danger" id="abort">Spiel abbrechen</button></div>
       ${allowed && manual ? `<div class="card"><form id="fsum" class="row sumform" style="margin-bottom:12px"><input name="v" type="number" min="0" max="180" inputmode="numeric" placeholder="Summe der Aufnahme, z. B. 60" style="flex:1"><button class="btn primary">Eintragen</button></form>
         <p class="muted" style="margin:0 0 8px"><small>Oder Dart für Dart:</small></p>${padHtml(mod)}</div>` : ''}
-      ${allowed && !hand && !manual && bstate[0] === 'error' && !isBotTurn(st) ? `<div class="ad-need"><b>Der Zähler läuft gerade nicht.</b> ${esc(bstate[1])} Du kannst jederzeit per Hand eingeben.${board ? '' : ' <button class="btn small primary" id="bcon2">Zähler starten</button>'}</div>` : ''}` : ''}
+      ${allowed && !hand && !manual && bstate[0] === 'error' && !isBotTurn(st) ? `<div class="ad-need"><b>Der Zähler läuft gerade nicht.</b> ${esc(bstate[1])} <a href="#/board">Zählung prüfen</a>${board ? '' : ' <button class="btn small primary" id="bcon2">Zähler starten</button>'}</div>` : ''}` : ''}
     <div class="card"><h3>Verlauf</h3><div class="history">${st.visits.slice(-20).reverse().map(v => `<div><span>${esc(names[v.p])} · Leg ${v.leg + 1}</span><span>${v.darts ? v.darts.map(dartLabel).join(' ') : ''}</span><b>${v.bust ? 'Bust' : v.total}</b></div>`).join('') || '<span class="muted">Noch keine Würfe.</span>'}</div></div>`;
     bindPad(main, { mod: { get: () => mod, set: v => mod = v }, onDart: d => act({ t: 'd', d }), onUndo: undo,
       onSkip: () => { const s = replay(game); if (canInput(s) && currentRest(s).darts.length) act({ t: 'skip' }); }, redraw: () => draw(replay(game)) });

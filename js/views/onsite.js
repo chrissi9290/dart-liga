@@ -3,7 +3,7 @@ import { db, auth, pname, isLan, lanApi } from '../store.js';
 import { esc, $, $$, toast, fail, autoRefresh, confirmBox } from '../ui.js';
 import { replay } from '../x01.js';
 import { roundName, stageLabel } from '../competition.js';
-import { getBoardSettings, MODES } from '../counter.js';
+import { getBoardSettings, MODES, handInput } from '../counter.js';
 import { renderGame } from './play.js';
 
 const MAX_BOARDS = 8;
@@ -19,9 +19,9 @@ export async function globalBoards() {
   return (await db.list('app_settings', { id: 'boards' }))[0]?.value || [];
 }
 // Gezählt wird am Gerät des Boards: offline immer per Hand am Tablet (ohne Internet keine Kamera),
-// online nach der Zählungs-Einstellung dieses Geräts (Hand, Kamera-Zähler oder ArrowCam).
-export const isManualBoard = () => isLan || getBoardSettings().mode === 'hand';
-const countLabel = () => isManualBoard() ? '⌨ Eingabe per Hand am Tablet' : `Zählung: ${MODES[getBoardSettings().mode]}`;
+// online nach der Zählungs-Einstellung dieses Geräts (Handy oder 3 Kameras am Raspberry Pi).
+export const isManualBoard = () => isLan || handInput();
+const countLabel = () => isManualBoard() ? '⌨ Eingabe per Hand am Tablet' : getBoardSettings().mode ? `Zählung: ${MODES[getBoardSettings().mode]}` : 'Zählung noch nicht eingerichtet – unter „Zählung“ Handy oder 3 Kameras wählen';
 
 export async function boardsOf(t) {
   if (Array.isArray(t.boards) && t.boards.length) return t.boards;
@@ -96,7 +96,7 @@ export async function renderControl(main, tid) {
           <button class="btn primary">Boards speichern</button>
         </form>
         <p class="muted"><small>${isLan ? 'Gezählt wird am Tablet jedes Boards – per Summe der Aufnahme oder Dart für Dart. Die Tablets brauchen nur die Turnier-Adresse.'
-          : 'Öffne für jedes Board den Board-Bildschirm auf dem Gerät am Board. Gezählt wird so, wie es auf diesem Gerät unter „Zählung“ eingestellt ist – per Hand, mit Kamera-Zähler oder ArrowCam.'}
+          : 'Öffne für jedes Board den Board-Bildschirm auf dem Gerät am Board. Gezählt wird so, wie es auf diesem Gerät unter „Zählung“ eingestellt ist – mit dem Handy oder 3 Kameras am Raspberry Pi.'}
           ${t.auto_boards !== false ? ' Ist ein Board frei, wird das nächste Spiel automatisch aufgerufen – am Board nur noch „Spiel starten“ drücken.' : ''}</small></p>
       </div>
     </div>`;

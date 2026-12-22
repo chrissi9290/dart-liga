@@ -1,7 +1,7 @@
 // Zählung: Wie kommen die Darts ins Spiel? Kamera-Zähler von ArrowMind –
 // Handy (dieses Gerät filmt oder ein anderes Handy filmt) oder 3 Kameras an einem Raspberry Pi.
 import { esc, $, toast } from '../ui.js';
-import { getBoardSettings, saveBoardSettings, Counter, MODES, loadCam, arrowcamCmd, normCode, usesCode, acEntry } from '../counter.js';
+import { getBoardSettings, saveBoardSettings, Counter, MODES, loadCam, arrowcamCmd, normCode, usesCode, acEntry, findAutodarts } from '../counter.js';
 import { dartLabel } from '../x01.js';
 import { getCaller, saveCaller, voices, say, words, SOUND_SLOTS, saveSound, hasSound } from '../caller.js';
 import { boardSvg } from '../boardsvg.js';
@@ -23,7 +23,7 @@ export async function render(main) {
     <div class="cnt-ways">
       <button type="button" class="cnt-way" data-group="handy"><b>📱 Handy</b><span>Ein Handy oder Tablet auf einem Stativ vor dem Board. Ohne Installation.</span></button>
       <button type="button" class="cnt-way" data-group="pi"><b>🎥 3 Kameras</b><span>1–3 USB-Kameras rund ums Board an einem Raspberry Pi oder Windows-PC – auch an einer vorhandenen Autodarts-Anlage. Am genauesten.</span></button>
-      <button type="button" class="cnt-way" data-group="autodarts"><b>🎯 Autodarts-Board (lokal)</b><span>Deine vorhandene Autodarts-Anlage zählt: lokale IP des Boards eintragen, DartPulse übernimmt die Pfeile im eigenen Netz.</span></button>
+      <button type="button" class="cnt-way" data-group="autodarts"><b>🎯 Autodarts-Board (lokal)</b><span>Deine vorhandene Autodarts-Anlage zählt: Board automatisch suchen oder IP eintragen, DartPulse übernimmt die Pfeile im eigenen Netz.</span></button>
     </div>
     <div id="csub"></div>
   </div>
@@ -148,15 +148,62 @@ export async function render(main) {
       drawSnaps();
       if (s.arrowcam && !test) startTest();   // Gerät gleich verbinden, damit die Steuerung funktioniert
     } else if (s.mode === 'autodarts') {
+      const where = s.autodartsWhere === 'local' ? 'local' : 'other';
       box.innerHTML = `<div class="card"><h2>Autodarts-Board verbinden (lokal)</h2>
-        <p class="muted">Trage die <b>lokale IP deines eigenen Autodarts-Boards</b> ein (Board Manager, Port 3180). DartPulse verbindet sich nur in deinem Netz mit deinem Board und übernimmt die erkannten Pfeile – ohne Cloud, ohne Zugangsdaten.</p>
-        <ol class="steps-list"><li>Autodarts-Gerät einschalten und im selben WLAN/Netz sein wie dieses Gerät.</li>
-        <li>IP im Router suchen (z. B. Fritz!Box → Heimnetz → Netzwerk) oder Board-Manager-Seite öffnen – Adresse steht in der Browserzeile.</li>
-        <li>IP hier eintragen, <b>Verbinden & testen</b>, dann einen Pfeil werfen.</li></ol>
-        <form id="fadip" class="row" style="margin-top:12px"><input name="ip" value="${esc(s.autodartsIp || '')}" placeholder="192.168.178.53" inputmode="decimal" autocomplete="off" style="max-width:240px"><button class="btn primary">Verbinden & testen</button></form>
-        <p class="muted"><small>Hinweis: Manche Browser blockieren die lokale Verbindung von einer HTTPS-Seite – dann anderen Browser oder Board am selben PC (localhost) testen.</small></p></div>`;
-      $('#fadip').onsubmit = e => { e.preventDefault(); saveS({ autodartsIp: e.target.ip.value.trim() }); startTest(); };
-      if (s.autodartsIp && !test) startTest();
+        <p class="muted">DartPulse verbindet sich nur in deinem Netz mit deinem eigenen Autodarts-Board (Board Manager, Port 3180) und übernimmt die erkannten Pfeile – ohne Cloud, ohne Zugangsdaten.</p>
+        <h3 style="margin-top:14px">Wo läuft Autodarts?</h3>
+        <div class="cnt-ways" style="margin-top:6px">
+          <button type="button" class="cnt-way${where === 'local' ? ' on' : ''}" data-adwhere="local"><b>💻 Autodarts läuft auf diesem PC</b><span>Autodarts und diese Webseite sind auf demselben Gerät offen – Adresse ist automatisch 127.0.0.1, du musst nichts eintragen.</span></button>
+          <button type="button" class="cnt-way${where === 'other' ? ' on' : ''}" data-adwhere="other"><b>🎯 Autodarts läuft auf einem anderen Gerät</b><span>Zum Beispiel Raspberry Pi oder ein anderer PC im selben WLAN/Netz – dann hat das Board eine eigene IP, z. B. 192.168.178.53.</span></button>
+        </div>
+        ${where === 'local' ? `
+        <ol class="steps-list"><li>Autodarts auf diesem PC starten und das Board dort bereit machen.</li>
+        <li>Hier <b>Verbinden & testen</b> drücken, dann einen Pfeil werfen.</li></ol>
+        <div class="row" style="margin-top:12px"><button type="button" class="btn primary" id="adlocal">Verbinden & testen (127.0.0.1)</button></div>`
+        : `
+        <div class="row" style="margin-top:14px;flex-wrap:wrap;gap:8px">
+          <button type="button" class="btn primary" id="adsearch">🔍 Autodarts automatisch suchen</button>
+          <button type="button" class="btn" id="adcancel" hidden>Suche abbrechen</button>
+        </div>
+        <div id="adprog" class="muted" style="margin-top:8px"></div>
+        <p class="muted"><small>Die Suche prüft zuerst diesen PC und dann die üblichen Heimnetz-Adressen. Je nach Browser und Netz findet sie nicht immer alles – dann einfach die IP unten selbst eintragen (z. B. im Router unter Heimnetz → Netzwerk).</small></p>
+        <form id="fadip" class="row" style="margin-top:12px"><input name="ip" value="${esc(s.autodartsIp || '')}" placeholder="192.168.178.53" inputmode="decimal" autocomplete="off" style="max-width:240px"><button class="btn primary">Verbinden & testen</button></form>`}
+        <p class="muted"><small>Hinweis: Manche Browser blockieren die lokale Verbindung von einer HTTPS-Seite – dann anderen Browser testen.</small></p></div>`;
+      let searchToken = null;
+      box.querySelectorAll('[data-adwhere]').forEach(b => b.onclick = () => {
+        if (searchToken) searchToken.cancelled = true;
+        saveS({ autodartsWhere: b.dataset.adwhere }); stopTest(); drawBox();
+      });
+      const localBtn = $('#adlocal');
+      if (localBtn) localBtn.onclick = () => startTest();
+      const form = $('#fadip');
+      if (form) form.onsubmit = e => { e.preventDefault(); saveS({ autodartsIp: e.target.ip.value.trim(), autodartsWhere: 'other' }); startTest(); };
+      const searchBtn = $('#adsearch'), cancelBtn = $('#adcancel'), prog = $('#adprog');
+      if (searchBtn) searchBtn.onclick = async () => {
+        stopTest();
+        searchToken = { cancelled: false };
+        searchBtn.disabled = true; cancelBtn.hidden = false;
+        prog.textContent = 'Suche läuft … zuerst dieser PC, dann dein Heimnetz.';
+        const found = await findAutodarts({
+          saved: s.autodartsIp, token: searchToken,
+          onProgress: (done, total) => { if (prog.isConnected) prog.textContent = `Suche läuft … ${done} von ${total} Adressen geprüft.`; },
+        });
+        if (!prog.isConnected) return;
+        searchBtn.disabled = false; cancelBtn.hidden = true;
+        if (searchToken.cancelled) { prog.textContent = 'Suche abgebrochen. Du kannst die IP unten selbst eintragen.'; return; }
+        if (!found) { prog.innerHTML = '<b>Nichts gefunden.</b> Läuft Autodarts und ist das Board im selben Netz? Sonst IP unten selbst eintragen.'; return; }
+        if (found === '127.0.0.1') {
+          prog.innerHTML = '<b>Gefunden: Autodarts läuft auf diesem PC.</b> Verbinde …';
+          saveS({ autodartsWhere: 'local' }); drawBox(); startTest();
+        } else {
+          prog.innerHTML = `<b>Gefunden: ${esc(found)}</b> – IP übernommen, verbinde …`;
+          saveS({ autodartsIp: found, autodartsWhere: 'other' });
+          const inp = form && form.querySelector('[name=ip]'); if (inp) inp.value = found;
+          startTest();
+        }
+      };
+      if (cancelBtn) cancelBtn.onclick = () => { if (searchToken) searchToken.cancelled = true; };
+      if ((where === 'local' || s.autodartsIp) && !test) startTest();
     } else box.innerHTML = '';
     drawLive();
   }

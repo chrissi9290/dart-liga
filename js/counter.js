@@ -19,6 +19,7 @@ export const MODES = {
   cam: 'Handy – dieses Gerät filmt',
   handycam: 'Handy – ein anderes Handy filmt',
   pi: '3 Kameras am Raspberry Pi',
+  autodarts: 'Autodarts-Board (lokal)',
 };
 // Handeingabe gibt es nur noch im Offline-Turnier
 export const handInput = () => !!CONFIG.offline;
@@ -35,7 +36,7 @@ export function getBoardSettings() {
     if (o.takeoutMiss === false) s.takeoutMiss = false;
     try { localStorage.setItem(KEY, JSON.stringify(s)); localStorage.removeItem(OLD); } catch { }
   }
-  s = { mode: '', autoConnect: true, takeoutMiss: true, arrowcam: '', ...s };
+  s = { mode: '', autoConnect: true, takeoutMiss: true, arrowcam: '', autodartsIp: '', ...s };
   if (s.mode === 'arrowcam') s.mode = 'pi';          // frühere Einstellung
   if (!MODES[s.mode]) s.mode = '';                    // '' = noch nicht eingerichtet
   return s;
@@ -173,6 +174,7 @@ export class Counter {
     const s = getBoardSettings();
     this.closed = false; this.mode = s.mode;
     if (s.mode === 'cam') return this.connectCam();
+    if (s.mode === 'autodarts') return this.connectAutodarts(s.autodartsIp);
     if (usesCode(s.mode)) return this.connectArrowCam(normCode(s.arrowcam));
     this.onStatus('error', 'Noch keine Zählung eingerichtet – unter „Zählung“ Handy oder 3 Kameras wählen.');
   }
@@ -212,8 +214,55 @@ export class Counter {
     else this.onStatus('connected', `${w} zählt`);
   }
 
+  // Autodarts-Board verbinden (lokal): Nutzer trägt IP seines eigenen Boards ein (Board Manager :3180),
+  // WebSocket /api/events meldet Würfe kumulativ je Aufnahme – nur neue Pfeile weitergeben.
+  connectAutodarts(ip) {
+    ip = String(ip || '').trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/:3180$/, '');
+    if (!/^[a-zA-Z0-9.-]+$/.test(ip)) return this.onStatus('error', 'Bitte unter „Zählung“ die lokale IP deines Autodarts-Boards eintragen, z. B. 192.168.178.53.');
+    this.ip = ip; this.prev = []; this.tries = 0;
+    const open = () => {
+      if (this.closed) return;
+      this.onStatus('connecting', `Verbinde mit Autodarts-Board ${ip}:3180 …`);
+      let ws; try { ws = new WebSocket(`ws://${ip}:3180/api/events`); } catch { return fail(); }
+      this.ws = ws;
+      const to = setTimeout(() => { try { ws.close(); } catch { } }, 8000);
+      ws.onopen = () => { clearTimeout(to); this.tries = 0; this.onStatus('connected', `Autodarts-Board ${ip} zählt`); };
+      ws.onmessage = e => { try { const m = JSON.parse(e.data); this._adState(m.data || m); } catch { } };
+      ws.onerror = () => { };
+      ws.onclose = () => { clearTimeout(to); if (!this.closed) fail(); };
+    };
+    const fail = () => {
+      if (this.closed) return;
+      this.tries = (this.tries || 0) + 1;
+      this.onStatus('error', `Keine Verbindung zu ${ip}:3180 – läuft Autodarts, IP richtig, gleiches Netz? Manche Browser blockieren lokale Verbindungen von HTTPS-Seiten. Neuer Versuch läuft …`);
+      this.retry = setTimeout(open, Math.min(30000, 3000 * this.tries));
+    };
+    open();
+  }
+  _adState(data) {
+    if (!data || this.closed) return;
+    const ev = String(data.event || '');
+    if (/takeout finished|takeoutFinished/i.test(ev) && !(data.throws && data.throws.length)) { this.prev = []; this.onTakeout(); return; }
+    if (!/throw detected|throwDetected/i.test(ev) && data.status !== 'Throw' && data.status !== 'Takeout') return;
+    const visit = (data.throws || []).map(t => {
+      const seg = t.segment || {}; const n = typeof seg.number === 'number' ? seg.number : t.segmentNumber;
+      if (typeof n !== 'number') return null;
+      if (n === 0 || seg.bed === 'Outside' || t.bed === 'Outside') return { s: 0, m: 1, t: Date.now() };
+      let m = seg.multiplier || t.multiplier || 1; m = n === 25 ? Math.min(2, Math.max(1, m)) : Math.min(3, Math.max(1, m));
+      const d = { s: n, m, t: Date.now() };
+      const c = t.coords; if (c && isFinite(c.x) && isFinite(c.y)) { d.x = c.x; d.y = c.y; }
+      return d;
+    }).filter(Boolean);
+    if (!visit.length) return;
+    const sig = d => d.s + 'x' + d.m;
+    const same = this.prev.length <= visit.length && this.prev.every((p, i) => sig(p) === sig(visit[i]));
+    const fresh = same ? visit.slice(this.prev.length) : visit.length < this.prev.length ? [] : visit.slice(-1);
+    this.prev = visit;
+    fresh.forEach(d => this.onDart(d));
+  }
   disconnect() {
     this.closed = true;
+    clearTimeout(this.retry); if (this.ws) { const w = this.ws; this.ws = null; w.onclose = null; try { w.close(); } catch { } }
     if (this.mode === 'cam') {
       camUsers.delete(this);
       if (!camUsers.size) { clearTimeout(camStopTimer); camStopTimer = setTimeout(() => { if (!camUsers.size) window.DT?.Cam?.stop(); }, 4000); }

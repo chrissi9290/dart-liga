@@ -86,7 +86,7 @@ export async function render(main) {
           <button type="button" class="cnt-way${info.mode === 'autodarts' ? ' on' : ''}" data-zmode="autodarts"><b>Autodarts zählt</b><span>Der Zähler gibt die Kameras frei</span></button></div>
         <p class="muted"><small>Auf diesem Pi ist auch Autodarts installiert. Eine Kamera kann nur ein Programm gleichzeitig nutzen – hier wählst du, wer zählt. Die Wahl bleibt nach einem Neustart erhalten. Spielen in DartPulse geht nur mit „Kamera-Zähler zählt“.</small></p>` : ''}
       ${pause ? '' : `<div class="row" style="margin-top:12px;flex-wrap:wrap;gap:8px">
-        <button class="btn small primary" data-ac="calibrate">${handy ? 'Kalibrieren' : 'Alle kalibrieren'}</button><button class="btn small" data-ac="set20">20 festlegen (Dart stecken)</button>
+        <button class="btn small primary" data-ac="calibrate">${handy ? 'Kalibrieren' : 'Alle kalibrieren'}</button><button class="btn small" data-ac="set20">Ausrichten (Pfeil in die 20)</button>
         <button class="btn small" data-ac="reset">Board neu einlesen</button><button class="btn small" data-ac="snapshot">${handy ? 'Kamerabild zeigen' : 'Kamerabilder zeigen'}</button>
         ${handy ? '' : '<button class="btn small ghost" data-ac="rescan">Kameras neu suchen</button>'}</div>`}
       ${tiles ? `<div class="cnt-cams">${tiles}</div>` : ''}
@@ -133,7 +133,7 @@ export async function render(main) {
       box.innerHTML = `<div class="card"><h2>${pi ? 'Zähler (Raspberry Pi / PC) koppeln' : 'Handy-Kamera koppeln'}</h2>
         ${pi ? `<ol class="steps-list"><li>Den Zähler auf dem Raspberry Pi (auch neben Autodarts) oder einem Windows-PC installieren – Schritt für Schritt in der <a href="#/zaehler-anleitung">Anleitung</a>.</li>
             <li>Am Ende der Installation steht ein <b>Board-Code</b> (auch auf der Statusseite <code>http://arrowcam.local:8080</code>).</li>
-            <li>Den Code hier eintragen, dann <b>Alle kalibrieren</b> und <b>20 festlegen</b> (einen Dart in die 20 stecken).</li></ol>`
+            <li>Den Code hier eintragen, dann <b>Alle kalibrieren</b> und <b>Ausrichten</b>.</li></ol>`
         : `<div class="row" style="gap:18px;align-items:center;flex-wrap:wrap">${qr ? `<div class="qr-card" style="max-width:170px;padding:8px">${qr}</div>` : ''}
             <ol class="steps-list" style="flex:1;min-width:240px"><li>Auf dem Kamera-Handy den QR-Code scannen oder <b>${esc(handyUrl().replace(/^https?:\/\//, ''))}</b> öffnen – ohne Anmeldung.</li>
             <li>Handy quer aufs Stativ, etwa 1 m vor das Board, <b>Kamera starten</b>.</li>

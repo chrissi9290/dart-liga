@@ -36,7 +36,7 @@ async function onCmd(p) {
   if (a === 'hello') return push();
   if (a === 'snapshot') return snapshot();
   if (a === 'calibrate') return calibrate();
-  if (a === 'set20') return begin20();
+  if (a === 'set20') return align();
   if (a === 'reset') { C.resetRef(); H.msg = 'Board neu eingelesen. Bereit.'; return push(); }
   if (a === 'sens') { C.sens = Math.max(0.6, Math.min(1.8, +p.v || 1)); return push(); }
   if (a === 'rename') { cfg.name = String(p.v || '').trim().slice(0, 40) || 'Handy-Kamera'; save(); return push(); }
@@ -74,10 +74,8 @@ async function calibrate() {
   let r = await C._cal(cam(), null); if (!r.ok) { await new Promise(t => setTimeout(t, 600)); r = await C._cal(cam(), null); }
   busy = false;
   if (!r.ok) { H.state = 'fehler'; H.msg = r.msg || 'Board nicht gefunden. Ganzes Board ins Bild, gutes Licht.'; push(); return false; }
-  const fr = (cam().cal || {}).flat > 0.86 ? ' Tipp: Das Handy schaut fast gerade aufs Board – schräg von unten oder von der Seite sieht es die Spitzen besser.' : '';
-  H.step20 = 'stecken'; H.state = 'ausrichten';
-  H.msg = `Board erkannt (Ring ${Math.round(((cam().cal || {}).q || 0) * 100)} %). Jetzt einen Dart in die 20 stecken – egal ob Single, Double oder Triple –, Hand aus dem Bild und „Dart steckt – Bestätigen“.` + fr;
-  keepAwake(); await connect().catch(() => { }); push(); draw(); return true;
+  H.msg = `Board erkannt (Ring ${Math.round(((cam().cal || {}).q || 0) * 100)} %). Jetzt „Ausrichten“ und einen Pfeil in die 20 werfen.`;
+  await start(true); return true;
 }
 async function start(keepMsg) {
   C.relay = relay; C.headless = true; C.err = '';
@@ -89,29 +87,12 @@ async function start(keepMsg) {
   await connect().catch(e => { H.msg = 'Keine Verbindung zum Server: ' + (e.message || e); });
   push(); draw();
 }
-// Lage der 20 festlegen: Dart in die 20 STECKEN und bestätigen (statt werfen)
-async function begin20() {
-  if (busy) return; if (C.on) C.stop(); H.on = false;
-  C.relay = relay; C.headless = true;
-  if (!await C.open()) { H.state = 'fehler'; H.msg = C.err || 'Kamera nicht verfügbar.'; return push(); }
-  H.state = 'ausrichten';
-  if (cam().calRef) { H.step20 = 'stecken'; H.msg = 'Steck einen Dart in die 20, Hand aus dem Bild, dann „Dart steckt – Bestätigen“.'; }
-  else { H.step20 = 'frei'; H.msg = 'Erst alle Darts aus dem Board ziehen und „Board ist frei“ tippen.'; }
-  push(); draw();
-}
-function free20() { C.snapRef(); H.step20 = 'stecken'; H.msg = 'Jetzt einen Dart in die 20 stecken, Hand aus dem Bild, dann „Dart steckt – Bestätigen“.'; push(); }
-async function conf20() {
-  const r = C.find20()[0];
-  if (!r.ok) { H.msg = r.msg.replace(/Pfeil/g, 'Dart'); return push(); }
-  H.step20 = null; H.msg = '✓ Die 20 ist festgelegt' + (r.turned ? ' (Bild gedreht)' : '') + '. Dart herausziehen – dann zählt das Handy.';
-  await start(true); setTimeout(snapshot, 400);
-}
 function align() {
   if (!C.on) return; C.align = true; C.alignLeft = 3; C.aligned = null; H.state = 'ausrichten'; H.msg = 'Wirf einen Pfeil in die 20 (egal ob Single, Double oder Triple).'; push();
   const w = setInterval(() => { if (!C.align) { clearInterval(w); H.state = 'bereit'; H.msg = C.msg || 'Ausgerichtet.'; push(); setTimeout(snapshot, 300); } }, 500);
 }
 function stop() {
-  H.on = false; H.step20 = null; H.state = 'aus'; H.msg = ''; push();
+  H.on = false; H.state = 'aus'; H.msg = ''; push();
   if (C) { C.stop(); C.relay = null; C.headless = false; }
   disconnect(); clearInterval(drawT); drawT = null;
   try { wake?.release(); } catch { } wake = null;
@@ -145,7 +126,7 @@ function render() {
   const code = cfg.code.slice(0, 4) + ' ' + cfg.code.slice(4), peer = H.peer && Date.now() - H.peer < 120000;
   const dot = H.state === 'bereit' ? 'on' : H.state === 'fehler' ? 'err' : '';
   box.innerHTML = `<div class="pagehead"><div><span class="badge">Beta</span><h1 style="margin-top:6px">Handy als Kamera</h1></div></div>
-    ${!H.on && !busy && !H.step20 ? `<p class="muted" style="max-width:760px">Dieses Handy filmt das Board und erkennt jeden Dart selbst. Gespielt wird auf einem anderen Gerät – PC, Tablet oder zweites Handy.</p>
+    ${!H.on && !busy ? `<p class="muted" style="max-width:760px">Dieses Handy filmt das Board und erkennt jeden Dart selbst. Gespielt wird auf einem anderen Gerät – PC, Tablet oder zweites Handy.</p>
       <div class="card" style="max-width:760px"><h2>So stellst du es auf</h2><ol class="steps-list">
         <li>Handy <b>quer</b> auf ein Stativ, etwa <b>1 m vor dem Board</b>, leicht seitlich und etwas unterhalb der Bull-Höhe.</li>
         <li>Das <b>ganze Board mit Rand</b> muss im Bild sein. Gleichmäßiges Licht, möglichst ohne harte Schatten.</li>
@@ -161,7 +142,7 @@ function render() {
           ${H.msg ? `<p class="${H.state === 'fehler' ? 'fix-banner' : ''}" style="margin-top:8px">${esc(H.msg)}</p>` : ''}
           ${H.last.length ? `<p class="muted">Zuletzt: <b>${H.last.map(esc).join(' · ')}</b></p>` : ''}
           <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:12px">
-            ${H.step20 === 'frei' ? '<button class="btn small primary" id="kmFree">Board ist frei</button>' : H.step20 === 'stecken' ? '<button class="btn small primary" id="kmConf">Dart steckt – Bestätigen</button><button class="btn small ghost" id="kmSkip">Überspringen</button>' : `<button class="btn small" id="kmAlign"${busy ? ' disabled' : ''}>20 festlegen (Dart stecken)</button>`}
+            <button class="btn small" id="kmAlign"${!H.on ? ' disabled' : ''}>Ausrichten (Pfeil in die 20)</button>
             <button class="btn small" id="kmCal"${busy ? ' disabled' : ''}>Neu kalibrieren</button>
             <button class="btn small" id="kmReset"${!H.on ? ' disabled' : ''}>Board neu einlesen</button>
             <button class="btn small ghost" id="kmStop">Beenden</button></div>
@@ -173,15 +154,12 @@ function render() {
   const q = s => box.querySelector(s);
   q('#kmGo') && (q('#kmGo').onclick = async () => { H.msg = ''; C.setCams([]); render(); if (C.ready()) await start(); else await calibrate(); });
   q('#kmCal') && (q('#kmCal').onclick = () => calibrate());
-  q('#kmAlign') && (q('#kmAlign').onclick = () => begin20());
-  q('#kmFree') && (q('#kmFree').onclick = () => free20());
-  q('#kmConf') && (q('#kmConf').onclick = () => conf20());
-  q('#kmSkip') && (q('#kmSkip').onclick = () => { H.step20 = null; start(); });
+  q('#kmAlign') && (q('#kmAlign').onclick = () => align());
   q('#kmReset') && (q('#kmReset').onclick = () => onCmd({ a: 'reset' }));
   q('#kmStop') && (q('#kmStop').onclick = () => stop());
   q('#kmRen') && (q('#kmRen').onclick = () => onCmd({ a: 'rename', v: q('#kmName').value }));
   q('#kmNew') && (q('#kmNew').onclick = () => { const run = H.on; disconnect(); cfg.code = rnd(8); save(); if (run) connect().then(push); else render(); });
-  if (H.on || busy || H.step20) draw();
+  if (H.on || busy) draw();
 }
 
 export async function render_(main) {
@@ -189,6 +167,6 @@ export async function render_(main) {
   main.innerHTML = '<p class="muted">Kamera-Zähler wird geladen …</p>';
   try { C = await loadCam(); } catch (e) { main.innerHTML = `<div class="card"><h2>Kamera-Zähler nicht verfügbar</h2><p>${esc(e.message)}</p></div>`; return; }
   render();
-  return () => { if (H.on || busy || H.step20) stop(); box = null; };
+  return () => { if (H.on || busy) stop(); box = null; };
 }
 export { render_ as render };

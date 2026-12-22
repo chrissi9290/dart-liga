@@ -64,8 +64,7 @@ if (isLan) routes.unshift(
 );
 
 import { introSeen, renderIntro } from './notice.js';
-// Hinweis-Seite nur auf der Startseite – nie vor Anmelden, Einladungen, Links zu Turnieren/Spielen usw.
-const INTRO_ONLY = /^\/?$/;
+const INTRO_SKIP = /^\/(handykamera|zaehler-anleitung|overlay\/|kamera\/|passwort-neu)/;
 let cleanup = null;
 let routeSeq = 0;
 async function route() {
@@ -83,7 +82,7 @@ async function route() {
       const feat = featureForPath(path);
       if (feat && !isOn(feat.key) && !previewOn()) { main.innerHTML = comingSoonHtml(feat); window.scrollTo(0, 0); return; }
       // Erste Seite (einmal je Gerät): Hinweis, dass Autodarts derzeit nicht möglich ist
-      if (!isLan && !introSeen() && INTRO_ONLY.test(path)) { renderIntro(main, () => route()); window.scrollTo(0, 0); return; }
+      if (!isLan && !introSeen() && !INTRO_SKIP.test(path)) { renderIntro(main, () => route()); window.scrollTo(0, 0); return; }
       main.innerHTML = '<p class="muted">Lade …</p>';
       // Jede Seite zeigt frische Daten: Zwischenspeicher leeren, Spielerliste neu holen
       try { db.invalidateAll?.(); await refreshPlayers(); } catch { }

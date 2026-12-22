@@ -1,7 +1,7 @@
 // Zählung: Wie kommen die Darts ins Spiel? Kamera-Zähler von ArrowMind –
 // Handy (dieses Gerät filmt oder ein anderes Handy filmt) oder 3 Kameras an einem Raspberry Pi.
 import { esc, $, toast } from '../ui.js';
-import { getBoardSettings, saveBoardSettings, Counter, MODES, loadCam, arrowcamCmd, normCode, usesCode, acEntry, findAutodarts, lanBlockHint } from '../counter.js';
+import { getBoardSettings, saveBoardSettings, Counter, MODES, loadCam, arrowcamCmd, normCode, usesCode, acEntry, findAutodarts } from '../counter.js';
 import { dartLabel } from '../x01.js';
 import { getCaller, saveCaller, voices, say, words, SOUND_SLOTS, saveSound, hasSound } from '../caller.js';
 import { boardSvg } from '../boardsvg.js';
@@ -168,7 +168,7 @@ export async function render(main) {
         <div id="adprog" class="muted" style="margin-top:8px"></div>
         <p class="muted"><small>Die Suche prüft zuerst diesen PC und dann die üblichen Heimnetz-Adressen. Je nach Browser und Netz findet sie nicht immer alles – dann einfach die IP unten selbst eintragen (z. B. im Router unter Heimnetz → Netzwerk).</small></p>
         <form id="fadip" class="row" style="margin-top:12px"><input name="ip" value="${esc(s.autodartsIp || '')}" placeholder="192.168.178.53" inputmode="decimal" autocomplete="off" style="max-width:240px"><button class="btn primary">Verbinden & testen</button></form>`}
-        ${lanBlockHint() ? `<p class="muted" style="color:var(--red)"><small>${esc(lanBlockHint())}</small></p>` : '<p class="muted"><small>Funktioniert mit Chrome und Edge (PC und Android). Fragt der Browser nach „Geräte im lokalen Netzwerk“: <b>Zulassen</b>.</small></p>'}</div>`;
+        <p class="muted"><small>Hinweis: Manche Browser blockieren die lokale Verbindung von einer HTTPS-Seite – dann anderen Browser testen.</small></p></div>`;
       let searchToken = null;
       box.querySelectorAll('[data-adwhere]').forEach(b => b.onclick = () => {
         if (searchToken) searchToken.cancelled = true;
@@ -186,12 +186,11 @@ export async function render(main) {
         prog.textContent = 'Suche läuft … zuerst dieser PC, dann dein Heimnetz.';
         const found = await findAutodarts({
           saved: s.autodartsIp, token: searchToken,
-          onProgress: (done, total, host) => { if (prog.isConnected) prog.textContent = host === 'Freigabe' ? 'Fragt der Browser nach „Geräte im lokalen Netzwerk“? Bitte „Zulassen“ tippen …' : `Suche läuft … ${done} von ${total} Adressen geprüft.`; },
+          onProgress: (done, total) => { if (prog.isConnected) prog.textContent = `Suche läuft … ${done} von ${total} Adressen geprüft.`; },
         });
         if (!prog.isConnected) return;
         searchBtn.disabled = false; cancelBtn.hidden = true;
         if (searchToken.cancelled) { prog.textContent = 'Suche abgebrochen. Du kannst die IP unten selbst eintragen.'; return; }
-        if (!found && searchToken.error) { prog.innerHTML = `<b>${esc(searchToken.error)}</b>`; return; }
         if (!found) { prog.innerHTML = '<b>Nichts gefunden.</b> Läuft Autodarts und ist das Board im selben Netz? Sonst IP unten selbst eintragen.'; return; }
         if (found === '127.0.0.1') {
           prog.innerHTML = '<b>Gefunden: Autodarts läuft auf diesem PC.</b> Verbinde …';

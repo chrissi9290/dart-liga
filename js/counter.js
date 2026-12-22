@@ -175,7 +175,7 @@ export function autodartsCandidates(saved = '') {
   add('127.0.0.1');
   const sv = String(saved || '').trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/:3180$/, '');
   if (/^[a-zA-Z0-9.-]+$/.test(sv)) add(sv);
-  const subnets = ['192.168.178', '192.168.2', '192.168.0', '192.168.1', '192.168.188', '10.0.0'];
+  const subnets = ['192.168.178', '192.168.1', '192.168.0', '10.0.0'];
   const m = sv.match(/^(\d+\.\d+\.\d+)\.\d+$/);
   if (m && !subnets.includes(m[1])) subnets.unshift(m[1]);
   else if (m) { subnets.splice(subnets.indexOf(m[1]), 1); subnets.unshift(m[1]); }
@@ -187,44 +187,26 @@ export function autodartsCandidates(saved = '') {
   for (const sn of subnets) for (const h of hosts) add(`${sn}.${h}`);
   return out;
 }
-// Zugriff aufs Heimnetz von einer https-Seite: Ein unverschlüsseltes ws:// zu einem ANDEREN Gerät blockiert jeder
-// Browser. Erlaubt ist nur fetch mit targetAddressSpace (Chrome/Edge, nach der Frage „Geräte im lokalen Netzwerk“).
-// Auf demselben PC (127.0.0.1) geht auch der WebSocket. Firefox und Safari/iPhone erlauben andere Geräte nicht.
-export const isLoop = h => /^(127\.|localhost$|\[?::1)/i.test(String(h || ''));
-let tasMode = 0;
-export async function lfetch(url, opt = {}) {
-  const host = url.replace(/^https?:\/\//, '').split(/[:/]/)[0];
-  const vals = [isLoop(host) ? 'loopback' : 'local', 'private', null];
-  for (let i = tasMode; i < vals.length; i++) {
-    try { const o = { ...opt }; if (vals[i]) o.targetAddressSpace = vals[i]; const r = await fetch(url, o); tasMode = i; return r; }
-    catch (e) { if (!(e instanceof TypeError) || !/targetAddressSpace|enum|member/i.test(e.message) || i === vals.length - 1) throw e; }
-  }
-}
-export function lanBlockHint() {
-  const u = navigator.userAgent;
-  const ios = /iPhone|iPad|iPod/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1);
-  const firefox = /Firefox\/|FxiOS/.test(u), safari = /Safari\//.test(u) && !/Chrome|CriOS|Edg|OPR|SamsungBrowser/.test(u);
-  if (ios) return 'Auf iPhone und iPad lässt Apple keine Verbindung zu Geräten im Heimnetz zu. Bitte DartPulse am PC (Chrome oder Edge) oder auf einem Android-Gerät mit Chrome öffnen – oder direkt auf dem Gerät, auf dem Autodarts läuft.';
-  if (firefox) return 'Firefox lässt keine Verbindung von einer https-Seite zu einem anderen Gerät im Heimnetz zu. Bitte Chrome oder Edge nutzen – oder DartPulse direkt auf dem Gerät öffnen, auf dem Autodarts läuft („auf diesem PC“).';
-  if (safari) return 'Safari lässt keine Verbindung zu einem anderen Gerät im Heimnetz zu. Bitte Chrome oder Edge nutzen.';
-  return '';
-}
-async function probeAutodarts(host, token, timeout = 1500) {
-  if (token?.cancelled) return false;
-  const ac = new AbortController(), t = setTimeout(() => ac.abort(), timeout);
-  token?.ctrls?.add(ac);
-  try { await lfetch(`http://${host}:3180/api/state`, { mode: 'no-cors', cache: 'no-store', signal: ac.signal }); return true; }
-  catch { return false; } finally { clearTimeout(t); token?.ctrls?.delete(ac); }
+function probeAutodarts(host, token, timeout = 650) {
+  return new Promise(resolve => {
+    if (token?.cancelled) return resolve(false);
+    let ws, done = false;
+    const finish = ok => {
+      if (done) return; done = true; clearTimeout(to);
+      if (ws) { token?.sockets?.delete(ws); ws.onopen = ws.onerror = ws.onclose = null; try { ws.close(); } catch { } }
+      resolve(ok);
+    };
+    const to = setTimeout(() => finish(false), timeout);
+    try { ws = new WebSocket(`ws://${host}:3180/api/events`); } catch { return finish(false); }
+    token?.sockets?.add(ws);
+    ws.onopen = () => finish(true);
+    ws.onerror = () => finish(false);
+    ws.onclose = () => finish(false);
+  });
 }
 export async function findAutodarts({ saved = '', onProgress, token = { cancelled: false } } = {}) {
-  token.ctrls = new Set();
+  token.sockets = new Set();
   const list = autodartsCandidates(saved);
-  const hint = lanBlockHint();
-  if (hint) { token.error = hint; if (await probeAutodarts('127.0.0.1', token)) return '127.0.0.1'; return null; }
-  // erste Anfrage mit langer Wartezeit: Chrome fragt „Geräte im lokalen Netzwerk“ – Antwort abwarten
-  onProgress && onProgress(0, list.length, 'Freigabe');
-  await probeAutodarts(list[1] && !isLoop(list[1]) ? list[1] : '192.168.178.1', token, 15000);
-  try { const st = await navigator.permissions.query({ name: 'local-network-access' }); if (st.state === 'denied') { token.error = 'Der Zugriff aufs lokale Netzwerk ist für diese Seite gesperrt. Schloss-Symbol links neben der Adresse → Website-Einstellungen → „Lokales Netzwerk“ auf Zulassen, Seite neu laden.'; return null; } } catch { }
   let idx = 0, checked = 0, found = null;
   const worker = async () => {
     while (!found && !token.cancelled && idx < list.length) {
@@ -235,9 +217,9 @@ export async function findAutodarts({ saved = '', onProgress, token = { cancelle
       if (ok && !token.cancelled) found = host;
     }
   };
-  await Promise.all(Array.from({ length: 48 }, worker));
-  for (const ac of token.ctrls) { try { ac.abort(); } catch { } }
-  token.ctrls.clear();
+  await Promise.all(Array.from({ length: 24 }, worker));
+  for (const ws of token.sockets) { try { ws.close(); } catch { } }
+  token.sockets.clear();
   return token.cancelled ? null : found;
 }
 
@@ -297,43 +279,21 @@ export class Counter {
     ip = String(ip || '').trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/:3180$/, '');
     if (!/^[a-zA-Z0-9.-]+$/.test(ip)) return this.onStatus('error', 'Bitte unter „Zählung“ die lokale IP deines Autodarts-Boards eintragen, z. B. 192.168.178.53.');
     this.ip = ip; this.prev = []; this.tries = 0;
-    const connected = () => { this.tries = 0; this.fails = 0; this.onStatus('connected', `Autodarts-Board ${ip} zählt`); };
-    // Abfrage /api/state (anderes Gerät, oder Ersatz, wenn der WebSocket auf diesem PC nicht aufgeht)
-    const poll = () => {
-      clearInterval(this.pollT); this.fails = 0; let on = false;
-      const tick = async () => {
-        if (this.closed) return clearInterval(this.pollT);
-        try {
-          const r = await lfetch(`http://${ip}:3180/api/state`, { cache: 'no-store' });
-          const j = await r.json(); if (!on) { on = true; connected(); } this.fails = 0;
-          const t = j && Array.isArray(j.throws) ? j.throws : [];
-          if (!t.length) { if (this.prev.length) { this.prev = []; this.onTakeout(); } return; }
-          this._adState({ ...j, status: 'Throw' });
-        } catch { if (++this.fails === 5) { clearInterval(this.pollT); fail(); } }
-      };
-      this.pollT = setInterval(tick, 500); tick();
-    };
     const open = () => {
       if (this.closed) return;
       this.onStatus('connecting', `Verbinde mit Autodarts-Board ${ip}:3180 …`);
-      if (!isLoop(ip)) {
-        const h = lanBlockHint(); if (h) return this.onStatus('error', h);
-        return poll();
-      }
-      let ws; try { ws = new WebSocket(`ws://${ip}:3180/api/events`); } catch { return poll(); }
-      this.ws = ws; let opened = false;
+      let ws; try { ws = new WebSocket(`ws://${ip}:3180/api/events`); } catch { return fail(); }
+      this.ws = ws;
       const to = setTimeout(() => { try { ws.close(); } catch { } }, 8000);
-      ws.onopen = () => { clearTimeout(to); opened = true; connected(); };
+      ws.onopen = () => { clearTimeout(to); this.tries = 0; this.onStatus('connected', `Autodarts-Board ${ip} zählt`); };
       ws.onmessage = e => { try { const m = JSON.parse(e.data); this._adState(m.data || m); } catch { } };
       ws.onerror = () => { };
-      ws.onclose = () => { clearTimeout(to); this.ws = null; if (!this.closed) { if (opened) fail(); else poll(); } };
+      ws.onclose = () => { clearTimeout(to); if (!this.closed) fail(); };
     };
     const fail = () => {
       if (this.closed) return;
       this.tries = (this.tries || 0) + 1;
-      this.onStatus('error', isLoop(ip)
-        ? 'Keine Verbindung zu Autodarts auf diesem PC – läuft der Board-Manager hier? Neuer Versuch läuft …'
-        : `Keine Verbindung zu ${ip}:3180 – läuft Autodarts dort, gleiches WLAN/Netz? Fragt der Browser nach „Geräte im lokalen Netzwerk“: Zulassen. Schon abgelehnt? Schloss-Symbol → Website-Einstellungen → „Lokales Netzwerk“ auf Zulassen, Seite neu laden. Neuer Versuch läuft …`);
+      this.onStatus('error', `Keine Verbindung zu ${ip}:3180 – läuft Autodarts, IP richtig, gleiches Netz? Manche Browser blockieren lokale Verbindungen von HTTPS-Seiten. Neuer Versuch läuft …`);
       this.retry = setTimeout(open, Math.min(30000, 3000 * this.tries));
     };
     open();
@@ -361,7 +321,7 @@ export class Counter {
   }
   disconnect() {
     this.closed = true;
-    clearTimeout(this.retry); clearInterval(this.pollT); if (this.ws) { const w = this.ws; this.ws = null; w.onclose = null; try { w.close(); } catch { } }
+    clearTimeout(this.retry); if (this.ws) { const w = this.ws; this.ws = null; w.onclose = null; try { w.close(); } catch { } }
     if (this.mode === 'cam') {
       camUsers.delete(this);
       if (!camUsers.size) { clearTimeout(camStopTimer); camStopTimer = setTimeout(() => { if (!camUsers.size) window.DT?.Cam?.stop(); }, 4000); }

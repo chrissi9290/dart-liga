@@ -507,7 +507,7 @@ body.overlay-mode .sitefooter,body.tvmode .sitefooter{display:none!important}
 /* Hinweis Autodarts */
 .notice-ad{border:1px solid rgba(255,181,71,.35);background:rgba(255,181,71,.07);border-radius:18px;padding:14px 18px;margin:0 0 16px}
 .notice-ad b{color:var(--amb)}
-.notice-ad{position:relative;padding-right:44px}.notice-ad p{margin:6px 0 0;color:var(--text);line-height:1.5}.notice-x{position:absolute;top:8px;right:8px;width:32px;height:32px;border:0;border-radius:50%;background:transparent;color:var(--text);font-size:22px;line-height:1;cursor:pointer}
+.notice-ad p{margin:6px 0 0;color:var(--text);line-height:1.5}
 .intro-ad{min-height:70vh;display:flex;align-items:center;justify-content:center;padding:24px 0}
 .intro-ad-in{max-width:680px;text-align:center}
 .intro-ad-kicker{color:var(--amb);font-weight:600;margin:0 0 8px}

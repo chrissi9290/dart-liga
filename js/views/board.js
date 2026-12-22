@@ -14,7 +14,7 @@ export async function render(main) {
   let s = getBoardSettings();
   let test = null;
   const live = { status: 'off', text: '', darts: [], log: [] };
-  const group = () => s.mode === 'pi' ? 'pi' : s.mode === 'autodarts' ? 'autodarts' : s.mode ? 'handy' : '';
+  const group = () => s.mode === 'pi' ? 'pi' : s.mode ? 'handy' : '';
 
   main.innerHTML = `<div class="pagehead"><h1>Zählung</h1><a class="btn" href="#/spielen">Zum Spielen →</a></div>
   ${autodartsNotice()}
@@ -23,7 +23,6 @@ export async function render(main) {
     <div class="cnt-ways">
       <button type="button" class="cnt-way" data-group="handy"><b>📱 Handy</b><span>Ein Handy oder Tablet auf einem Stativ vor dem Board. Ohne Installation.</span></button>
       <button type="button" class="cnt-way" data-group="pi"><b>🎥 3 Kameras</b><span>1–3 USB-Kameras rund ums Board an einem Raspberry Pi oder Windows-PC – auch an einer vorhandenen Autodarts-Anlage. Am genauesten.</span></button>
-      <button type="button" class="cnt-way" data-group="autodarts"><b>🎯 Autodarts-Board (lokal)</b><span>Deine vorhandene Autodarts-Anlage zählt: lokale IP des Boards eintragen, DartPulse übernimmt die Pfeile im eigenen Netz.</span></button>
     </div>
     <div id="csub"></div>
   </div>
@@ -116,7 +115,6 @@ export async function render(main) {
   function setMode(m) { stopTest(); saveS({ mode: m }); live.status = 'off'; live.text = ''; drawSub(); drawBox(); }
   main.querySelectorAll('[data-group]').forEach(b => b.onclick = () => {
     if (b.dataset.group === 'pi') setMode('pi');
-    else if (b.dataset.group === 'autodarts') setMode('autodarts');
     else if (group() !== 'handy') setMode('cam');
   });
 
@@ -147,16 +145,6 @@ export async function render(main) {
       };
       drawSnaps();
       if (s.arrowcam && !test) startTest();   // Gerät gleich verbinden, damit die Steuerung funktioniert
-    } else if (s.mode === 'autodarts') {
-      box.innerHTML = `<div class="card"><h2>Autodarts-Board verbinden (lokal)</h2>
-        <p class="muted">Trage die <b>lokale IP deines eigenen Autodarts-Boards</b> ein (Board Manager, Port 3180). DartPulse verbindet sich nur in deinem Netz mit deinem Board und übernimmt die erkannten Pfeile – ohne Cloud, ohne Zugangsdaten.</p>
-        <ol class="steps-list"><li>Autodarts-Gerät einschalten und im selben WLAN/Netz sein wie dieses Gerät.</li>
-        <li>IP im Router suchen (z. B. Fritz!Box → Heimnetz → Netzwerk) oder Board-Manager-Seite öffnen – Adresse steht in der Browserzeile.</li>
-        <li>IP hier eintragen, <b>Verbinden & testen</b>, dann einen Pfeil werfen.</li></ol>
-        <form id="fadip" class="row" style="margin-top:12px"><input name="ip" value="${esc(s.autodartsIp || '')}" placeholder="192.168.178.53" inputmode="decimal" autocomplete="off" style="max-width:240px"><button class="btn primary">Verbinden & testen</button></form>
-        <p class="muted"><small>Hinweis: Manche Browser blockieren die lokale Verbindung von einer HTTPS-Seite – dann anderen Browser oder Board am selben PC (localhost) testen.</small></p></div>`;
-      $('#fadip').onsubmit = e => { e.preventDefault(); saveS({ autodartsIp: e.target.ip.value.trim() }); startTest(); };
-      if (s.autodartsIp && !test) startTest();
     } else box.innerHTML = '';
     drawLive();
   }
@@ -202,7 +190,7 @@ if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => drawCal
 export function boardStatusWidget(el) {
   if (!el) return () => { };
   const s = getBoardSettings();
-  const label = { cam: '📱 Dieses Gerät filmt', handycam: '📱 Handy-Kamera', pi: '🎥 3 Kameras (Raspberry Pi)', autodarts: '🎯 Autodarts-Board (lokal)' }[s.mode];
+  const label = { cam: '📱 Dieses Gerät filmt', handycam: '📱 Handy-Kamera', pi: '🎥 3 Kameras (Raspberry Pi)' }[s.mode];
   el.innerHTML = label ? `<span>${label}</span> <a class="btn small" href="#/board">Zählung ändern</a>` : '<span>Noch keine Zählung eingerichtet</span> <a class="btn small primary" href="#/board">Zählung einrichten</a>';
   return () => { };
 }

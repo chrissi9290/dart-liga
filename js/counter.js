@@ -36,7 +36,7 @@ export function getBoardSettings() {
     if (o.takeoutMiss === false) s.takeoutMiss = false;
     try { localStorage.setItem(KEY, JSON.stringify(s)); localStorage.removeItem(OLD); } catch { }
   }
-  s = { mode: '', autoConnect: true, takeoutMiss: true, arrowcam: '', autodartsIp: '', ...s };
+  s = { mode: '', autoConnect: true, takeoutMiss: true, arrowcam: '', autodartsIp: '', autodartsWhere: 'other', ...s };
   if (s.mode === 'arrowcam') s.mode = 'pi';          // frühere Einstellung
   if (!MODES[s.mode]) s.mode = '';                    // '' = noch nicht eingerichtet
   return s;
@@ -164,6 +164,65 @@ export function arrowcamCmd(code, a, extra = {}) {
 export const acEntry = code => acChannels.get(code);
 export const normCode = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
+
+// ---------- Autodarts im lokalen Netz suchen ----------
+// Prüft zuerst diesen PC (127.0.0.1), dann die gespeicherte IP und danach
+// die üblichen Heimnetz-Bereiche. Begrenzt und abbrechbar, damit Handy-Akku
+// und Netz geschont werden. token = { cancelled: false } zum Abbrechen.
+export function autodartsCandidates(saved = '') {
+  const out = [];
+  const add = h => { h = String(h || '').trim(); if (h && !out.includes(h)) out.push(h); };
+  add('127.0.0.1');
+  const sv = String(saved || '').trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/:3180$/, '');
+  if (/^[a-zA-Z0-9.-]+$/.test(sv)) add(sv);
+  const subnets = ['192.168.178', '192.168.1', '192.168.0', '10.0.0'];
+  const m = sv.match(/^(\d+\.\d+\.\d+)\.\d+$/);
+  if (m && !subnets.includes(m[1])) subnets.unshift(m[1]);
+  else if (m) { subnets.splice(subnets.indexOf(m[1]), 1); subnets.unshift(m[1]); }
+  // Typische DHCP-Adressen zuerst, dann der Rest des Bereichs
+  const hosts = [];
+  for (let i = 20; i <= 200; i++) hosts.push(i);
+  for (let i = 2; i < 20; i++) hosts.push(i);
+  for (let i = 201; i <= 254; i++) hosts.push(i);
+  for (const sn of subnets) for (const h of hosts) add(`${sn}.${h}`);
+  return out;
+}
+function probeAutodarts(host, token, timeout = 650) {
+  return new Promise(resolve => {
+    if (token?.cancelled) return resolve(false);
+    let ws, done = false;
+    const finish = ok => {
+      if (done) return; done = true; clearTimeout(to);
+      if (ws) { token?.sockets?.delete(ws); ws.onopen = ws.onerror = ws.onclose = null; try { ws.close(); } catch { } }
+      resolve(ok);
+    };
+    const to = setTimeout(() => finish(false), timeout);
+    try { ws = new WebSocket(`ws://${host}:3180/api/events`); } catch { return finish(false); }
+    token?.sockets?.add(ws);
+    ws.onopen = () => finish(true);
+    ws.onerror = () => finish(false);
+    ws.onclose = () => finish(false);
+  });
+}
+export async function findAutodarts({ saved = '', onProgress, token = { cancelled: false } } = {}) {
+  token.sockets = new Set();
+  const list = autodartsCandidates(saved);
+  let idx = 0, checked = 0, found = null;
+  const worker = async () => {
+    while (!found && !token.cancelled && idx < list.length) {
+      const host = list[idx++];
+      const ok = await probeAutodarts(host, token);
+      checked++;
+      if (onProgress && (checked % 8 === 0 || ok)) onProgress(checked, list.length, host);
+      if (ok && !token.cancelled) found = host;
+    }
+  };
+  await Promise.all(Array.from({ length: 24 }, worker));
+  for (const ws of token.sockets) { try { ws.close(); } catch { } }
+  token.sockets.clear();
+  return token.cancelled ? null : found;
+}
+
 // ---------- die Zählquelle fürs Spiel ----------
 export class Counter {
   constructor({ onDart, onTakeout, onStatus } = {}) {
@@ -174,7 +233,7 @@ export class Counter {
     const s = getBoardSettings();
     this.closed = false; this.mode = s.mode;
     if (s.mode === 'cam') return this.connectCam();
-    if (s.mode === 'autodarts') return this.connectAutodarts(s.autodartsIp);
+    if (s.mode === 'autodarts') return this.connectAutodarts(s.autodartsWhere === 'local' ? '127.0.0.1' : s.autodartsIp);
     if (usesCode(s.mode)) return this.connectArrowCam(normCode(s.arrowcam));
     this.onStatus('error', 'Noch keine Zählung eingerichtet – unter „Zählung“ Handy oder 3 Kameras wählen.');
   }

@@ -165,10 +165,15 @@
     const lo = spread(t0, t0 + L * 0.25), hi = spread(t1 - L * 0.25, t1), ratio = (lo + .3) / (hi + .3), clear = ratio < 0.6 || ratio > 1.67;
     let atLo = lo <= hi; const D = k.lean;
     if (D && D.n >= 3) { const cosv = (ex * D.x + ey * D.y) / Math.hypot(D.x, D.y); if (Math.abs(cosv) > 0.5 && (!clear || D.n >= 6)) atLo = cosv > 0 }
+    /* Kameralage bekannt: der Pfeil steht in Richtung Kamera vom Board ab – die Spitze ist das Ende auf der anderen Seite */
+    if (!k.ndir || k.ndirH !== k.Hi) { k.ndir = normalDir(k, W, k.h); k.ndirH = k.Hi }
+    const nd = k.ndir && k.ndir(toBoard(k, (mx + .5) / W, (my + .5) / k.h));
+    let byPose = false;
+    if (nd) { const cosn = ex * nd[0] + ey * nd[1]; if (Math.abs(cosn) > 0.45) { atLo = cosn > 0; byPose = true } }
     if (clear) { const sx = atLo ? ex : -ex, sy = atLo ? ey : -ey; k.lean = k.lean || { x: 0, y: 0, n: 0 }; k.lean.x += sx; k.lean.y += sy; k.lean.n++ }
     const edge = atLo ? t0 : t1, band = Math.max(1, L * 0.03);
     const endPt = (ed, lo2) => { const e = P.filter(p => Math.abs(p[0] - ed) <= band), u = e.reduce((s, p) => s + p[1], 0) / e.length; return [mx + (ed + (lo2 ? 0.5 : -0.5)) * ex - u * ey, my + (ed + (lo2 ? 0.5 : -0.5)) * ey + u * ex] };
-    const conf = Math.min(1, L / 30) * (clear ? 1 : 0.55);
+    const conf = Math.min(1, L / 30) * (clear || byPose ? 1 : 0.55);
     return { p: endPt(edge, atLo), alt: endPt(atLo ? t1 : t0, !atLo), conf };
   }
 
@@ -322,10 +327,94 @@
     const Hi2 = inv3(H); let hit = 0, tot = 0; for (let a = 0; a < 360; a += 5) { const p = ap(Hi2, 166 * Math.cos(a * Math.PI / 180), 166 * Math.sin(a * Math.PI / 180)), c = pix(F, p[0], p[1]); if (!c) continue; tot++; if (isRG(...c)) hit++ }
     const q = tot ? hit / tot : 0;
     if (q < 0.6 || fit.rms > 6) return { ok: false, msg: `Board nicht sicher erkannt (Ring ${Math.round(q * 100)} %, Abweichung ${fit.rms.toFixed(1)} mm). Kamera ausrichten oder manuell kalibrieren.` };
-    useH(k, H); saveCal(k, { auto: true, q, rms: fit.rms }); k.roi = null; k.ref = null; k.empty = null;
-    return { ok: true, q, rms: fit.rms };
+    useH(k, H);
+    /* Wie schräg schaut die Kamera? Achsenverhältnis des Doppelrings im Bild (1 = frontal) */
+    const ip = (x, y) => { const p = ap(Hi2, x, y); return [p[0] * F.w, p[1] * F.h] }, axis = (a1, a2) => Math.hypot(a1[0] - a2[0], a1[1] - a2[1]);
+    const d1 = axis(ip(170, 0), ip(-170, 0)), d2 = axis(ip(0, 170), ip(0, -170)), d3 = axis(ip(120, 120), ip(-120, -120)), d4 = axis(ip(120, -120), ip(-120, 120));
+    const flat = Math.min(d1, d2, d3, d4) / Math.max(d1, d2, d3, d4);
+    saveCal(k, { auto: true, q, rms: fit.rms, flat, need20: !hint }); k.roi = null; k.ref = null; k.empty = null;
+    k.calRef = frameRGB(k, 640);
+    return { ok: true, q, rms: fit.rms, flat };
   }
   C.auto = hint => autoCal(C.cams[0], hint);
+  function grayOf(F) { if (!F) return null; const g = new Uint8Array(F.w * F.h); for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = (F.d[j] * 77 + F.d[j + 1] * 150 + F.d[j + 2] * 29) >> 8; return { w: F.w, h: F.h, g } }
+  /* Steckt ein Pfeil in der 20? Bild jetzt gegen das Bild beim Kalibrieren (Board frei) vergleichen,
+     größten neuen Fleck suchen, seine Spitze aufs Board rechnen und die Kamera so drehen, dass dieser Punkt in der 20 liegt.
+     Die Feld-Drehung ist nur in 36°-Schritten offen (Muster schwarz/weiß), die 20 ist ±9° breit – das verträgt grobe Spitzen. */
+  /* Kameralage aus der Homographie (Board-mm → Bildpixel), Brennweite ≈ 0,75 × Bildbreite (übliche Webcam/Handy ~65°).
+     Liefert für einen Board-Punkt die Bildrichtung, in die ein senkrecht steckender Pfeil absteht. */
+  function normalDir(k, w, h) {
+    if (!k.Hi) return null;
+    const Hp = [k.Hi[0] * w, k.Hi[1] * w, k.Hi[2] * w, k.Hi[3] * h, k.Hi[4] * h, k.Hi[5] * h, k.Hi[6], k.Hi[7], k.Hi[8]];
+    const f = 0.75 * w, cx = w / 2, cy = h / 2;
+    const col = j => [(Hp[j] - cx * Hp[6 + j]) / f, (Hp[3 + j] - cy * Hp[6 + j]) / f, Hp[6 + j]];
+    let r1 = col(0), r2 = col(1), t = col(2); const l = (Math.hypot(...r1) + Math.hypot(...r2)) / 2; if (!l) return null;
+    r1 = r1.map(v => v / l); r2 = r2.map(v => v / l); t = t.map(v => v / l);
+    if (t[2] < 0) { r1 = r1.map(v => -v); r2 = r2.map(v => -v); t = t.map(v => -v) }
+    const r3 = [r1[1] * r2[2] - r1[2] * r2[1], r1[2] * r2[0] - r1[0] * r2[2], r1[0] * r2[1] - r1[1] * r2[0]];
+    const camZ = -(r3[0] * t[0] + r3[1] * t[1] + r3[2] * t[2]), sgn = camZ >= 0 ? 1 : -1;   // Kamera auf welcher Seite des Boards?
+    const pr = X => { const c = [r1[0] * X[0] + r2[0] * X[1] + r3[0] * X[2] + t[0], r1[1] * X[0] + r2[1] * X[1] + r3[1] * X[2] + t[1], r1[2] * X[0] + r2[2] * X[1] + r3[2] * X[2] + t[2]]; return [f * c[0] / c[2] + cx, f * c[1] / c[2] + cy] };
+    return b => { if (!b) return null; const p0 = pr([b[0], b[1], 0]), p1 = pr([b[0], b[1], 60 * sgn]), d = [p1[0] - p0[0], p1[1] - p0[1]], L = Math.hypot(...d); return L > 1e-6 ? [d[0] / L, d[1] / L] : null };
+  }
+  function find20(k) {
+    if (!k.H || !k.calRef) return { ok: false, msg: 'Erst kalibrieren.' };
+    const now = frameRGB(k, 640), R = k.calRef; if (!now || now.w !== R.w || now.h !== R.h) return { ok: false, msg: 'Kein Kamerabild.' };
+    const { w, h } = now, n = w * h, diff = new Int16Array(n);
+    /* Farbabstand je Pixel (größte Kanal-Änderung) – dunkler Pfeil auf schwarzem Feld fällt in Grau kaum auf, in Farbe schon eher */
+    for (let i = 0, j = 0; i < n; i++, j += 4) diff[i] = Math.max(Math.abs(now.d[j] - R.d[j]), Math.abs(now.d[j + 1] - R.d[j + 1]), Math.abs(now.d[j + 2] - R.d[j + 2]));
+    const sorted = Array.from(diff).sort((a, b) => a - b), med = sorted[n >> 1];   // gleichmäßige Helligkeitsänderung herausrechnen
+    const m = new Uint8Array(n);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (diff[i] - med < 28) continue;
+      const b = toBoard(k, (x + .5) / w, (y + .5) / h); if (b && Math.hypot(b[0], b[1]) < 260) m[i] = 1 }
+    /* zusammenhängende Flecken (8er-Nachbarschaft); Teile desselben Pfeils (Spitze, Schaft, Flight) zusammennehmen */
+    const seen = new Uint8Array(n), blobs = [];
+    for (let i = 0; i < n; i++) { if (!m[i] || seen[i]) continue; const st = [i], px = []; seen[i] = 1;
+      while (st.length) { const c = st.pop(); px.push(c); const cx = c % w, cy = (c / w) | 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x2 = cx + dx, y2 = cy + dy; if (x2 < 0 || y2 < 0 || x2 >= w || y2 >= h) continue; const j = y2 * w + x2; if (m[j] && !seen[j]) { seen[j] = 1; st.push(j) } } }
+      if (px.length >= 6) { let sx = 0, sy = 0; px.forEach(q => { sx += q % w; sy += (q / w) | 0 }); blobs.push({ px, c: [sx / px.length, sy / px.length] }) } }
+    if (!blobs.length) return { ok: false, msg: 'Keinen Pfeil gefunden. Steckt er in der 20 und ist die Hand aus dem Bild?' };
+    blobs.sort((p1, p2) => p2.px.length - p1.px.length);
+    const big = blobs[0], nrm = normalDir(k, w, h);
+    const bigDir = nrm ? nrm(toBoard(k, (big.c[0] + .5) / w, (big.c[1] + .5) / h)) : null;
+    /* dazu: Flecken in der Nähe – und solche auf der Linie, in der der Pfeil absteht (Schaft und Flight sind oft getrennt) */
+    const near = bl => { const dx = bl.c[0] - big.c[0], dy = bl.c[1] - big.c[1], d = Math.hypot(dx, dy); if (d < w * 0.06) return true;
+      return !!bigDir && d < w * 0.3 && Math.abs(dx * bigDir[1] - dy * bigDir[0]) < w * 0.025 };
+    const best = [].concat(...blobs.filter(near).map(bl => bl.px));
+    if (best.length < 30) return { ok: false, msg: 'Keinen Pfeil gefunden. Steckt er in der 20 und ist die Hand aus dem Bild?' };
+    if (best.length > n * 0.08) return { ok: false, msg: 'Zu viel hat sich im Bild verändert (Hand, Licht oder Kamera bewegt). Hand weg und nochmal „Bestätigen“ – sonst neu kalibrieren.' };
+    /* Richtung, in die ein Pfeil im Bild vom Board absteht: Kameralage aus der Kalibrierung (Brennweite geschätzt) */
+    let mx = 0, my = 0; best.forEach(i => { mx += i % w; my += (i / w) | 0 }); mx /= best.length; my /= best.length;
+    let dir = nrm ? nrm(toBoard(k, (mx + .5) / w, (my + .5) / h)) : null;
+    const proj = i => { const x = i % w, y = (i / w) | 0; return dir ? (x - mx) * dir[0] + (y - my) * dir[1] : 0 };
+    let tipImg;
+    if (dir) {   /* Spitze = das Ende des Flecks, das dem Board am nächsten liegt (entgegen der Abstehrichtung) */
+      const ps = best.map(proj).sort((a1, a2) => a1 - a2), lim = ps[Math.max(0, Math.floor(ps.length * 0.04))];
+      let sx = 0, sy = 0, c = 0; best.forEach(i => { if (proj(i) <= lim) { sx += i % w; sy += (i / w) | 0; c++ } });
+      tipImg = [(sx / c + .5) / w, (sy / c + .5) / h];
+    } else {     /* Rückfall: schmaleres Ende */
+      let sxx = 0, syy = 0, sxy = 0; best.forEach(i => { const dx = i % w - mx, dy = ((i / w) | 0) - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy });
+      const th = 0.5 * Math.atan2(2 * sxy, sxx - syy), ex = Math.cos(th), ey = Math.sin(th);
+      const P = best.map(i => { const dx = i % w - mx, dy = ((i / w) | 0) - my; return [dx * ex + dy * ey, -dx * ey + dy * ex] });
+      let t0 = Infinity, t1 = -Infinity; P.forEach(q => { if (q[0] < t0) t0 = q[0]; if (q[0] > t1) t1 = q[0] });
+      const L = t1 - t0, wid = (a1, b1) => { const q = P.filter(pp => pp[0] >= a1 && pp[0] <= b1); if (q.length < 2) return 0; const mm = q.reduce((s2, pp) => s2 + pp[1], 0) / q.length; return Math.sqrt(q.reduce((s2, pp) => s2 + (pp[1] - mm) ** 2, 0) / q.length) };
+      const t = wid(t0, t0 + L * 0.25) <= wid(t1 - L * 0.25, t1) ? t0 : t1, e = P.filter(pp => Math.abs(pp[0] - t) <= Math.max(1, L * 0.04)), u = e.reduce((s2, pp) => s2 + pp[1], 0) / Math.max(1, e.length);
+      tipImg = [(mx + t * ex - u * ey + .5) / w, (my + t * ey + u * ex + .5) / h];
+    }
+    const tb = toBoard(k, tipImg[0], tipImg[1]);
+    if (!tb || Math.hypot(tb[0], tb[1]) > 178) return { ok: false, msg: 'Pfeil gefunden, aber die Spitze liegt nicht auf dem Board. Bitte in die 20 stecken und nochmal „Bestätigen“.' };
+    const cands = [{ img: tipImg, b: tb }];
+    const tip = cands[0], a = Math.atan2(tip.b[1], tip.b[0]) * 180 / Math.PI;
+    let bj = 0, bd = 999; for (let j = -5; j < 5; j++) { const d = Math.abs(((a + 36 * j - 90) % 360 + 540) % 360 - 180); if (d < bd) { bd = d; bj = j } }
+    if (bd > 24) return { ok: false, msg: 'Die Pfeilspitze war nicht eindeutig zu sehen. Pfeil etwas anders einstecken (mittig ins Feld) und nochmal „Bestätigen“.' };
+    if (bj) rotateCam(k, 36 * bj);
+    k.cal.need20 = false; saveCal(k, { auto: k.cal.auto, q: k.cal.q, rms: k.cal.rms, flat: k.cal.flat, need20: false });
+    k.mark20 = { at: Date.now(), img: tip.img };
+    return { ok: true, turned: bj !== 0, img: tip.img };
+  }
+  C.find20 = () => C.cams.map(k => Object.assign({ cam: k.label }, find20(k)));
+  C.snapRef = () => C.cams.forEach(k => { k.calRef = frameRGB(k, 640) });
+  C.need20 = () => C.cams.some(k => k.H && k.cal && k.cal.need20);
+  C.frontal = () => C.cams.filter(k => k.cal && k.cal.flat > 0.86).map(k => k.label);
   function check(k) { if (!k.Hi) return 0; const F = frameRGB(k, 320); if (!F) return 1; F.d = balance(F.d); let hit = 0, tot = 0;
     for (let a = 0; a < 360; a += 5) { const p = toImage(k, 166 * Math.cos(a * Math.PI / 180), 166 * Math.sin(a * Math.PI / 180)), c = pix(F, p[0], p[1]); if (!c) continue; tot++; if (isRG(...c)) hit++ } return tot ? hit / tot : 0 }
   C.check = () => check(C.cams[0]);
@@ -352,19 +441,28 @@
   }
 
   /* ---------- Kameras öffnen ---------- */
+  const camErr = e => {
+    const n = e && e.name;
+    if (n === 'NotAllowedError' || n === 'SecurityError') return 'Kamera nicht erlaubt. Bitte oben im Browser auf „Erlauben“ tippen – falls du sie blockiert hast: Schloss-Symbol in der Adresszeile → Kamera → Zulassen, dann „Webcams suchen“ erneut tippen.';
+    if (n === 'NotFoundError' || n === 'OverconstrainedError' || n === 'DevicesNotFoundError') return 'Keine Webcam gefunden. Ist sie per USB angeschlossen und eingeschaltet? Dann „Webcams suchen“ erneut tippen.';
+    if (n === 'NotReadableError' || n === 'AbortError' || n === 'TrackStartError') return 'Die Webcam ist gerade belegt – nutzt ein anderes Programm (z. B. Zoom, Teams, Autodarts) die Kamera? Bitte dort schließen und erneut versuchen.';
+    return 'Kamera konnte nicht geöffnet werden (' + ((e && (e.message || e.name)) || 'unbekannt') + ').';
+  };
   C.findDevices = async () => {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return [];
-    try { const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); s.getTracks().forEach(t => t.stop()) } catch (e) { C.err = 'Kamera nicht freigegeben: ' + (e.message || e.name); return [] }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices || !navigator.mediaDevices.getUserMedia) { C.devs = []; C.err = 'Dieser Browser erlaubt keinen Kamerazugriff. Am PC bitte Chrome oder Edge nutzen und die Seite über https://arrowmind.de öffnen.'; return [] }
+    try { const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); s.getTracks().forEach(t => t.stop()) } catch (e) { C.devs = []; C.err = camErr(e); return [] }
     const list = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
-    C.devs = list.map((d, i) => ({ deviceId: d.deviceId, label: d.label || 'Kamera ' + (i + 1) })); return C.devs;
+    C.devs = list.map((d, i) => ({ deviceId: d.deviceId, label: d.label || 'Kamera ' + (i + 1) }));
+    C.err = C.devs.length ? '' : 'Keine Webcam gefunden. Ist sie per USB angeschlossen und eingeschaltet? Dann „Webcams suchen“ erneut tippen.';
+    return C.devs;
   };
   async function openCam(k) {
     if (k.stream) return true;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { C.err = 'Dieser Browser erlaubt keinen Kamerazugriff.'; return false }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { C.err = 'Dieser Browser erlaubt keinen Kamerazugriff. Am PC bitte Chrome oder Edge nutzen und die Seite über https://arrowmind.de öffnen.'; return false }
     const multi = C.cams.length > 1;
     const v = k.id === 'env' ? { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } : { deviceId: { exact: k.id }, width: { ideal: multi ? 800 : 1280 }, height: { ideal: multi ? 600 : 720 } };
     try { k.stream = await navigator.mediaDevices.getUserMedia({ video: v, audio: false }) }
-    catch (e) { C.err = `${k.label}: nicht verfügbar (${e.message || e.name}). Nutzt gerade ein anderes Programm die Kamera? Bitte schließen.`; return false }
+    catch (e) { C.err = `${k.label}: ` + camErr(e); return false }
     if (!k.video) { k.video = document.createElement('video'); k.video.setAttribute('playsinline', ''); k.video.muted = true; k.video.autoplay = true; k.video.style.cssText = 'width:100%;height:auto;display:block;border-radius:10px;background:#000' }
     k.video.srcObject = k.stream; try { await k.video.play() } catch (e) {}
     await new Promise(r => { if (k.video.videoWidth) r(); else k.video.onloadedmetadata = () => r() });
@@ -421,7 +519,8 @@
     for (const r of [6.35, 15.9, 99, 107, 162, 170]) { g.beginPath(); for (let a = 0; a <= 360; a += 6) { const p = P(r * Math.cos(a * Math.PI / 180), r * Math.sin(a * Math.PI / 180)); a ? g.lineTo(...p) : g.moveTo(...p) } g.stroke() }
     g.strokeStyle = 'rgba(47,220,152,.5)'; for (let j = 0; j < 20; j++) { const a = (99 + j * 18) * Math.PI / 180; g.beginPath(); g.moveTo(...P(15.9 * Math.cos(a), 15.9 * Math.sin(a))); g.lineTo(...P(170 * Math.cos(a), 170 * Math.sin(a))); g.stroke() }
     g.fillStyle = '#fff'; g.font = `bold ${Math.round(o.width / 20)}px Inter,sans-serif`; g.textAlign = 'center'; g.fillText('20', ...P(0, 194));
-    if (k.last && Date.now() - k.last.at < 8000) { g.fillStyle = '#ff4d5e'; g.beginPath(); g.arc(k.last.tip[0] * o.width, k.last.tip[1] * o.height, Math.max(3, o.width / 60), 0, 7); g.fill() } }
+    if (k.last && Date.now() - k.last.at < 8000) { g.fillStyle = '#ff4d5e'; g.beginPath(); g.arc(k.last.tip[0] * o.width, k.last.tip[1] * o.height, Math.max(3, o.width / 60), 0, 7); g.fill() }
+    if (k.mark20 && Date.now() - k.mark20.at < 60000) { const m = k.mark20.img; g.strokeStyle = '#ffd34d'; g.lineWidth = Math.max(2, o.width / 160); g.beginPath(); g.arc(m[0] * o.width, m[1] * o.height, Math.max(6, o.width / 35), 0, 7); g.stroke() } }
 
   /* ---------- Einstellungen: Karte „Dieses Gerät filmt“ ---------- */
   C.card = el => {
@@ -430,23 +529,27 @@
     el.hidden = false;
     const n = C.cams.length, cal = C.calib >= 0 ? C.cams[C.calib] : null, stp = cal ? STEPS[C.taps.length] : null;
     const devList = C.devs ? C.devs.map(d => `<label style="display:flex;gap:10px;align-items:center;font-weight:500;margin:8px 0;cursor:pointer"><input type="checkbox" data-dev="${esc(d.deviceId)}"${store.sel.includes(d.deviceId) ? ' checked' : ''} style="width:20px;height:20px;min-height:0;flex:none;margin:0"><span>${esc(d.label)}</span></label>`).join('') : '';
-    el.innerHTML = `<div class="row" style="justify-content:space-between;gap:8px"><h3>Dieses Gerät filmt</h3><span class="tag b">Beta</span></div>
-      <p class="note" style="margin-top:4px">Kamera und Spiel auf einem Gerät: <b>Handy oder Tablet</b> quer aufs Stativ, etwa 1 m vor das Board, leicht seitlich, ganzes Board mit Rand im Bild. Am PC gehen auch <b>bis zu 3 USB-Kameras</b>, 120° versetzt am Board. <a href="#zaehler">Anleitung</a></p>
-      <details style="margin-top:10px"${C.devs ? ' open' : ''}><summary style="cursor:pointer;font-weight:600">Kameras wählen (${n === 1 && C.cams[0].id === 'env' ? 'Handy-Kamera' : n + ' gewählt'})</summary>
-        <div style="margin-top:8px">${devList || '<p class="note">Tippe auf „Kameras suchen“, um angeschlossene Kameras zu sehen.</p>'}
-        <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn2 sm" id="camFind">Kameras suchen</button>${C.devs ? '<button class="btn2 sm" id="camUse">Auswahl übernehmen</button><button class="btn2 sm" id="camEnv">Nur Handy-Kamera</button>' : ''}</div>
-        <p class="note" style="margin-top:6px">Bis zu ${MAXCAM} Kameras. Bei mehreren Kameras zählt die Mehrheit – verdeckte Pfeile sieht meist eine andere Kamera.</p></div></details>
+    el.innerHTML = `<div class="row" style="justify-content:space-between;gap:8px"><h3>Dieses Gerät filmt – Handy, Tablet oder Webcam</h3><span class="tag b">Beta</span></div>
+      <p class="note" style="margin-top:4px">Kamera und Spiel auf einem Gerät, <b>ohne Installation</b> direkt im Browser:</p>
+      <p class="note" style="margin-top:6px">📱 <b>Handy oder Tablet</b> quer aufs Stativ, etwa 1 m vor das Board, leicht seitlich.<br>
+      💻 <b>Webcam am PC:</b> Webcam irgendwo anbringen, wo sie das <b>ganze Board mit Rand</b> sieht – über, unter oder neben dem Board, am besten <b>schräg</b> statt gerade von vorne. Dann unten <b>„Webcams suchen“</b> tippen, im Browser die Kamera <b>erlauben</b>, deine Webcam auswählen und <b>„Auswahl übernehmen“</b> – die Auswahl wird gemerkt. Danach <b>kalibrieren</b> (geht automatisch) und einmal einen <b>Pfeil in die 20 stecken</b> und bestätigen – fertig. Bis zu ${MAXCAM} USB-Kameras gehen auch. <a href="#zaehler">Anleitung</a></p>
+      <div style="margin-top:12px"><b>Kamera wählen</b> <span class="note">(${n === 1 && C.cams[0].id === 'env' ? 'Handy-/Tablet-Kamera' : n + ' gewählt: ' + C.cams.map(k => esc(k.label)).join(', ')})</span>
+        <div style="margin-top:8px">${devList || '<p class="note">Noch keine Kameras gesucht. „Webcams suchen“ zeigt alle angeschlossenen Kameras – der Browser fragt dabei einmal um Erlaubnis.</p>'}
+        <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn2 sm" id="camFind">🔍 Webcams suchen</button>${C.devs && C.devs.length ? '<button class="btn sm" id="camUse">Auswahl übernehmen</button><button class="btn2 sm" id="camEnv">Nur Handy-/Tablet-Kamera</button>' : ''}</div>
+        <p class="note" style="margin-top:6px">Bis zu ${MAXCAM} Kameras. Bei mehreren Kameras zählt die Mehrheit – verdeckte Pfeile sieht meist eine andere Kamera.</p></div></div>
       ${C.err ? `<div class="msg e" style="margin-top:10px">${esc(C.err)}</div>` : ''}
       ${cal ? `<div class="msg" style="margin-top:10px"><b>${esc(cal.label)} – Punkt ${C.taps.length + 1} von 5:</b> Tippe auf ${esc(stp[0])}.</div>` : ''}
       ${C.busy ? '<div class="msg w" style="margin-top:10px">Suche das Board …</div>' : C.msg && !cal ? `<div class="msg" style="margin-top:10px">${esc(C.msg)}</div>` : ''}
       ${C.align ? '<div class="msg w" style="margin-top:10px"><b>Ausrichten:</b> Wirf jetzt einen Pfeil in die 20 (egal ob Single, Double oder Triple).</div>' : ''}
+      ${C.step20 === 'frei' ? '<div class="msg w" style="margin-top:10px"><b>20 festlegen – Schritt 1:</b> Alle Pfeile aus dem Board ziehen, Hand aus dem Bild, dann „Board ist frei“ tippen.</div>' : ''}
+      ${C.step20 === 'stecken' ? '<div class="msg w" style="margin-top:10px"><b>20 festlegen:</b> Steck einen Pfeil <b>in die 20</b> – egal ob Single, Double oder Triple, am besten mittig ins Feld. Hand aus dem Bild, dann <b>„Pfeil steckt – Bestätigen“</b>.</div>' : ''}
       <div id="camTiles" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(${n > 1 ? 200 : 240}px,1fr));gap:10px;margin-top:10px${C.view || cal ? '' : ';display:none'}"></div>
       <div class="row" style="margin-top:12px;flex-wrap:wrap;gap:8px">
         ${cal ? `<button class="btn2" id="camUndo"${C.taps.length ? '' : ' disabled'}>Punkt zurück</button><button class="btn2" id="camCancel">Abbrechen</button>`
-          : `${C.on ? '<button class="btn2" id="camStop">Zählung stoppen</button>' : '<button class="btn" id="camGo">Zählung starten</button>'}<button class="btn2" id="camAuto"${C.busy ? ' disabled' : ''}>${C.ready() ? 'Neu kalibrieren' : 'Automatisch kalibrieren'}</button>${n > 1 && C.ready() ? `<button class="btn2" id="camAlign">${C.align ? 'Ausrichten abbrechen' : 'Ausrichten (1 Pfeil in die 20)'}</button>` : ''}${C.ready() && !C.on ? `<button class="btn2" id="camView">${C.view ? 'Vorschau schließen' : 'Kalibrierung ansehen'}</button>` : ''}`}
+          : `${C.on ? '<button class="btn2" id="camStop">Zählung stoppen</button>' : '<button class="btn" id="camGo">Zählung starten</button>'}<button class="btn2" id="camAuto"${C.busy ? ' disabled' : ''}>${C.ready() ? 'Neu kalibrieren' : 'Automatisch kalibrieren'}</button>${C.step20 === 'frei' ? '<button class="btn" id="camFree">Board ist frei</button><button class="btn2" id="camSkip20">Abbrechen</button>' : C.step20 === 'stecken' ? '<button class="btn" id="camConf20">Pfeil steckt – Bestätigen</button><button class="btn2" id="camSkip20">Überspringen</button>' : C.ready() ? '<button class="btn2" id="camSet20">20 festlegen (Pfeil stecken)</button>' : ''}${!C.on ? `<button class="btn2" id="camView">${C.view ? 'Live-Bild schließen' : '📷 Live-Bild ansehen'}</button>` : ''}`}
       </div>
       ${C.ready() ? `<label for="camSens" style="margin-top:12px">Empfindlichkeit</label><input id="camSens" type="range" min="0.6" max="1.6" step="0.1" value="${C.sens}" style="width:100%">` : ''}
-      <p class="note" style="margin-top:8px">${C.ready() ? 'Kalibriert. Verrutscht eine Kamera, kalibriert sie sich während der Zählung von selbst neu.' : 'Noch nicht kalibriert. „Zählung starten“ kalibriert automatisch.'}${n > 1 ? ' Zeigt eine Kamera die 20 an der falschen Stelle: „Ausrichten“ oder im Bild der Kamera auf das 20er-Feld tippen.' : ''}</p>`;
+      <p class="note" style="margin-top:8px">${C.ready() ? 'Kalibriert. Verrutscht eine Kamera, kalibriert sie sich während der Zählung von selbst neu.' : 'Noch nicht kalibriert. „Zählung starten“ kalibriert automatisch.'}${C.ready() ? ' Liegt die 20 falsch: „20 festlegen“ – einen Pfeil in die 20 stecken und bestätigen.' : ''}</p>`;
     const tiles = el.querySelector('#camTiles');
     if (C.view || cal) C.cams.forEach((k, i) => {
       if (cal && cal !== k) return;
@@ -469,11 +572,22 @@
     $('camView') && ($('camView').onclick = async () => { C.err = ''; if (C.view) { C.view = false; closeAll() } else { if (!await openAll()) return C.card(el); C.view = true } C.card(el) });
     $('camAuto') && ($('camAuto').onclick = () => runAuto(el, C.cams, null));
     $('camAlign') && ($('camAlign').onclick = async () => { C.align = !C.align; C.alignLeft = 3; C.aligned = null; C.msg = ''; if (C.align && !C.on) { C.view = false; const ok = await C.start(); if (ok) panel() } C.card(el) });
-    $('camGo') && ($('camGo').onclick = async () => { C.err = ''; if (!C.ready()) { await runAuto(el, C.cams.filter(k => !k.H), null); if (!C.ready()) return } C.view = false; C.msg = ''; const ok = await C.start(); C.card(el); if (ok) panel() });
+    $('camGo') && ($('camGo').onclick = async () => { C.err = ''; C.step20 = null; if (!C.ready()) { await runAuto(el, C.cams.filter(k => !k.H), null); if (!C.ready() || C.step20) return } C.view = false; C.msg = ''; const ok = await C.start(); C.card(el); if (ok) panel() });
     $('camStop') && ($('camStop').onclick = () => { C.stop(); C.align = false; C.card(el) });
+    $('camSet20') && ($('camSet20').onclick = () => C.start20(el));
+    $('camFree') && ($('camFree').onclick = async () => { if (!await openAll()) return C.card(el); C.snapRef(); C.step20 = 'stecken'; C.err = ''; C.card(el) });
+    $('camSkip20') && ($('camSkip20').onclick = () => { C.step20 = null; C.msg = ''; C.card(el) });
+    $('camConf20') && ($('camConf20').onclick = async () => { C.err = ''; if (!await openAll()) return C.card(el); await new Promise(r => setTimeout(r, 300));
+      const res = C.find20(), bad = res.filter(r => !r.ok);
+      if (bad.length) { C.err = bad.map(r => (C.cams.length > 1 ? r.cam + ': ' : '') + r.msg).join(' '); return C.card(el) }
+      C.step20 = null; C.view = true;
+      C.msg = '✓ Die 20 ist festgelegt' + (res.some(r => r.turned) ? ' (Kamerabild gedreht)' : '') + '. Gelber Kreis = erkannte Pfeilspitze. Pfeil wieder herausziehen – dann „Zählung starten“.'; C.card(el) });
     $('camSens') && ($('camSens').oninput = e => { C.sens = +e.target.value });
   };
 
+  /* 20 festlegen: Referenzbild vorhanden (gerade kalibriert)? Dann gleich Pfeil stecken, sonst erst „Board ist frei“ */
+  C.start20 = async el => { C.err = ''; C.msg = ''; if (C.on) C.stop(); C.align = false; if (!await openAll()) return C.card(el); C.view = true;
+    C.step20 = C.cams.every(k => k.calRef) ? 'stecken' : 'frei'; C.card(el) };
   async function runAuto(el, cams, hint) {
     C.err = ''; C.msg = ''; if (C.on) C.stop(); if (!await openAll()) return C.card(el);
     C.busy = true; C.view = true; C.card(el); await new Promise(r => setTimeout(r, hint ? 50 : 900));
@@ -481,9 +595,14 @@
     for (const k of cams) { let r = await autoCal(k, hint); if (!r.ok && !hint) { await new Promise(t => setTimeout(t, 600)); r = await autoCal(k, hint) } if (!r.ok) fails.push(`${k.label}: ${r.msg}`) }
     C.busy = false;
     if (fails.length) C.err = fails.join(' ');
-    else C.msg = C.cams.length > 1 ? 'Alle Kameras kalibriert. Damit die 20 bei allen stimmt: „Ausrichten“ tippen und einen Pfeil in die 20 werfen.' : `Board erkannt (Ring ${Math.round((C.cams[0].cal.q || 0) * 100)} %, Abweichung ${(C.cams[0].cal.rms || 0).toFixed(1)} mm). Liegt die 20 an der richtigen Stelle? Wenn nicht: im Bild auf das 20er-Feld tippen.`;
+    else {
+      const fr = C.frontal();
+      C.msg = (C.cams.length > 1 ? 'Alle Kameras kalibriert.' : `Board erkannt (Ring ${Math.round((C.cams[0].cal.q || 0) * 100)} %, Abweichung ${(C.cams[0].cal.rms || 0).toFixed(1)} mm).`)
+        + (fr.length ? ` Tipp: ${C.cams.length > 1 ? fr.join(', ') + ' schaut' : 'Die Kamera schaut'} fast gerade aufs Board – von schräg unten oder von der Seite sieht sie die Pfeilspitzen besser.` : '');
+      if (!hint) C.step20 = 'stecken';   // Lage der 20 ist ohne Hinweis nur geraten – mit einem gesteckten Pfeil festlegen
+    }
     C.card(el);
   }
-  C._internals = { homog, ap, inv3 }; C._cal = autoCal; C._rot = rotateCam;
+  C._internals = { homog, ap, inv3, normalDir }; C._cal = autoCal; C._rot = rotateCam;
   DT.Cam = C;
 })();

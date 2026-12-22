@@ -20,11 +20,11 @@ export async function render(main) {
       <h3>Variante 1 – Kamera und Spiel auf einem Gerät</h3>
       <ol><li>DartPulse öffnen → <b>Zählung → Handy → Dieses Gerät filmt</b>.</li>
         <li><b>Zählung starten</b> und die Kamera erlauben. Das Gerät kalibriert sich selbst.</li>
-        <li><b>Ausrichten</b> und einen Pfeil in die 20 werfen (Single, Double oder Triple).</li></ol>
+        <li><b>20 festlegen:</b> einen Dart <b>in die 20 stecken</b> (Single, Double oder Triple), Hand aus dem Bild, <b>„Dart steckt – Bestätigen“</b>. Das Bild dreht sich dann selbst richtig – egal, ob die Kamera unten, seitlich oder über dem Board steht.</li></ol>
       <h3>Variante 2 – Ein Handy filmt, gespielt wird auf einem anderen Gerät</h3>
       <ol><li>Auf dem Kamera-Handy <b>${esc(handy)}</b> öffnen – eine Anmeldung ist dort nicht nötig.</li>
         <li><b>Kamera starten</b> und die Kamera erlauben. Das Handy sucht das Board und zeichnet grüne Ringe ein – sie müssen auf den Ringen des Boards liegen.</li>
-        <li><b>Ausrichten:</b> einen Pfeil in die 20 werfen.</li>
+        <li><b>20 festlegen:</b> einen Dart in die 20 stecken und bestätigen.</li>
         <li>Auf dem Handy steht ein <b>Board-Code</b>. Auf dem Spielgerät: <b>Zählung → Handy → Ein anderes Handy filmt</b> → Code eingeben → <b>Koppeln &amp; testen</b>.</li>
         <li>Spiel starten – die Darts werden eingetragen. Auf dem Kamera-Handy muss die Seite offen und der Bildschirm an bleiben (Ladekabel).</li></ol>
       <p class="muted">Der Code bleibt auf dem Handy gespeichert – beim nächsten Mal nur „Kamera starten“, das Spielgerät koppelt sich von selbst wieder.</p></div>
@@ -48,7 +48,7 @@ export async function render(main) {
       <h3>3. Kameras ausrichten und koppeln</h3>
       <ol start="7"><li>Die Kameras schräg aufs Board richten, rundherum etwa <b>120° versetzt</b>, bis jede das <b>ganze Board</b> sieht. Die Statusseite zeigt alle drei Bilder.</li>
         <li>In DartPulse: <b>Zählung → 3 Kameras</b> → Board-Code eingeben → <b>Koppeln &amp; testen</b>.</li>
-        <li><b>Alle kalibrieren</b>, dann <b>Ausrichten</b> (einen Pfeil in die 20). Mit „Kamerabild zeigen“ siehst du, ob die grünen Ringe passen.</li></ol>
+        <li><b>Alle kalibrieren</b>, dann <b>20 festlegen</b> (einen Dart in die 20 stecken – der Zähler erkennt ihn, sobald die Hand aus dem Bild ist). Mit „Kamerabild zeigen“ siehst du, ob die grünen Ringe passen.</li></ol>
       <p class="muted">Der Zähler startet ab jetzt bei jedem Einschalten des Pi von selbst und holt sich Updates automatisch. Eine Kamera kann immer nur ein Programm gleichzeitig nutzen – läuft schon Autodarts auf dem Pi, siehe <a href="#zg-ad">Pi mit Autodarts drauf</a>; ein anderes Kameraprogramm muss beendet werden.</p></div>
 
     <div class="card legal" id="zg-ad" style="margin-top:16px"><h2>Raspberry Pi, auf dem schon Autodarts läuft</h2>
@@ -64,7 +64,7 @@ export async function render(main) {
         <li>Die Installation läuft von selbst (ca. 5 Minuten). Am Ende stehen <b>„Autodarts gefunden“</b> und der <b>Board-Code</b>.</li>
         <li>In DartPulse: <b>Zählung → 3 Kameras</b> → Board-Code eingeben → <b>Koppeln &amp; testen</b>.</li>
         <li>Unter <b>„Wer nutzt die Kameras?“</b> auswählen:<br><b>Kamera-Zähler zählt</b> – Autodarts wird angehalten, der Zähler übernimmt die Kameras.<br><b>Autodarts zählt</b> – der Zähler gibt die Kameras frei und startet Autodarts wieder.</li>
-        <li>Beim ersten Mal mit „Kamera-Zähler zählt“: <b>Alle kalibrieren</b>, dann <b>Ausrichten</b> (einen Pfeil in die 20). Die Kalibrierung bleibt gespeichert.</li></ol>
+        <li>Beim ersten Mal mit „Kamera-Zähler zählt“: <b>Alle kalibrieren</b>, dann <b>20 festlegen</b> (einen Dart in die 20 stecken – der Zähler erkennt ihn, sobald die Hand aus dem Bild ist). Die Kalibrierung bleibt gespeichert.</li></ol>
       <p class="muted">Die Wahl bleibt auch nach einem Neustart des Pi erhalten. Der Zähler liest bei Autodarts nichts mit und ändert dort nichts – er schaltet nur den Autodarts-Dienst an oder aus. IP und Benutzername bleiben nur in deinem Browser gespeichert.</p>
       <details style="margin-top:10px"><summary class="muted" style="cursor:pointer">Ohne Webseite umschalten (per SSH)</summary>
         <p style="margin-top:8px">Zu Autodarts:</p>${cmd('sudo systemctl disable --now arrowcam; sudo systemctl enable --now autodarts')}
@@ -77,7 +77,7 @@ export async function render(main) {
       <ol><li>Kameras am PC anschließen. Programme, die die Kameras benutzen, schließen.</li>
         <li><b>ArrowMind-Zaehler-Setup.exe</b> herunterladen und installieren (kein Administrator nötig). Zeigt Windows eine blaue Warnung: <b>Weitere Informationen → Trotzdem ausführen</b> – die Datei ist nur nicht kostenpflichtig signiert.</li>
         <li>Nach der Installation öffnet sich die <b>Statusseite</b> (<code>http://localhost:8080</code>) mit deinem <b>Board-Code</b>.</li>
-        <li>In DartPulse: <b>Zählung → 3 Kameras</b> → Code eingeben → <b>Koppeln &amp; testen</b>, dann <b>Alle kalibrieren</b> und <b>Ausrichten</b>.</li>
+        <li>In DartPulse: <b>Zählung → 3 Kameras</b> → Code eingeben → <b>Koppeln &amp; testen</b>, dann <b>Alle kalibrieren</b> und <b>20 festlegen</b>.</li>
         <li>Der Zähler startet ab jetzt automatisch mit Windows (abschaltbar im Installer).</li></ol>
       <details style="margin-top:10px"><summary class="muted" style="cursor:pointer">Alternative ohne Installer (PowerShell)</summary>
         <p style="margin-top:8px">Startmenü → <b>PowerShell</b> öffnen (kein Administrator nötig) und einfügen. Python und alles Nötige werden automatisch installiert (einmalig, einige Minuten), am Ende steht der Board-Code:</p>
@@ -85,7 +85,8 @@ export async function render(main) {
 
     <div class="card legal" style="margin-top:16px"><h2>Tipps &amp; Hilfe</h2>
       <ul><li><b>Board nicht erkannt?</b> Mehr Licht, ganzes Board mit Rand ins Bild, Kamera nicht zu flach von der Seite.</li>
-        <li><b>Feld daneben?</b> Ausrichten (Pfeil in die 20) oder unter „Zählung“ je Kamera ↻/↺ um ein Feld drehen.</li>
+        <li><b>Feld daneben?</b> „20 festlegen“ (Dart in die 20 stecken) oder unter „Zählung“ je Kamera ↻/↺ um ein Feld drehen.</li>
+        <li><b>Wo die Kamera hin soll:</b> Überall, wo sie das ganze Board sieht – unten, seitlich oder oben. Am besten <b>schräg</b> (etwa 30–60° zur Wand); gerade von vorne sieht sie die Spitzen schlechter. Mit einer Kamera stimmen in Tests rund 9 von 10 Darts, mit 2–3 Kameras deutlich mehr.</li>
         <li><b>Falsch erkannt?</b> Im Spiel mit „Korrigieren“ berichtigen. Im Spiel gegen andere bestätigt dein Gegner die Korrektur. Häufen sich Fehler: neu kalibrieren.</li>
         <li><b>Pi meldet sich nicht?</b> Steht er im selben WLAN, und leuchtet die grüne LED? Statusseite <code>http://arrowcam.local:8080</code> aufrufen.</li>
         <li><b>Protokoll</b> auf dem Pi ansehen:</li></ul>
